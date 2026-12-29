@@ -12,7 +12,7 @@ Gate B turns the Gate A feasibility findings into the first publishable, minimal
 
 ## Technical Context
 
-**Language/Version**: TypeScript `7.1.2` (strict, Apache-2.0; nâng từ `5.9.3` của Gate A, đã smoke-test `bunx -p typescript@7.1.2 tsc --noEmit -p spikes/gate-a/tsconfig.json` → exit 0, 0 diagnostics) on Bun `1.5.0` (application runtime, per ADR-12 / Constitution `v1.1.1`); Node `v22.23.1` for Vite CLI/build processes (`bun --bun vite` explicitly avoided per ADR-02). Verified host: Darwin `DoCT-MAC` 27.2.0, arm64 (`T8132`).
+**Language/Version**: TypeScript `7.1.2` (strict, Apache-2.0; nâng từ `5.9.3` của Gate A, đã smoke-test `bunx -p typescript@7.1.2 tsc --noEmit -p spikes/gate-a/tsconfig.json` → exit 0, 0 diagnostics) on Bun `1.5.0` (application **và** Vite CLI/build host per ADR-13, `bun --bun --no-env-file`; Constitution `v1.1.1`). Verified host: Darwin `DoCT-MAC` 27.2.0, arm64 (`T8132`).
 
 **Primary Dependencies** (exact versions verified in Gate A; TypeScript nâng lên `7.1.2` cho Gate B): `elysia 1.4.34` (MIT), `@elysiajs/eden 1.4.9` (MIT), `react 19.3.1` (MIT), `react-dom 19.3.1` (MIT), `vite 8.4.6` (MIT, Rolldown + Environment API), `@vitejs/plugin-react 6.4.0` (MIT), `typescript 7.1.2` (Apache-2.0), `@types/react 19.3.4`, `@types/react-dom 19.3.0`, `@types/bun 1.5.0`, `playwright 1.66.1` (Apache-2.0, E2E tooling). All direct dependencies MUST be MIT-compatible (Constitution Additional Constraints); Playwright's Apache-2.0 is recorded explicitly in the SBOM. Packages are pinned exactly in a frozen lockfile (`bun.lock`).
 
@@ -20,7 +20,7 @@ Gate B turns the Gate A feasibility findings into the first publishable, minimal
 
 **Testing**: `bun test` for unit/integration suites T1 (registry), T2 (boundary), T3 (CLI JSON contract), T4 (typed API + auth/policy via `app.handle()`), T5 (loader errors + SSR stream status lock-in), T6 (real server, 0B framework JS, CLI runner); `playwright 1.66.1` with Chromium (`v1260`) for T7 (SEO crawlability with JS disabled, 0B JS network trace) and T8 (opt-in hydration CSR shell, 0 mismatch warnings, 0 console errors). Zero skipped, disabled, or weakened tests/checks (Constitution Principle VI).
 
-**Target Platform**: Local single-machine, single Bun `1.5.0` process on macOS arm64 (Darwin 27.2.0), loopback HTTP; local-only semantics throughout. Node `v22.23.1` required for Vite 8 build path; `Bun.build` recorded as control experiment.
+**Target Platform**: Local single-machine, single Bun `1.5.0` process on macOS arm64 (Darwin 27.2.0), loopback HTTP; local-only semantics throughout. 100% Bun toolchain (ADR-13): Vite 8 build hosted by Bun with `--no-env-file`; `Bun.build` recorded as control experiment.
 
 **Project Type**: Multi-package framework monorepo (`packages/*` under `@doct-velora/*`, bin `doct-velora`) plus one isolated validation fixture app (`examples/gate-b-fixture/`) and research/evidence tree (`docs/research/gate-b/`).
 
@@ -49,7 +49,7 @@ Gate B turns the Gate A feasibility findings into the first publishable, minimal
 | **I. Backend-First & Thin Boundary** | Bun `1.5.x` + Elysia `1.4.x` core; typed thin boundary; documented native escape hatch; no premature transport abstraction | `@doct-velora/transport-elysia` wraps Elysia `1.4.34` plugin and Eden `1.4.9` `typeof app`; escape hatch documented in [contracts/public-api.md](./contracts/public-api.md); no adapter layer or multi-runtime shim. |
 | **II. Realtime-Native** | WS/SSE first-class; local vs distributed explicit; lifecycle/backpressure/cancellation designed together | Gate B stays local single-process with no distributed promotion; inherited Gate A realtime evidence (`docs/research/gate-a/evidence.md` §4) informs ADR-07 evaluation criteria recorded in `docs/research/gate-b/us6-packaging.md`; realtime hardening is Gate D (spec Out of Scope). |
 | **III. AI-First Developer Experience** | Deterministic machine-readable CLI JSON, `AGENTS.md` entry point, no mandatory LLM runtime | `@doct-velora/cli` implements `check`/`test`/`verify --json` per [contracts/cli-json-v1.schema.json](./contracts/cli-json-v1.schema.json) and ADR-09; `AGENTS.md` remains authoritative; no LLM SDK dependency. |
-| **IV. Evidence-First & Measure Before Optimizing** | Exact versions, HW/OS, commands, raw results; `NOT RUN` labels; facts vs hypotheses | `docs/research/gate-b/evidence.md` and `docs/research/gate-b/raw/*.json` capture all R1–R5 measurements with Bun `1.5.0`, Node `v22.23.1`, `uname -a`, commands, and raw output; unrun items explicitly labeled. |
+| **IV. Evidence-First & Measure Before Optimizing** | Exact versions, HW/OS, commands, raw results; `NOT RUN` labels; facts vs hypotheses | `docs/research/gate-b/evidence.md` and `docs/research/gate-b/raw/*.json` capture all R1–R5 measurements with Bun `1.5.0`, `node: "N/A (100% Bun per ADR-13)"`, `uname -a`, commands, and raw output; unrun items explicitly labeled. |
 | **V. Compile-Time-First & Minimal Overhead** | Route scan and boundary checks at build/startup, lean hot paths | Deterministic route registry resolved at build/startup ([contracts/route-module.md](./contracts/route-module.md)); boundary guard runs in `check`/`build` ([contracts/boundary-guard.md](./contracts/boundary-guard.md)); no per-request scanning. |
 | **VI. Security, Isolation & Test-First (NON-NEGOTIABLE)** | Mechanically verifiable boundary; no secret leaks; isolated fixtures; never skip/disable/weaken tests | T2 direct/transitive `app/` → `server/` detection, `VELORA_BOUNDARY_VIOLATION` exit `1`, secret scans on client artifacts; isolated fixtures in `examples/gate-b-fixture/`; 0 skipped tests. |
 | **VII. Spec-Driven Development via Spec Kit** | Constitution → Specify → Plan → Tasks → Implement → Verify | Constitution `v1.1.1`; `spec.md` → this `plan.md` (derived from `.specify/templates/plan-template.md`) → `tasks.md` by `/speckit-tasks` → implement & verify. |
@@ -147,7 +147,7 @@ packages/
 examples/gate-b-fixture/                  # isolated Gate B fixture app
 ├── package.json                          # private:true, frozen-lockfile exact pins
 ├── tsconfig.json
-├── vite.config.ts                        # Vite 8.4.6 on Node v22.23.1 (Environment API)
+├── vite.config.ts                        # Vite 8.4.6 on Bun 1.5.0 with --no-env-file (Environment API, ADR-13)
 ├── app/                                  # client-boundary routes, Page components, shared contracts
 ├── server/                               # auth/policy plugins, loader services, app assembly
 ├── shared/                               # serializable contracts only (no server-only imports)

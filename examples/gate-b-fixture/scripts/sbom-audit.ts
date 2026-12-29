@@ -42,17 +42,17 @@ const packages = [...directDependencies.entries()]
     return { name, version, license };
   });
 
-const nodeCliVersion = execFileSync('node', ['--version'], { encoding: 'utf8' }).trim();
+const nodeCliVersion = 'N/A (100% Bun per ADR-13)';
 
 const sbom = {
   generatedAt: new Date().toISOString(),
   command: 'bun run sbom:audit',
   bunVersion: Bun.version,
   nodeVersion: nodeCliVersion,
-  bunProcessVersion: process.version,
+  bunProcessVersion: Bun.version,
   uname: execFileSync('uname', ['-a'], { encoding: 'utf8' }).trim(),
   directDependencies: packages,
-  runtimes: { bun: Bun.version, node: nodeCliVersion },
+  runtimes: { bun: Bun.version, node: nodeCliVersion, note: '100% Bun per ADR-13' },
 };
 
 const outputPath = resolve(repoRoot, 'docs/research/gate-b/sbom.json');

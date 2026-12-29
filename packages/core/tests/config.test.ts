@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { loadConfig, VeloraConfigError, IMMUTABLE_BOUNDARY_POLICY } from '../src/index';
+import { DEFAULT_BUILD_CONFIG, loadConfig, VeloraConfigError, IMMUTABLE_BOUNDARY_POLICY } from '../src/index';
 
 const base = {
   name: '@doct-velora/config-test',
@@ -67,5 +67,16 @@ describe('T085 diagnostic hygiene', () => {
     expect(text).not.toContain('gate-b-server-only-sentinel-do-not-expose');
     expect(text).not.toContain('super-secret-value');
     expect(text).toContain('[REDACTED]');
+  });
+});
+
+describe('ADR-13 100% Bun build command', () => {
+  test('DEFAULT_BUILD_CONFIG.viteCommand hosts Vite on Bun with --no-env-file', () => {
+    expect(DEFAULT_BUILD_CONFIG.viteCommand)
+      .toBe('bun --bun --no-env-file ./node_modules/vite/bin/vite.js build');
+    expect(DEFAULT_BUILD_CONFIG.viteCommand.startsWith('bun ')).toBe(true);
+    expect(DEFAULT_BUILD_CONFIG.viteCommand).toContain('--no-env-file');
+    expect(DEFAULT_BUILD_CONFIG.viteCommand).not.toContain('node ');
+    expect(DEFAULT_BUILD_CONFIG.singleEnvLoader).toBe(true);
   });
 });

@@ -1,10 +1,10 @@
 {
   "scenario": "R4 / T061: TypeScript 7.1.2 AST token graph + secret source scan on fixture tree vs regex-scan baseline",
   "command": "cd examples/gate-b-fixture && bun run bench:us4-boundary",
-  "recordedAt": "2026-12-29T10:34:22.203Z",
+  "recordedAt": "2026-12-29T11:40:04.158Z",
   "versions": {
     "bun": "1.5.0",
-    "node": "v26.12.1",
+    "node": "N/A (100% Bun per ADR-13)",
     "typescript": "7.1.2",
     "@doct-velora/core": "0.1.0"
   },
@@ -18,22 +18,22 @@
   },
   "baselineRegex": {
     "samples": 7,
-    "p50Ms": 0.074542000000001,
-    "p95Ms": 0.09333400000000047,
-    "p99Ms": 0.09333400000000047,
-    "meanMs": 0.07716671428571457
+    "p50Ms": 0.07475000000000165,
+    "p95Ms": 0.08054199999999945,
+    "p99Ms": 0.08054199999999945,
+    "meanMs": 0.07384528571428563
   },
   "veloraAst": {
     "samples": 7,
-    "p50Ms": 0.4829169999999987,
-    "p95Ms": 0.7310829999999999,
-    "p99Ms": 0.7310829999999999,
-    "meanMs": 0.5318750000000002
+    "p50Ms": 0.46983399999999875,
+    "p95Ms": 0.6850000000000005,
+    "p99Ms": 0.6850000000000005,
+    "meanMs": 0.5295298571428572
   },
   "overheadPercent": {
-    "p50": 547.8455099138637,
-    "p95": 683.2976193027152,
-    "p99": 683.2976193027152
+    "p50": 528.5404682274092,
+    "p95": 750.4879441781992,
+    "p99": 750.4879441781992
   },
   "note": "Compile-time-first check/build scan only; zero per-request boundary work (Principle V)."
 }

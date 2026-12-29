@@ -1,75 +1,167 @@
 {
-  "scenario": "R3 / T050: React 19.3.1 streaming SSR (TTFB, stream time, framework JS bytes, hydration metrics) vs bare React 19.3.1",
+  "scenario": "R3 / T050 + T6 loopback: React 19.3.1 streaming SSR (TTFB, stream time, framework JS bytes, hydration metrics) vs equalized bare React 19.3.1",
   "command": "cd examples/gate-b-fixture && bun run bench:us3-rendering",
-  "recordedAt": "2026-12-29T10:34:22.168Z",
+  "recordedAt": "2026-12-29T11:40:04.114Z",
   "versions": {
     "bun": "1.5.0",
-    "node": "v26.12.1",
+    "node": "N/A (100% Bun per ADR-13)",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "playwright": "1.66.1"
   },
   "uname": "Darwin DoCT-MAC 27.2.0 Darwin Kernel Version 27.2.0: Wed Oct 14 23:47:07 PDT 2026; root:xnu-13432.41.4~25/RELEASE_ARM64_T8132 arm64",
   "workload": {
-    "warmupRuns": 2,
-    "runs": 6,
+    "warmupRuns": 5,
+    "runs": 100,
+    "httpWarmupRuns": 10,
+    "httpRuns": 100,
     "route": "/home",
+    "equalizedBaseline": "same fixture Page, SEO head/tail shell, loader work; prepareSsr included in Velora timing",
     "hydrationFalseJsBytes": 0,
     "hydrationTrueManifestEntry": "assets/entry-Bw1XgvBX.js"
   },
   "bareReact": {
     "ttfb": {
-      "samples": 6,
-      "p50Ms": 0.022709000000006085,
-      "p95Ms": 0.026124999999993292,
-      "p99Ms": 0.026124999999993292,
-      "meanMs": 0.021472333333332944
+      "samples": 100,
+      "p50Ms": 0.010332999999988601,
+      "p95Ms": 0.029124999999993406,
+      "p99Ms": 0.037209000000004266,
+      "meanMs": 0.013252890000000121
     },
     "stream": {
-      "samples": 6,
-      "p50Ms": 0.022917000000006738,
-      "p95Ms": 0.02645799999999099,
-      "p99Ms": 0.02645799999999099,
-      "meanMs": 0.02174316666666698
+      "samples": 100,
+      "p50Ms": 0.010707999999993945,
+      "p95Ms": 0.029541999999992186,
+      "p99Ms": 0.048292000000003554,
+      "meanMs": 0.013686249999999945
     },
     "htmlBytes": {
-      "samples": 6,
-      "p50Ms": 85,
-      "p95Ms": 85,
-      "p99Ms": 85,
-      "meanMs": 85
-    }
-  },
-  "velora": {
-    "ttfb": {
-      "samples": 6,
-      "p50Ms": 0.02795799999999815,
-      "p95Ms": 0.039500000000003865,
-      "p99Ms": 0.039500000000003865,
-      "meanMs": 0.030270666666666557
-    },
-    "stream": {
-      "samples": 6,
-      "p50Ms": 0.03612499999999841,
-      "p95Ms": 0.044583000000002926,
-      "p99Ms": 0.044583000000002926,
-      "meanMs": 0.036916500000003794
-    },
-    "htmlBytes": {
-      "samples": 6,
+      "samples": 100,
       "p50Ms": 394,
       "p95Ms": 394,
       "p99Ms": 394,
       "meanMs": 394
     }
   },
+  "velora": {
+    "ttfb": {
+      "samples": 100,
+      "p50Ms": 0.01100000000000989,
+      "p95Ms": 0.033708999999987554,
+      "p99Ms": 0.07320800000000816,
+      "meanMs": 0.016809590000000013
+    },
+    "stream": {
+      "samples": 100,
+      "p50Ms": 0.013417000000004009,
+      "p95Ms": 0.03929100000000574,
+      "p99Ms": 0.07933300000000543,
+      "meanMs": 0.019645030000001073
+    },
+    "htmlBytes": {
+      "samples": 100,
+      "p50Ms": 394,
+      "p95Ms": 394,
+      "p99Ms": 394,
+      "meanMs": 394
+    }
+  },
+  "realServerLoopback": {
+    "bareElysiaReact": {
+      "ttfb": {
+        "samples": 100,
+        "p50Ms": 0.07233399999998369,
+        "p95Ms": 0.09662500000001728,
+        "p99Ms": 0.18229100000002063,
+        "meanMs": 0.07687334000000078
+      },
+      "stream": {
+        "samples": 100,
+        "p50Ms": 0.07262499999998795,
+        "p95Ms": 0.09687500000001137,
+        "p99Ms": 0.1835410000000195,
+        "meanMs": 0.07715089000000176
+      },
+      "htmlBytes": {
+        "samples": 100,
+        "p50Ms": 394,
+        "p95Ms": 394,
+        "p99Ms": 394,
+        "meanMs": 394
+      }
+    },
+    "bareBunServeReact": {
+      "ttfb": {
+        "samples": 100,
+        "p50Ms": 0.0739590000000021,
+        "p95Ms": 0.10633300000000645,
+        "p99Ms": 0.11716599999999744,
+        "meanMs": 0.07801878000000215
+      },
+      "stream": {
+        "samples": 100,
+        "p50Ms": 0.0742089999999962,
+        "p95Ms": 0.10675000000000523,
+        "p99Ms": 0.11754100000001699,
+        "meanMs": 0.0782763100000028
+      },
+      "htmlBytes": {
+        "samples": 100,
+        "p50Ms": 394,
+        "p95Ms": 394,
+        "p99Ms": 394,
+        "meanMs": 394
+      }
+    },
+    "veloraCreateAppListen": {
+      "ttfb": {
+        "samples": 100,
+        "p50Ms": 0.06187499999998636,
+        "p95Ms": 0.07537500000000819,
+        "p99Ms": 0.09120799999999463,
+        "meanMs": 0.0629958899999994
+      },
+      "stream": {
+        "samples": 100,
+        "p50Ms": 0.06204199999999105,
+        "p95Ms": 0.07558400000002052,
+        "p99Ms": 0.09137499999999932,
+        "meanMs": 0.06316923000000088
+      },
+      "htmlBytes": {
+        "samples": 100,
+        "p50Ms": 394,
+        "p95Ms": 394,
+        "p99Ms": 394,
+        "meanMs": 394
+      }
+    }
+  },
   "overheadPercent": {
-    "ttfbP50": 23.114183803737102,
-    "ttfbP95": 51.196172248857444,
-    "ttfbP99": 51.196172248857444,
-    "streamP50": 57.63407077709905,
-    "streamP95": 68.50480006054165,
-    "streamP99": 68.50480006054165
+    "inProcess": {
+      "ttfbP50": 6.455046937211121,
+      "ttfbP95": 15.739055793974888,
+      "ttfbP99": 96.74809857830031,
+      "streamP50": 25.29884198740751,
+      "streamP95": 33.00047390161848,
+      "streamP99": 64.27772715977717
+    },
+    "realServerLoopbackVsBareElysiaReact": {
+      "ttfbP50": -14.45931373904345,
+      "ttfbP95": -21.992238033640668,
+      "ttfbP99": -49.965714160334684,
+      "streamP50": -14.57211703958507,
+      "streamP95": -21.977806451600873,
+      "streamP99": -50.215483189047895
+    },
+    "realServerLoopbackVsBareBunServeReact": {
+      "ttfbP50": -16.338782298321238,
+      "ttfbP95": -29.1141978501466,
+      "ttfbP99": -22.154891350736033,
+      "streamP50": -16.395585441126777,
+      "streamP95": -29.195316159234828,
+      "streamP99": -22.2611684433635
+    }
   },
   "browser": {
     "chromium": "Playwright 1.66.1 Chromium v1260",

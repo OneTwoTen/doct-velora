@@ -1,10 +1,10 @@
 {
   "scenario": "R5 / T083: Vite 8.4.6 default vs Bun.build control + framework overhead vs bare Elysia 1.4.34 / bare React 19.3.1",
   "command": "cd examples/gate-b-fixture && bun run bench:us6-build-overhead",
-  "recordedAt": "2026-12-29T10:34:24.878Z",
+  "recordedAt": "2026-12-29T11:40:06.113Z",
   "versions": {
     "bun": "1.5.0",
-    "node": "v22.23.1",
+    "node": "N/A (100% Bun per ADR-13)",
     "typescript": "7.1.2",
     "elysia": "1.4.34",
     "react": "19.3.1",
@@ -14,17 +14,18 @@
   "workload": {
     "warmupRuns": 2,
     "buildRuns": 7,
-    "apiRequestsPerRun": 3000,
-    "ssrRuns": 7
+    "ssrWarmup": 5,
+    "ssrRuns": 40,
+    "apiRequestsPerRun": 3000
   },
   "builds": {
     "vite": {
       "duration": {
         "samples": 7,
-        "p50Ms": 180.36745799999994,
-        "p95Ms": 181.4563750000002,
-        "p99Ms": 181.4563750000002,
-        "meanMs": 180.2157322857143
+        "p50Ms": 118.49816599999997,
+        "p95Ms": 119.09758300000004,
+        "p99Ms": 119.09758300000004,
+        "meanMs": 118.28463685714289
       },
       "totalBytes": 218330,
       "files": 2,
@@ -33,54 +34,80 @@
     "bun": {
       "duration": {
         "samples": 7,
-        "p50Ms": 47.324792,
-        "p95Ms": 47.97325000000001,
-        "p99Ms": 47.97325000000001,
-        "meanMs": 47.38595842857145
+        "p50Ms": 20.38491700000003,
+        "p95Ms": 20.78170799999998,
+        "p99Ms": 20.78170799999998,
+        "meanMs": 20.481321571428573
       },
       "totalBytes": 613975,
       "files": 1,
       "manifest": null
     },
-    "bunVsViteDurationPercent": -73.76201199220759
+    "bunVsViteDurationPercent": -82.79727215356225
   },
   "api": {
     "bareElysia": {
       "samples": 21000,
-      "p50Ms": 0.0002500000000509317,
-      "p95Ms": 0.00045799999998052954,
-      "p99Ms": 0.0012080000001333246,
-      "meanMs": 0.0003727667619072712
+      "p50Ms": 0.0002910000000611035,
+      "p95Ms": 0.0005830000000059954,
+      "p99Ms": 0.0014169999999467109,
+      "meanMs": 0.0004234723333341078
     },
     "veloraApi": {
       "samples": 21000,
       "p50Ms": 0.0002500000000509317,
-      "p95Ms": 0.00037500000007639755,
-      "p99Ms": 0.0006250000001273293,
-      "meanMs": 0.00035196861904619037
+      "p95Ms": 0.00041699999997035775,
+      "p99Ms": 0.0009170000000722212,
+      "meanMs": 0.00038090933333334456
     },
     "overheadPercent": {
-      "p50": 0,
-      "p95": -18.12227072219661,
-      "p99": -48.261589399143276
+      "p50": -14.089347079574813,
+      "p95": -28.473413384893746,
+      "p99": -35.285815094798394
     }
   },
   "ssr": {
+    "equalizedBaseline": "same fixture Page, SEO head/tail shell, loader work; prepareSsr included in Velora timing",
     "bareReactTtfb": {
-      "samples": 7,
-      "p50Ms": 0.025166999999783002,
-      "p95Ms": 0.039707999999791355,
-      "p99Ms": 0.039707999999791355,
-      "meanMs": 0.027202428571334685
+      "samples": 40,
+      "p50Ms": 0.016041999999970358,
+      "p95Ms": 0.03625000000010914,
+      "p99Ms": 0.04099999999993997,
+      "meanMs": 0.019612424999996846
+    },
+    "bareReactStream": {
+      "samples": 40,
+      "p50Ms": 0.016375000000152795,
+      "p95Ms": 0.03729199999997945,
+      "p99Ms": 0.04133300000012241,
+      "meanMs": 0.020038500000026715
+    },
+    "veloraSsrTtfb": {
+      "samples": 40,
+      "p50Ms": 0.017790999999988344,
+      "p95Ms": 0.03937499999983629,
+      "p99Ms": 0.04162499999983993,
+      "meanMs": 0.02019264999999564
     },
     "veloraSsrStream": {
-      "samples": 7,
-      "p50Ms": 0.03404199999977209,
-      "p95Ms": 0.05712499999981446,
-      "p99Ms": 0.05712499999981446,
-      "meanMs": 0.037107285714163094
+      "samples": 40,
+      "p50Ms": 0.020541999999977634,
+      "p95Ms": 0.04258299999992232,
+      "p99Ms": 0.047499999999899956,
+      "meanMs": 0.023908250000010865
     },
-    "absoluteDeltaP50Ms": 0.008874999999989086
+    "ttfbOverheadPercent": {
+      "p50": 10.902630594821208,
+      "p95": 8.620689654393773,
+      "p99": 1.52439024366066
+    },
+    "streamOverheadPercent": {
+      "p50": 25.44732824296767,
+      "p95": 14.188029604059274,
+      "p99": 14.920281614591927
+    },
+    "absoluteDeltaTtfbP50Ms": 0.0017490000000179862,
+    "absoluteDeltaStreamP50Ms": 0.004166999999824839
   },
   "budget": {
     "maxOverheadPercent": 5,

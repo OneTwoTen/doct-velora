@@ -3,7 +3,7 @@
 **Branch**: `002-gate-b-minimal-framework`
 **Spec**: [`../spec.md`](../spec.md) | **Research**: [`../research.md`](../research.md) | **Data Model**: [`../data-model.md`](../data-model.md)
 **Distribution identity (ADR-10)**: `doct-velora` (root CLI package) + `@doct-velora/core`, `@doct-velora/transport-elysia`, `@doct-velora/renderer-react`, `@doct-velora/cli`.
-**Pinned upstream (Gate A verified; TypeScript nâng cho Gate B)**: `elysia@1.4.34`, `@elysiajs/eden@1.4.9`, `react@19.3.1`, `react-dom@19.3.1`, `vite@8.4.6`, `typescript@7.1.2`, Bun `1.5.0`, Node `v22.23.1`.
+**Pinned upstream (Gate A verified; TypeScript nâng cho Gate B; ADR-13 100% Bun)**: `elysia@1.4.34`, `@elysiajs/eden@1.4.9`, `react@19.3.1`, `react-dom@19.3.1`, `vite@8.4.6`, `typescript@7.1.2`, Bun `1.5.0`; Node `N/A` cho Gate B+ (chỉ historical Gate A).
 
 > **Governance**: No custom HTTP router, UI engine, bundler, LLM SDK, distributed queue, or database/ORM (FR-017). Every internal Elysia plugin defaults to `.as('scoped')`; `'global'` is explicit opt-in (ADR-01, ADR-08).
 
@@ -46,7 +46,7 @@ export interface BoundaryConfig {
 export interface BuildConfig {
   readonly defaultTool: 'vite';                  // fixed (ADR-02)
   readonly viteEnvironments: readonly ['client', 'ssr'];
-  readonly viteCommand: 'node ./node_modules/vite/bin/vite.js build';
+  readonly viteCommand: 'bun --bun --no-env-file ./node_modules/vite/bin/vite.js build';
   readonly controlTool: 'bun-build';
   readonly manifest: '.vite/manifest.json';
   readonly singleEnvLoader: true;

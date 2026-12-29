@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { mkdirSync, writeFileSync } from 'node:fs';
 
 // Control experiment (R-02): Bun.build against the same Gate B fixture.
-// Not the default path; Vite 8 Environment API remains the default (ADR-02).
+// Not the default path; Bun-hosted Vite 8 Environment API remains the default (ADR-13).
 const fixtureRoot = resolve(import.meta.dirname ?? '.', '..');
 const repoRoot = resolve(fixtureRoot, '../..');
 const outputDir = resolve(fixtureRoot, 'dist/bun-client');
@@ -40,11 +40,11 @@ const summary = {
   command: 'cd examples/gate-b-fixture && bun run build:bun',
   versions: {
     bun: Bun.version,
-    node: execFileSync('node', ['--version'], { encoding: 'utf8' }).trim(),
+    node: 'N/A (100% Bun per ADR-13)',
   },
   uname: execFileSync('uname', ['-a'], { encoding: 'utf8' }).trim(),
   bunVersion: Bun.version,
-  nodeVersion: execFileSync('node', ['--version'], { encoding: 'utf8' }).trim(),
+  nodeVersion: 'N/A (100% Bun per ADR-13)',
   platform: process.platform,
   arch: process.arch,
   durationMs,

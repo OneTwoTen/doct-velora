@@ -1,23 +1,25 @@
 {
-  "recordedAt": "2026-12-29T16:25:00+07:00",
+  "recordedAt": "2026-12-29T18:40:15.816248+07:00",
   "timezone": "Asia/Saigon",
-  "command": "bun --version && node --version && uname -a",
+  "command": "bun --version && uname -a",
   "versions": {
     "bun": "1.5.0",
-    "node": "v22.23.1"
+    "node": "N/A (100% Bun per ADR-13)"
   },
   "commands": {
     "bunVersion": "bun --version",
-    "nodeVersion": "node --version",
     "uname": "uname -a"
   },
   "bunVersion": "1.5.0",
-  "nodeVersion": "v22.23.1",
+  "nodeVersion": "N/A (100% Bun per ADR-13)",
   "uname": "Darwin DoCT-MAC 27.2.0 Darwin Kernel Version 27.2.0: Wed Oct 14 23:47:07 PDT 2026; root:xnu-13432.41.4~25/RELEASE_ARM64_T8132 arm64",
   "workspace": {
     "rootPackage": "doct-velora",
-    "workspaces": ["packages/*"],
+    "workspaces": [
+      "packages/*"
+    ],
     "lockfile": "bun.lock",
     "frozenInstallExitCode": 0
-  }
+  },
+  "adr": "ADR-13 (100% Bun toolchain for Gate B+; Vite 8.4.6 hosted by Bun 1.5.0 with --no-env-file)"
 }

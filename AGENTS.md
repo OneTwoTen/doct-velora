@@ -9,7 +9,7 @@ Authoritative governance: `.specify/memory/constitution.md` (v1.1.1; ADR-11, ADR
 - `specs/###-feature-name/` — feature specs (`spec.md`), plans (`plan.md`), tasks (`tasks.md`).
 - `docs/research/` — reproducible experiments, benchmarks, spikes, and findings.
 - `docs/adr/` — architecture decision records (including constitution amendments).
-- `packages/` — future framework packages; **do not create yet** (Gate B+).
+- `packages/` — active `@doct-velora/*` framework packages (`core`, `transport-elysia`, `renderer-react`, `cli`) created in Gate B; root `doct-velora` bin.
 
 ## Spec-Kit Workflow
 
@@ -25,10 +25,13 @@ Read `.specify/memory/constitution.md` and the relevant `specs/*/spec.md` before
 
 ## Current Phase
 
-**Phase 0 Research & Architecture — Gate A (Feasibility Spike).**
-Do **NOT** build the full framework, `packages/`, CLI surface, or reusable abstractions
-before Gate A passes. Work is limited to the spike defined in
-`specs/001-gate-a-feasibility-spike/spec.md` and its evidence in `docs/research/`.
+**Gate B — Minimal Framework implemented; ready for Gate C & D planning.**
+Gate A (`specs/001-gate-a-feasibility-spike/`, `docs/research/gate-a/evidence.md`) **PASS**.
+The four `packages/*`, `doct-velora` CLI (`schemaVersion: 1`), streaming SSR with 0B
+framework JS default and opt-in hydration, static server/client boundary guard, reproducible
+packaging/SBOM, and Gate B CI (`gate-b-verify` in `.github/workflows/ci.yml`) are implemented
+under `specs/002-gate-b-minimal-framework/spec.md` with evidence in `docs/research/gate-b/`.
+Gate C (AI-DX vertical slice) and Gate D (realtime hardening) are not yet implemented.
 
 ## Non-Negotiable Guardrails
 

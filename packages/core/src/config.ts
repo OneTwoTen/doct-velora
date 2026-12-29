@@ -17,7 +17,7 @@ export interface BoundaryConfig {
 export interface BuildConfig {
   readonly defaultTool: 'vite';
   readonly viteEnvironments: readonly ['client', 'ssr'];
-  readonly viteCommand: 'node ./node_modules/vite/bin/vite.js build';
+  readonly viteCommand: 'bun --bun --no-env-file ./node_modules/vite/bin/vite.js build';
   readonly controlTool: 'bun-build';
   readonly manifest: '.vite/manifest.json';
   readonly singleEnvLoader: true;
@@ -61,7 +61,7 @@ export const IMMUTABLE_BOUNDARY_POLICY = Object.freeze({
 export const DEFAULT_BUILD_CONFIG: BuildConfig = Object.freeze({
   defaultTool: 'vite',
   viteEnvironments: Object.freeze(['client', 'ssr'] as const),
-  viteCommand: 'node ./node_modules/vite/bin/vite.js build',
+  viteCommand: 'bun --bun --no-env-file ./node_modules/vite/bin/vite.js build',
   controlTool: 'bun-build',
   manifest: '.vite/manifest.json',
   singleEnvLoader: true,

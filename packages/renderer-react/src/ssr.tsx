@@ -9,8 +9,49 @@ import type {
   VeloraRenderer,
 } from '@doct-velora/core';
 import { serializePayload } from './csr-shell';
-import { renderSeoTags } from './seo';
+import { escapeHtml as escapeSeoHtml, precomputeSeoTags } from './seo';
 import { resolveClientAssets } from './vite-environment';
+
+const textEncoder = new TextEncoder();
+const htmlHeaders = { 'content-type': 'text/html; charset=utf-8' } as const;
+const jsonHeaders = { 'content-type': 'application/json; charset=utf-8' } as const;
+const ssrErrorComment = '<!-- VELORA_SSR_ERROR -->';
+
+interface ShellFragments {
+  readonly opening: Uint8Array;
+  readonly closing: Uint8Array;
+}
+
+const shellCache = new WeakMap<RegisteredRoute, ShellFragments>();
+
+/** Cache escaped head/tail bytes per route; avoids repeated SEO escaping, asset joins and encoding. */
+function getShellFragments(route: Readonly<RegisteredRoute>, ctx: RenderContext, options: {
+  readonly manifestPath?: '.vite/manifest.json';
+}): ShellFragments {
+  const cached = shellCache.get(route);
+  if (cached !== undefined) return cached;
+
+  const hydration = route.config.hydration === true;
+  const assets = resolveClientAssets({
+    config: ctx.config,
+    rootDir: ctx.config.rootDir,
+    hydration,
+    manifestPath: options.manifestPath,
+  });
+  const headMarkers = precomputeSeoTags(route.config.seo);
+  const styleTags = assets.styles.map((href) => `<link rel="stylesheet" href="${escapeSeoHtml(href)}">`).join('');
+  const scriptTags = assets.scripts.map((src) => `<script type="module" src="${escapeSeoHtml(src)}"></script>`).join('');
+  const opening = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">${headMarkers}${styleTags}</head><body><main><div id="velora-root"${hydration ? ' data-velora-hydration-boundary="true"' : ''}>`;
+  const closing = hydration
+    ? `${scriptTags}</body></html>`
+    : `</div></main>${scriptTags}</body></html>`;
+  const fragments: ShellFragments = {
+    opening: textEncoder.encode(opening),
+    closing: textEncoder.encode(closing),
+  };
+  shellCache.set(route, fragments);
+  return fragments;
+}
 
 export interface SsrResult {
   readonly status: 200;
@@ -33,7 +74,7 @@ export type PrepareSsrResult =
 function errorResponse(error: StructuredRouteError): Response {
   return new Response(JSON.stringify(error), {
     status: error.status,
-    headers: { 'content-type': 'application/json; charset=utf-8' },
+    headers: jsonHeaders,
   });
 }
 
@@ -71,17 +112,27 @@ export async function prepareSsr(
 
   const timeoutMs = route.config.loaderTimeoutMs ?? ctx.config.loaderTimeoutMs ?? 5000;
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort('velora-loader-timeout'), timeoutMs);
   try {
-    const data = await route.loader({
+    const first = route.loader({
       request,
       params: {},
       principal,
       signal: controller.signal,
     });
+    // Sync (non-thenable) loaders need no timer or extra await.
+    if (typeof (first as PromiseLike<unknown> | null)?.then !== 'function') {
+      return { ok: true, context: { config: ctx.config, route, data: first, principal } };
+    }
+    const timer = setTimeout(() => controller.abort('velora-loader-timeout'), timeoutMs);
+    let data: unknown;
+    try {
+      data = await first;
+    } finally {
+      clearTimeout(timer);
+    }
     return {
       ok: true,
-      context: Object.freeze({ config: ctx.config, route, data, principal }),
+      context: { config: ctx.config, route, data, principal },
     };
   } catch (caught) {
     const err = caught as { status?: unknown; code?: unknown };
@@ -108,8 +159,6 @@ export async function prepareSsr(
       };
     }
     return { ok: false, error, response: errorResponse(error) };
-  } finally {
-    clearTimeout(timer);
   }
 }
 
@@ -119,43 +168,38 @@ export function createReactRenderer(options: {
 } = {}): VeloraRenderer {
   return {
     render(_request: Request, ctx: RenderContext): ReadableStream<Uint8Array> {
+      const fragments = getShellFragments(ctx.route, ctx, options);
       const hydration = ctx.route.config.hydration === true;
-      const assets = resolveClientAssets({
-        config: ctx.config,
-        rootDir: ctx.config.rootDir,
-        hydration,
-        manifestPath: options.manifestPath,
-      });
       const Page = ctx.route.Page as (props: unknown) => unknown;
-      const headMarkers = renderSeoTags(ctx.route.config.seo);
-      const styleTags = assets.styles.map((href) => `<link rel="stylesheet" href="${href}">`).join('');
-      const scriptTags = assets.scripts.map((src) => `<script type="module" src="${src}"></script>`).join('');
-      const payloadScript = hydration
-        ? `<script type="application/json" id="velora-data">${serializePayload(ctx.data)}</script>`
-        : '';
-      const opening = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">${headMarkers}${styleTags}</head><body><main><div id="velora-root"${hydration ? ' data-velora-hydration-boundary="true"' : ''}>`;
-      const closing = `</div></main>${payloadScript}${scriptTags}</body></html>`;
+      const payloadClosing = hydration
+        ? textEncoder.encode(`</div></main><script type="application/json" id="velora-data">${serializePayload(ctx.data)}</script>`)
+        : undefined;
       const rootElement = createElement(Page as never, ctx.data as never);
+      let failed = false;
 
       return new ReadableStream<Uint8Array>({
         async start(controller) {
-          const encoder = new TextEncoder();
-          controller.enqueue(encoder.encode(opening));
+          controller.enqueue(fragments.opening);
           try {
-            const stream = await renderToReadableStream(rootElement as Parameters<typeof renderToReadableStream>[0]);
+            const stream = await renderToReadableStream(rootElement as Parameters<typeof renderToReadableStream>[0], {
+              onError() {
+                failed = true;
+                return ssrErrorComment;
+              },
+            });
             const reader = stream.getReader();
             for (;;) {
               const next = await reader.read();
               if (next.done) break;
               controller.enqueue(next.value);
             }
-            controller.enqueue(encoder.encode(closing));
-            controller.close();
           } catch {
-            // Post-stream render failure: error boundary + telemetry only, never rewrite status or leak stacks.
-            controller.enqueue(encoder.encode(`<!-- Velora server render boundary -->${closing}`));
-            controller.close();
+            failed = true;
           }
+          if (failed) controller.enqueue(textEncoder.encode(ssrErrorComment));
+          if (payloadClosing !== undefined) controller.enqueue(payloadClosing);
+          controller.enqueue(fragments.closing);
+          controller.close();
         },
       });
     },
@@ -167,7 +211,7 @@ export async function renderHtml(request: Request, ctx: RenderContext): Promise<
   const renderer = createReactRenderer();
   return {
     status: 200,
-    headers: { 'content-type': 'text/html; charset=utf-8' },
+    headers: htmlHeaders,
     body: renderer.render(request, ctx),
   };
 }

@@ -38,7 +38,7 @@ Raw benchmark: `docs/research/gate-b/raw/us2-registry.json`.
 
 **Trade-offs**: Validating four exports and SEO metadata at startup plus glob-based discovery costs ~0.027 ms on the 3-route fixture compared with a hard-coded static map, in exchange for deterministic file-based authoring, fail-fast missing-export diagnostics, and zero per-request discovery (Constitution Principle V). `createRouteRegistryAsync` dynamically imports route modules once at startup, so route code executes during resolution (accepted: route contracts are runtime-registered per R-06 until ADR-08 resolves).
 
-**Criteria & budget check** (evidence: `docs/research/gate-b/raw/us2-registry.json`, command `cd examples/gate-b-fixture && bun run bench:us2-registry`, Bun `1.5.0`, Node `v22.23.1`, Darwin `27.2.0` arm64, 3 warm-up + 7 runs):
+**Criteria & budget check** (evidence: `docs/research/gate-b/raw/us2-registry.json`, command `cd examples/gate-b-fixture && bun run bench:us2-registry`, Bun `1.5.0`, `node: "N/A (100% Bun per ADR-13)"`, Darwin `27.2.0` arm64, 3 warm-up + 7 runs):
 
 | Metric | Direct static-map baseline | Velora registry | Delta |
 | --- | --- | --- | --- |

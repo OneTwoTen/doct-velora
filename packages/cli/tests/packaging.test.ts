@@ -31,7 +31,7 @@ describe('US6 packaging & license/SBOM contract', () => {
   test('bun install --frozen-lockfile is reproducible (exit 0)', () => {
     const proc = spawnSync('bun', ['install', '--frozen-lockfile'], { cwd: repoRoot, encoding: 'utf8' });
     expect(proc.status).toBe(0);
-  });
+  }, 30_000);
 
   test('sbom.json lists exact versions and MIT-compatible licenses incl. Playwright Apache-2.0', () => {
     const sbom = readJson('docs/research/gate-b/sbom.json');

@@ -36,7 +36,7 @@ Raw benchmark: `docs/research/gate-b/raw/us4-boundary.json`.
 
 **Trade-offs**: Token-level TypeScript 7 AST scanning plus transitive DFS costs ~0.64 ms on 6 fixture files versus ~0.09 ms for a regex baseline, but closes the transitive `app/ → shared/ → server/` gap that regex misses, resolves aliases/barrels/static dynamic imports, and attributes `file`/`line` to the originating `app/` import. All scanning runs at check/build time (Constitution Principle V), zero per-request cost.
 
-**Criteria & budget check** (evidence: `docs/research/gate-b/raw/us4-boundary.json`, command `cd examples/gate-b-fixture && bun run bench:us4-boundary`, Bun `1.5.0`, Node `v22.23.1`, TypeScript `7.1.2`, Darwin `27.2.0` arm64, 2 warm-up + 7 runs):
+**Criteria & budget check** (evidence: `docs/research/gate-b/raw/us4-boundary.json`, command `cd examples/gate-b-fixture && bun run bench:us4-boundary`, Bun `1.5.0`, `node: "N/A (100% Bun per ADR-13)"`, TypeScript `7.1.2`, Darwin `27.2.0` arm64, 2 warm-up + 7 runs):
 
 | Metric | Regex baseline | Velora AST scan | Delta |
 | --- | --- | --- | --- |

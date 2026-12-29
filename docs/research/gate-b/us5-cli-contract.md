@@ -37,7 +37,7 @@ Raw benchmark: `docs/research/gate-b/raw/us5-cli.json`.
 
 **Trade-offs**: Emitting one complete JSON document per invocation (rather than NDJSON) gives agents a single parseable result with 0 stdout scraping. The `VELORA_CLI_SUBTEST=1` guard plus explicit suite targets cleanly separates outer CLI contract tests from the runner's `bun test` subprocess without skipping any tests. Deterministic sorted diagnostics and stable field order make reports diffable in CI.
 
-**Criteria & budget check** (evidence: `docs/research/gate-b/raw/us5-cli.json`, command `cd examples/gate-b-fixture && bun run bench:us5-cli`, Bun `1.5.0`, Node `v22.23.1`, Darwin `27.2.0` arm64, 2 warm-up + 7 runs):
+**Criteria & budget check** (evidence: `docs/research/gate-b/raw/us5-cli.json`, command `cd examples/gate-b-fixture && bun run bench:us5-cli`, Bun `1.5.0`, `node: "N/A (100% Bun per ADR-13)"`, Darwin `27.2.0` arm64, 2 warm-up + 7 runs):
 
 | Metric | Bare JSON-print baseline | `doct-velora check --json` | Delta |
 | --- | --- | --- | --- |

@@ -34,7 +34,7 @@ Tests: T015 (`packages/transport-elysia/tests/app-entry.test.ts`), T016 (`exampl
 
 **Trade-offs**: Wrapping Elysia directly preserves 100% of `typeof app` inference and the native escape hatch at the cost of tying `@doct-velora/transport-elysia` to Elysia `1.4.x`; this is intentional under ADR-01/ADR-06 (no portable adapter layer). Using Elysia `macro` for policy keeps route options type-checked and scopes hooks to `.as('scoped')`.
 
-**Criteria & budget check** (evidence: `docs/research/gate-b/raw/us1-api.json`, command `cd examples/gate-b-fixture && bun run bench:us1-api`, Bun `1.5.0`, Node `v22.23.1`, Darwin `27.2.0` arm64, 7 runs × 3,000 requests + 500 warm-up per target):
+**Criteria & budget check** (evidence: `docs/research/gate-b/raw/us1-api.json`, command `cd examples/gate-b-fixture && bun run bench:us1-api`, Bun `1.5.0`, `node: "N/A (100% Bun per ADR-13)"`, Darwin `27.2.0` arm64, 7 runs × 3,000 requests + 500 warm-up per target):
 
 | Metric | Bare Elysia `1.4.34` | Velora app | Overhead |
 | --- | --- | --- | --- |

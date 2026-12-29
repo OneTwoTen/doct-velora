@@ -30,3 +30,7 @@ Chọn **(1)**, `Accepted (Provisional)`. Dev & build mặc định dùng Vite `
 - Gate A benchmark H2 cho thấy `Bun.build` vượt Vite 8 đáng kể **và** đáp ứng SSR/hot-reload/manifest;
 - Vite nâng cấp major hoặc thay đổi Environment API;
 - Bun sửa hoàn toàn `.env` double-loading và tương thích plugin Node → có thể đánh giá lại `bun --bun vite`.
+
+## Supersession Note (2026-12-29)
+
+Clause (1) — Vite 8 chạy trên Node `v22.23.1` — chỉ còn áp dụng cho **Gate A historical artifact** (`spikes/gate-a/`). Từ **Gate B+**, [ADR-13](ADR-13.md) (**Accepted**) supersedes nó: Vite `8.4.6` chạy trực tiếp trên Bun `1.5.0` qua `bun --bun --no-env-file ./node_modules/vite/bin/vite.js build` (bỏ phụ thuộc Node; `--no-env-file` chặn `.env` double-loading; median 121.24 ms vs 198.00 ms, 0 secret leak).

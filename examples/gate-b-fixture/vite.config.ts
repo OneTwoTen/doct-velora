@@ -37,8 +37,8 @@ const assertCleanBoundary = async (phase: 'pre' | 'post') => {
 await assertCleanBoundary('pre');
 
 // Vite 8.4.6 Environment API: explicit `client` and `ssr` environments.
-// Always invoked via `node ./node_modules/vite/bin/vite.js build` on Node v22.23.1.
-// singleEnvLoader: Bun preloads .env once; Vite loadEnv is NOT invoked.
+// Invoked via `bun --bun --no-env-file ./node_modules/vite/bin/vite.js build` on Bun 1.5.0 (ADR-13).
+// singleEnvLoader: Bun preloads .env once for the app; `--no-env-file` blocks preload in the Vite build process.
 export default defineConfig({
   plugins: [
     react(),
