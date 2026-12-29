@@ -1,0 +1,39 @@
+{
+  "scenario": "R2 / T037: startup registry resolution (glob + four-export validation + sorted byKey) vs direct static-map baseline",
+  "command": "cd examples/gate-b-fixture && bun run bench:us2-registry",
+  "recordedAt": "2026-12-29T10:34:20.755Z",
+  "versions": {
+    "bun": "1.5.0",
+    "node": "v26.12.1",
+    "typescript": "7.1.2",
+    "@doct-velora/core": "0.1.0"
+  },
+  "uname": "Darwin DoCT-MAC 27.2.0 Darwin Kernel Version 27.2.0: Wed Oct 14 23:47:07 PDT 2026; root:xnu-13432.41.4~25/RELEASE_ARM64_T8132 arm64",
+  "workload": {
+    "warmupRuns": 3,
+    "runs": 7,
+    "routeGlob": "app/routes/**/*.{ts,tsx}",
+    "routesResolved": 3,
+    "diagnostics": 0
+  },
+  "baseline": {
+    "samples": 7,
+    "p50Ms": 0.00045800000000006946,
+    "p95Ms": 0.0008750000000006253,
+    "p99Ms": 0.0008750000000006253,
+    "meanMs": 0.0005238571428569015
+  },
+  "velora": {
+    "samples": 7,
+    "p50Ms": 0.025415999999999883,
+    "p95Ms": 0.05270900000000012,
+    "p99Ms": 0.05270900000000012,
+    "meanMs": 0.029107428571429037
+  },
+  "overheadPercent": {
+    "p50": 5449.344978165072,
+    "p95": 5923.885714281423,
+    "p99": 5923.885714281423
+  },
+  "note": "One-time startup cost only; zero per-request discovery/allocation on the hot path (Principle V)."
+}

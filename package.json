@@ -1,0 +1,20 @@
+{
+  "name": "doct-velora",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "workspaces": ["packages/*", "examples/gate-b-fixture"],
+  "bin": {
+    "doct-velora": "./packages/cli/src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p packages/core/tsconfig.json && tsc --noEmit -p packages/transport-elysia/tsconfig.json && tsc --noEmit -p packages/renderer-react/tsconfig.json && tsc --noEmit -p packages/cli/tsconfig.json && tsc --noEmit -p examples/gate-b-fixture/tsconfig.json",
+    "test": "bun test packages/core/tests packages/transport-elysia/tests packages/renderer-react/tests packages/cli/tests",
+    "doct-velora": "bun run ./packages/cli/src/index.ts"
+  },
+  "devDependencies": {
+    "typescript": "7.1.2",
+    "@types/bun": "1.5.0",
+    "playwright": "1.66.1"
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "noImplicitAny": true,
+    "strictNullChecks": true,
+    "noUncheckedIndexedAccess": true,
+    "noFallthroughCasesInSwitch": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "skipLibCheck": true,
+    "esModuleInterop": true,
+    "allowSyntheticDefaultImports": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "verbatimModuleSyntax": true,
+    "paths": {
+      "@doct-velora/core": ["./packages/core/src/index.ts"],
+      "@doct-velora/transport-elysia": ["./packages/transport-elysia/src/index.ts"],
+      "@doct-velora/renderer-react": ["./packages/renderer-react/src/index.ts"],
+      "@doct-velora/cli": ["./packages/cli/src/index.ts"]
+    },
+    "types": ["bun"]
+  },
+  "include": ["packages/*/src/**/*", "packages/*/tests/**/*", "examples/gate-b-fixture/**/*"],
+  "exclude": ["**/tests/fixtures/**", "**/dist/**", "**/node_modules/**"]
+}

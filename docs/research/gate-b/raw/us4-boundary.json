@@ -1,0 +1,39 @@
+{
+  "scenario": "R4 / T061: TypeScript 7.1.2 AST token graph + secret source scan on fixture tree vs regex-scan baseline",
+  "command": "cd examples/gate-b-fixture && bun run bench:us4-boundary",
+  "recordedAt": "2026-12-29T10:34:22.203Z",
+  "versions": {
+    "bun": "1.5.0",
+    "node": "v26.12.1",
+    "typescript": "7.1.2",
+    "@doct-velora/core": "0.1.0"
+  },
+  "uname": "Darwin DoCT-MAC 27.2.0 Darwin Kernel Version 27.2.0: Wed Oct 14 23:47:07 PDT 2026; root:xnu-13432.41.4~25/RELEASE_ARM64_T8132 arm64",
+  "workload": {
+    "warmupRuns": 2,
+    "runs": 7,
+    "filesScanned": 6,
+    "boundaryDiagnostics": 0,
+    "secretLeakDiagnostics": 0
+  },
+  "baselineRegex": {
+    "samples": 7,
+    "p50Ms": 0.074542000000001,
+    "p95Ms": 0.09333400000000047,
+    "p99Ms": 0.09333400000000047,
+    "meanMs": 0.07716671428571457
+  },
+  "veloraAst": {
+    "samples": 7,
+    "p50Ms": 0.4829169999999987,
+    "p95Ms": 0.7310829999999999,
+    "p99Ms": 0.7310829999999999,
+    "meanMs": 0.5318750000000002
+  },
+  "overheadPercent": {
+    "p50": 547.8455099138637,
+    "p95": 683.2976193027152,
+    "p99": 683.2976193027152
+  },
+  "note": "Compile-time-first check/build scan only; zero per-request boundary work (Principle V)."
+}

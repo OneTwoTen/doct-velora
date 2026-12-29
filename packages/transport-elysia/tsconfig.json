@@ -1,0 +1,10 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "paths": {
+      "@doct-velora/core": ["../core/src/index.ts"],
+      "@doct-velora/renderer-react": ["../renderer-react/src/index.ts"]
+    }
+  },
+  "include": ["src/**/*", "tests/**/*"]
+}
