@@ -116,6 +116,7 @@ As a Velora framework developer, I need a side-by-side Vite 8 vs Bun.build compa
 - **FR-011**: The spike MUST include a mixed-load baseline harness covering HTTP JSON, SSR, WebSocket, and SSE concurrently, with recorded exact dependency versions, hardware/OS, commands, and raw output.
 - **FR-012**: All measurements and decision evidence MUST be written to `docs/research/`; unrun experiments MUST be labeled `NOT RUN`, and facts MUST be separated from hypotheses.
 - **FR-013**: The spike MUST NOT add reusable framework packages, a CLI, a custom HTTP router, a custom UI engine, a custom bundler, an LLM SDK, or a distributed queue.
+- **FR-014**: Every feature item (US1–US5) MUST produce complete, detailed deliverables for all four pillars per ADR-11 / Constitution v1.1.0 Principle VIII: (1) Documentation (architecture/flow, contract/API, configuration, known limits, reproducible run instructions), (2) Tests (unit, integration, edge/error paths, E2E/browser where UI/SSR/realtime applies; no skipped/disabled checks), (3) Benchmarks (reproducible scenario, exact versions/hardware/OS/commands, raw metrics vs baseline; explicit `NOT RUN` / `N/A` with reason if unrun or inapplicable), and (4) Evaluation (trade-offs, acceptance criteria & performance budget check, risks/bottlenecks, explicit `Pass` / `Adjust` / `Defer` / `Reject` recommendation with evidence paths).
 
 ### Key Entities *(include if feature involves data)*
 
@@ -136,6 +137,7 @@ As a Velora framework developer, I need a side-by-side Vite 8 vs Bun.build compa
 - **SC-005**: Graceful shutdown completes within the declared timeout (default 10s) with exit code `0` and no leaked active connections.
 - **SC-006**: Two build comparisons (Vite 8 and `Bun.build`) are recorded with exact versions, commands, timings, and artifact sizes; zero estimated or fabricated numbers appear in `docs/research/`.
 - **SC-007**: Mixed-load run records exact Bun/Elysia/React/Vite versions, hardware/OS, workload parameters, and raw results, enabling independent reproduction.
+- **SC-008**: 100% of feature items (US1–US5) have a verified Per-Feature Completeness Matrix (Docs / Tests / Benchmarks / Evaluation) with concrete evidence paths (or explicit `NOT RUN` / `N/A` + reason for benchmarks), zero skipped/disabled tests, and a recorded evaluation verdict before any user story is marked Done or Gate A exits (ADR-11, Constitution v1.1.0 Principle VIII).
 
 ## Assumptions
 

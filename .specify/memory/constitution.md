@@ -1,10 +1,12 @@
 <!--
   Sync Impact Report
-  Version change: placeholder template → 1.0.0 (initial ratification)
-  Modified principles: all 7 placeholder principles → Velora Principles I–VII
-  Added sections: Additional Constraints (MVP Scope Boundaries),
-    Development Workflow & Quality Gates (Gate A–D)
-  Removed sections: none (placeholder template replaced in place)
+  Version change: 1.0.0 → 1.1.0 (ADR-11: Per-Feature Completeness)
+  Modified principles: added Principle VIII. Per-Feature Completeness (NON-NEGOTIABLE);
+    existing Principles I–VII unchanged
+  Added sections: Principle VIII (4 mandatory pillars per feature item);
+    Per-Feature Completeness check in Development Workflow & Quality Gates
+  Removed sections: none
+  ADR reference: docs/adr/ADR-11.md (Accepted 2026-12-29, user directive)
   Follow-up TODOs: none
 -->
 
@@ -105,6 +107,32 @@ Every Gate and feature follows the Spec Kit v1.4.2 lifecycle without skipping st
 - **Rationale**: explicit specs make architectural tradeoffs reviewable and keep
   research, decisions, and code aligned.
 
+### VIII. Per-Feature Completeness (NON-NEGOTIABLE)
+
+Every feature item / user story MUST deliver all four pillars in full detail before
+it is marked Done, merged, or allowed to pass any Gate:
+
+1. **Tài liệu (Documentation)**: architecture & processing flow, contract/API,
+   configuration, known limits, and reproducible run instructions.
+2. **Test (Testing)**: unit, integration, edge cases/error paths, and E2E/browser
+   tests when UI/SSR/realtime is involved; no skipped, disabled, or weakened tests
+   or checks (Principle VI).
+3. **Benchmark (Benchmarking)**: reproducible measurement scenario, exact dependency
+   versions, hardware/OS, commands, and raw numbers (throughput, p50/p95/p99,
+   memory/CPU, or build/bundle/hydration metrics as applicable) against a baseline.
+   If unrun or not applicable, explicitly record `NOT RUN` / `N/A` with a concrete
+   reason — never estimate or fabricate (Principle IV).
+4. **Đánh giá (Evaluation)**: trade-off analysis, check against acceptance criteria
+   and performance budget, discovered risks/bottlenecks, and an explicit
+   recommendation (`Pass` / `Adjust` / `Defer` / `Reject`) with evidence paths.
+
+- Spec Kit artifacts (`spec.md`, `plan.md`, `tasks.md`) MUST include a per-feature
+  completeness matrix/check so these deliverables are planned and tracked from the
+  start, not retrofitted at Gate exit.
+- **Rationale**: a feature without documentation, tests, measurements, and judgment
+  cannot be reproduced, trusted, or safely built upon; deferring these to the end
+  of a Gate hides gaps behind an aggregate pass.
+
 ## Additional Constraints
 
 ### MVP Scope Boundaries
@@ -135,6 +163,9 @@ acceptance criteria are verified and recorded.
 Every PR and every Gate review MUST verify compliance with this constitution, cite
 exact versions and sources for external claims, and report tests/checks as run or
 `NOT RUN` without exception.
+Every PR and every Gate review MUST additionally verify Principle VIII for each
+feature item: Documentation, Tests, Benchmarks, and Evaluation with concrete
+evidence paths (or explicit `NOT RUN` / `N/A` with reason).
 
 ## Governance
 
@@ -150,4 +181,4 @@ shortcuts across the repository. In case of conflict, the Constitution wins.
   as time-boxed ADRs, never as silent deviations.
 - Runtime guidance for coding agents is maintained in `AGENTS.md`.
 
-**Version**: 1.0.0 | **Ratified**: 2026-12-29 | **Last Amended**: 2026-12-29
+**Version**: 1.1.0 | **Ratified**: 2026-12-29 | **Last Amended**: 2026-12-29

@@ -9,7 +9,7 @@ description: "Task list template for feature implementation"
 
 **Prerequisites**: plan.md (required), spec.md (required for user stories), research.md, data-model.md, contracts/
 
-**Tests**: The examples below include test tasks. Tests are OPTIONAL - only include them if explicitly requested in the feature specification.
+**Tests & 4-Pillar Completeness**: Tests, Documentation, Benchmarks, and Evaluation are **MANDATORY** for every user story / feature item (ADR-11, Constitution v1.1.0 Principle VIII). Each user story phase MUST include explicit tasks for all four pillars before its checkpoint; never skip/disable tests, and record `NOT RUN` / `N/A` with reason only when a benchmark is genuinely unrun or inapplicable.
 
 **Organization**: Tasks are grouped by user story to enable independent implementation and testing of each story.
 
@@ -18,6 +18,15 @@ description: "Task list template for feature implementation"
 - **[P]**: Can run in parallel (different files, no dependencies)
 - **[Story]**: Which user story this task belongs to (e.g., US1, US2, US3)
 - Include exact file paths in descriptions
+
+## Per-Feature Completeness Matrix (Docs / Tests / Benchmarks / Evaluation) *(mandatory — ADR-11 / Constitution v1.1.0 Principle VIII)*
+
+Every user story phase must contain tasks covering all four pillars, with exact paths:
+
+| Feature Item | (a) Documentation | (b) Tests | (c) Benchmarks + raw capture | (d) Evaluation |
+| --- | --- | --- | --- | --- |
+| US1 | [doc task ID + path] | [test task ID(s) + path(s)] | [bench task ID + command/raw path or `NOT RUN`/`N/A` + reason] | [evaluation task ID + verdict path] |
+| US2 | [doc task ID + path] | [test task ID(s) + path(s)] | [bench task ID + command/raw path or `NOT RUN`/`N/A` + reason] | [evaluation task ID + verdict path] |
 
 ## Path Conventions
 
@@ -80,7 +89,7 @@ Examples of foundational tasks (adjust based on your project):
 
 **Independent Test**: [How to verify this story works on its own]
 
-### Tests for User Story 1 (OPTIONAL - only if tests requested) ⚠️
+### Tests for User Story 1 (MANDATORY — write FIRST) ⚠️
 
 > **NOTE: Write these tests FIRST, ensure they FAIL before implementation**
 
@@ -96,6 +105,12 @@ Examples of foundational tasks (adjust based on your project):
 - [ ] T016 [US1] Add validation and error handling
 - [ ] T017 [US1] Add logging for user story 1 operations
 
+### Completeness Deliverables for User Story 1 (MANDATORY — ADR-11)
+
+- [ ] TXXX [P] [US1] (Documentation) Write detailed architecture/flow, contract/API, config, known limits, and repro steps in [exact doc path]
+- [ ] TXXX [P] [US1] (Benchmarks) Run reproducible benchmark with exact versions, hardware/OS, command, raw metrics vs baseline in [exact raw path] (or record `NOT RUN`/`N/A` + reason)
+- [ ] TXXX [P] [US1] (Evaluation) Write trade-offs, acceptance criteria & budget check, risks/bottlenecks, and `Pass`/`Adjust`/`Defer`/`Reject` conclusion in [exact evaluation path]
+
 **Checkpoint**: At this point, User Story 1 should be fully functional and testable independently
 
 ---
@@ -106,7 +121,7 @@ Examples of foundational tasks (adjust based on your project):
 
 **Independent Test**: [How to verify this story works on its own]
 
-### Tests for User Story 2 (OPTIONAL - only if tests requested) ⚠️
+### Tests for User Story 2 (MANDATORY — write FIRST) ⚠️
 
 - [ ] T018 [P] [US2] Contract test for [endpoint] in tests/contract/test_[name].py
 - [ ] T019 [P] [US2] Integration test for [user journey] in tests/integration/test_[name].py
@@ -118,6 +133,12 @@ Examples of foundational tasks (adjust based on your project):
 - [ ] T022 [US2] Implement [endpoint/feature] in src/[location]/[file].py
 - [ ] T023 [US2] Integrate with User Story 1 components (if needed)
 
+### Completeness Deliverables for User Story 2 (MANDATORY — ADR-11)
+
+- [ ] TXXX [P] [US2] (Documentation) Write detailed architecture/flow, contract/API, config, known limits, and repro steps in [exact doc path]
+- [ ] TXXX [P] [US2] (Benchmarks) Run reproducible benchmark with exact versions, hardware/OS, command, raw metrics vs baseline in [exact raw path] (or record `NOT RUN`/`N/A` + reason)
+- [ ] TXXX [P] [US2] (Evaluation) Write trade-offs, acceptance criteria & budget check, risks/bottlenecks, and `Pass`/`Adjust`/`Defer`/`Reject` conclusion in [exact evaluation path]
+
 **Checkpoint**: At this point, User Stories 1 AND 2 should both work independently
 
 ---
@@ -128,7 +149,7 @@ Examples of foundational tasks (adjust based on your project):
 
 **Independent Test**: [How to verify this story works on its own]
 
-### Tests for User Story 3 (OPTIONAL - only if tests requested) ⚠️
+### Tests for User Story 3 (MANDATORY — write FIRST) ⚠️
 
 - [ ] T024 [P] [US3] Contract test for [endpoint] in tests/contract/test_[name].py
 - [ ] T025 [P] [US3] Integration test for [user journey] in tests/integration/test_[name].py
@@ -138,6 +159,12 @@ Examples of foundational tasks (adjust based on your project):
 - [ ] T026 [P] [US3] Create [Entity] model in src/models/[entity].py
 - [ ] T027 [US3] Implement [Service] in src/services/[service].py
 - [ ] T028 [US3] Implement [endpoint/feature] in src/[location]/[file].py
+
+### Completeness Deliverables for User Story 3 (MANDATORY — ADR-11)
+
+- [ ] TXXX [P] [US3] (Documentation) Write detailed architecture/flow, contract/API, config, known limits, and repro steps in [exact doc path]
+- [ ] TXXX [P] [US3] (Benchmarks) Run reproducible benchmark with exact versions, hardware/OS, command, raw metrics vs baseline in [exact raw path] (or record `NOT RUN`/`N/A` + reason)
+- [ ] TXXX [P] [US3] (Evaluation) Write trade-offs, acceptance criteria & budget check, risks/bottlenecks, and `Pass`/`Adjust`/`Defer`/`Reject` conclusion in [exact evaluation path]
 
 **Checkpoint**: All user stories should now be independently functional
 
@@ -154,9 +181,10 @@ Examples of foundational tasks (adjust based on your project):
 - [ ] TXXX [P] Documentation updates in docs/
 - [ ] TXXX Code cleanup and refactoring
 - [ ] TXXX Performance optimization across all stories
-- [ ] TXXX [P] Additional unit tests (if requested) in tests/unit/
+- [ ] TXXX [P] Additional unit tests in tests/unit/
 - [ ] TXXX Security hardening
 - [ ] TXXX Run quickstart.md validation
+- [ ] TXXX Verify Per-Feature Completeness Matrix (Docs / Tests / Benchmarks / Evaluation) for every feature item (ADR-11 / Constitution v1.1.0 Principle VIII)
 
 ---
 
@@ -179,7 +207,8 @@ Examples of foundational tasks (adjust based on your project):
 
 ### Within Each User Story
 
-- Tests (if included) MUST be written and FAIL before implementation
+- All 4 pillars are mandatory per user story: Documentation, Tests, Benchmarks (or explicit `NOT RUN`/`N/A` + reason), Evaluation
+- Tests MUST be written and FAIL before implementation
 - Models before services
 - Services before endpoints
 - Core implementation before integration
@@ -190,7 +219,7 @@ Examples of foundational tasks (adjust based on your project):
 - All Setup tasks marked [P] can run in parallel
 - All Foundational tasks marked [P] can run in parallel (within Phase 2)
 - Once Foundational phase completes, all user stories can start in parallel (if team capacity allows)
-- All tests for a user story marked [P] can run in parallel
+- All tests and completeness deliverables for a user story marked [P] can run in parallel
 - Models within a story marked [P] can run in parallel
 - Different user stories can be worked on in parallel by different team members
 
@@ -199,7 +228,7 @@ Examples of foundational tasks (adjust based on your project):
 ## Parallel Example: User Story 1
 
 ```bash
-# Launch all tests for User Story 1 together (if tests requested):
+# Launch all tests for User Story 1 together (mandatory):
 Task: "Contract test for [endpoint] in tests/contract/test_[name].py"
 Task: "Integration test for [user journey] in tests/integration/test_[name].py"
 
@@ -245,7 +274,7 @@ With multiple developers:
 
 - [P] tasks = different files, no dependencies
 - [Story] label maps task to specific user story for traceability
-- Each user story should be independently completable and testable
+- Each user story must be independently completable and deliver all ADR-11 pillars (Docs / Tests / Benchmarks / Evaluation)
 - Verify tests fail before implementing
 - Commit after each task or logical group
 - Stop at any checkpoint to validate story independently

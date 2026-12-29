@@ -42,6 +42,17 @@
 
 [Gates determined based on constitution file]
 
+### Per-Feature Completeness Matrix (Docs / Tests / Benchmarks / Evaluation) *(mandatory — ADR-11 / Constitution v1.1.0 Principle VIII)*
+
+Map EVERY user story / feature item to concrete deliverable paths before implementation;
+a story is not Done and no Gate passes until all four columns are filled with real
+evidence (or an explicit `NOT RUN` / `N/A` with reason for benchmarks):
+
+| Feature Item | Documentation | Tests | Benchmarks (scenario, versions, HW/OS, command, raw vs baseline) | Evaluation (trade-offs, criteria/budget, risks, verdict) |
+| --- | --- | --- | --- | --- |
+| US1 | [exact doc path] | [exact test file(s)] | [bench script + raw output path or `NOT RUN`/`N/A` + reason] | [evaluation path + `Pass`/`Adjust`/`Defer`/`Reject`] |
+| US2 | [exact doc path] | [exact test file(s)] | [bench script + raw output path or `NOT RUN`/`N/A` + reason] | [evaluation path + `Pass`/`Adjust`/`Defer`/`Reject`] |
+
 ## Project Structure
 
 ### Documentation (this feature)

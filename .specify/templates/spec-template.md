@@ -117,6 +117,29 @@
 - **SC-003**: [User satisfaction metric, e.g., "90% of users successfully complete primary task on first attempt"]
 - **SC-004**: [Business metric, e.g., "Reduce support tickets related to [X] by 50%"]
 
+### Per-Feature Completeness Requirements *(mandatory — ADR-11 / Constitution v1.1.0 Principle VIII)*
+
+Every user story / feature item below MUST define all four deliverables; none may be
+marked Done or pass a Gate with a pillar missing:
+
+- **SC-00X**: For each feature item, **Documentation** MUST cover architecture/flow,
+  contract/API, configuration, known limits, and reproducible run instructions.
+- **SC-00X**: For each feature item, **Tests** MUST cover unit, integration, edge/error
+  paths, and E2E/browser where UI/SSR/realtime applies, with no skipped/disabled checks.
+- **SC-00X**: For each feature item, **Benchmarks** MUST record a reproducible scenario,
+  exact versions, hardware/OS, commands, and raw metrics vs baseline — or explicit
+  `NOT RUN` / `N/A` with reason.
+- **SC-00X**: For each feature item, **Evaluation** MUST record trade-offs, acceptance
+  criteria & performance budget check, risks/bottlenecks, and a `Pass` / `Adjust` /
+  `Defer` / `Reject` recommendation.
+
+### Per-Feature Completeness Matrix *(mandatory)*
+
+| Feature Item | Documentation | Tests | Benchmarks | Evaluation |
+| --- | --- | --- | --- | --- |
+| US1 | [doc path / contract] | [test suite paths] | [bench script + raw path, or `NOT RUN`/`N/A` + reason] | [evaluation path + verdict] |
+| US2 | [doc path / contract] | [test suite paths] | [bench script + raw path, or `NOT RUN`/`N/A` + reason] | [evaluation path + verdict] |
+
 ## Assumptions
 
 <!--

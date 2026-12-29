@@ -23,6 +23,7 @@
 | [ADR-08](ADR-08.md) | Context manifest: AST/compiler vs runtime registration | Deferred to Gate B | Gate B |
 | [ADR-09](ADR-09.md) | Contract CLI JSON/NDJSON deterministic + mã `VELORA_*` ổn định | Accepted (Provisional) | Gate A |
 | [ADR-10](ADR-10.md) | Chốt tên phân phối `doct-velora` (`@doct-velora/*`) | **Accepted** (`2026-12-29`) — naming blocker đóng | Ngay |
+| [ADR-11](ADR-11.md) | Bắt buộc 4 trụ cột hoàn thiện cho mọi đầu mục tính năng (Tài liệu, Test, Benchmark, Đánh giá) | **Accepted** (`2026-12-29`) — Constitution `v1.0.0` → `v1.1.0` | Ngay |
 
 ## Nguyên tắc cập nhật
 
