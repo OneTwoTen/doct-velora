@@ -6,6 +6,10 @@ dist/
 .vite/
 *.tsbuildinfo
 
+# VitePress build & cache outputs
+docs/.vitepress/cache/
+docs/.vitepress/dist/
+
 # Environment & secrets
 .env
 .env.*
