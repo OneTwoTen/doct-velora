@@ -106,7 +106,7 @@ packages/
 
 **Decision**:
 - **Direction rule**: `app/` ↛ `server/` (forbidden, direct **and transitive**); `server/` → `app/` allowed for contracts and serializable payloads only.
-- **Static import graph**: Parse TypeScript/Bun source into an AST (TypeScript compiler API or Bun AST parser; no runtime execution of app code), resolve relative imports, `@doct-velora/*` aliases, barrels/index re-exports, and `shared/` helper chains into a directed graph. For any path from a module under `app/` to a module under `server/`, attribute the violation to the **originating `app/` import** with exact `file`, `line`, and actionable `hint`, and emit `VELORA_BOUNDARY_VIOLATION` with `severity: "error"` and exit `1`.
+- **Static import graph**: Parse TypeScript/Bun source into an AST using `typescript@7.1.2`'s subpath AST API (`typescript/ast` — `typescript/ast/visitor`, `typescript/ast/scanner`) or `Bun.Transpiler` (no runtime execution of app code), resolve relative imports, `@doct-velora/*` aliases, barrels/index re-exports, and `shared/` helper chains into a directed graph. Note: `typescript@7.1.2` drops the legacy 5.x default `typescript` JS Compiler API entry (package `.` exports only `./lib/version.cjs`), so R-04 must use the `typescript/ast` subpaths or `Bun.Transpiler`. For any path from a module under `app/` to a module under `server/`, attribute the violation to the **originating `app/` import** with exact `file`, `line`, and actionable `hint`, and emit `VELORA_BOUNDARY_VIOLATION` with `severity: "error"` and exit `1`.
 - **Secret leak scanner (static + bundle)**: Combine (a) static detection of server-only env var references inside `app/` sources (e.g. `process.env.VELORA_SERVER_SECRET`, non-`VITE_` env reads declared server-only) and (b) post-build scanning of client bundles, SSR HTML, and inline payloads for configured secret values, server-only module markers, and stack traces. Gate A's `spikes/gate-a/scripts/check-boundary.ts` sentinel approach is generalized into `@doct-velora/core` with structured `SecretLeakDiagnostic` records.
 - **Integration**: Runs in both `doct-velora check` and `doct-velora build` (and `verify`), with a single shared rule set so the two entry points cannot drift. A leak is always a failing diagnostic (exit `1`), never a warning-only pass (FR-011, US4 AC4).
 - **Compile-time-first**: The graph is built at check/build time, never per request (Constitution Principle V).
@@ -178,7 +178,7 @@ packages/
 
 ## R-07: License/SBOM & Exact Version Pinning
 
-**Decision**: Pin exact direct dependency versions in the root `bun.lock` (`bun install --frozen-lockfile`) and generate a license/SBOM audit as a Gate B verification artifact listing exact versions and licenses for every direct dependency. Pinned set (Gate A verified on Bun `1.5.0`, [`docs/research/gate-a/evidence.md`](../../docs/research/gate-a/evidence.md) §1):
+**Decision**: Pin exact direct dependency versions in the root `bun.lock` (`bun install --frozen-lockfile`) and generate a license/SBOM audit as a Gate B verification artifact listing exact versions and licenses for every direct dependency. Pinned set (Gate A verified on Bun `1.5.0`, [`docs/research/gate-a/evidence.md`](../../docs/research/gate-a/evidence.md) §1; `typescript` upgraded to `7.1.2` for Gate B):
 
 | Dependency | Exact version | License | Role |
 | --- | --- | --- | --- |
@@ -190,7 +190,7 @@ packages/
 | `react-dom` | `19.3.1` | MIT | `renderToReadableStream`, `hydrateRoot` |
 | `vite` | `8.4.6` | MIT | Environment API default build |
 | `@vitejs/plugin-react` | `6.4.0` (peer `vite: ^8.0.0`) | MIT | React JSX/transform |
-| `typescript` | `5.9.3` | Apache-2.0 | Typecheck, AST static boundary graph |
+| `typescript` | `7.1.2` | Apache-2.0 | Typecheck (`tsc`), static AST via `typescript/ast` or `Bun.Transpiler` |
 | `@types/react` | `19.3.4` | MIT | React types |
 | `@types/react-dom` | `19.3.0` | MIT | React DOM types |
 | `@types/bun` | `1.5.0` | MIT | Bun types |
@@ -200,8 +200,8 @@ All direct dependencies are MIT-compatible (`MIT`, `Apache-2.0`, `BSD`, `ISC` or
 
 **Rationale**:
 - Constitution v1.1.1 MVP bound pins `Bun 1.5.x`, `Elysia 1.4.x`, `React 19.x`, `Vite 8.x`; version changes outside these minors require a new ADR.
-- Gate A already verified this exact 48-package tree with `bun install --frozen-lockfile` exit `0` and confirmed 100% MIT-compatible direct dependencies including Playwright `1.66.1` Apache-2.0 (`docs/research/gate-a/evidence.md` §1). Reusing the identical pinned set avoids introducing an unmeasured variable into Gate B's `<= 5%` overhead budget (Principle IV).
-- TypeScript `5.9.3` provides the compiler AST needed by R-04's static import graph without adding a new parser dependency; its Apache-2.0 license is already accounted for in the Gate A audit.
+- Gate A already verified the 48-package tree with `bun install --frozen-lockfile` exit `0` and confirmed 100% MIT-compatible direct dependencies including Playwright `1.66.1` Apache-2.0 (`docs/research/gate-a/evidence.md` §1). Gate B keeps every Gate A pin unchanged and upgrades only `typescript` to `7.1.2` (Apache-2.0), minimizing unmeasured variables against the `<= 5%` overhead budget (Principle IV).
+- Actual verified facts for `typescript@7.1.2`: CLI binary is `tsc` and license is `Apache-2.0`. The non-destructive smoke check `bunx -p typescript@7.1.2 tsc --noEmit -p spikes/gate-a/tsconfig.json` → exit `0`, `0 diagnostics` (Gate A sources remain untouched as historical evidence, verified on `5.9.3`). `typescript@7.1.2` **no longer ships** the legacy 5.x default `main` JS Compiler API — the `.` package entry resolves only to `./lib/version.cjs` — so R-04's static import graph (no app code execution) must use the `typescript/ast` subpath API (`typescript/ast/visitor`, `typescript/ast/scanner`) or `Bun.Transpiler` instead of `import * as ts from 'typescript'`. Its Apache-2.0 license remains accounted for in the license/SBOM audit.
 - Exact lockfile pinning is a direct FR-014 / SC-007 requirement for reproducible clean installs.
 
 **Alternatives considered**:

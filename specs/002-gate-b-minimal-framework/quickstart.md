@@ -20,7 +20,7 @@ Hướng dẫn chạy xác minh end-to-end cho Gate B. Đây là **validation/ru
 | Playwright Chromium | `1.66.1` (Apache-2.0), Chromium `v1260` | `bunx playwright install chromium` |
 | Host tham chiếu | Darwin `DoCT-MAC` 27.2.0, arm64 (`T8132`) | `uname -a` |
 
-Các version phụ thuộc khóa tại Gate A và giữ nguyên ở Gate B: `elysia 1.4.34`, `@elysiajs/eden 1.4.9`, `react 19.3.1`, `react-dom 19.3.1`, `vite 8.4.6`, `@vitejs/plugin-react 6.4.0`, `typescript 5.9.3`, `playwright 1.66.1`. Mọi benchmark phải ghi lại đúng phiên bản, `uname -a`, lệnh chạy và raw output (Constitution Principle IV).
+Các phụ thuộc giữ nguyên từ Gate A: `elysia 1.4.34`, `@elysiajs/eden 1.4.9`, `react 19.3.1`, `react-dom 19.3.1`, `vite 8.4.6`, `@vitejs/plugin-react 6.4.0`, `playwright 1.66.1`; riêng `typescript` được nâng lên `7.1.2` (Apache-2.0) cho Gate B (đã smoke-test `bunx -p typescript@7.1.2 tsc --noEmit -p spikes/gate-a/tsconfig.json` → exit `0`, 0 diagnostics). Mọi benchmark phải ghi lại đúng phiên bản, `uname -a`, lệnh chạy và raw output (Constitution Principle IV).
 
 ## 2. Setup
 

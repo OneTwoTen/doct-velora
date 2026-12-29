@@ -12,9 +12,9 @@ Gate B turns the Gate A feasibility findings into the first publishable, minimal
 
 ## Technical Context
 
-**Language/Version**: TypeScript `5.9.3` (strict) on Bun `1.5.0` (application runtime, per ADR-12 / Constitution `v1.1.1`); Node `v22.23.1` for Vite CLI/build processes (`bun --bun vite` explicitly avoided per ADR-02). Verified host: Darwin `DoCT-MAC` 27.2.0, arm64 (`T8132`).
+**Language/Version**: TypeScript `7.1.2` (strict, Apache-2.0; nâng từ `5.9.3` của Gate A, đã smoke-test `bunx -p typescript@7.1.2 tsc --noEmit -p spikes/gate-a/tsconfig.json` → exit 0, 0 diagnostics) on Bun `1.5.0` (application runtime, per ADR-12 / Constitution `v1.1.1`); Node `v22.23.1` for Vite CLI/build processes (`bun --bun vite` explicitly avoided per ADR-02). Verified host: Darwin `DoCT-MAC` 27.2.0, arm64 (`T8132`).
 
-**Primary Dependencies** (exact versions verified in Gate A): `elysia 1.4.34` (MIT), `@elysiajs/eden 1.4.9` (MIT), `react 19.3.1` (MIT), `react-dom 19.3.1` (MIT), `vite 8.4.6` (MIT, Rolldown + Environment API), `@vitejs/plugin-react 6.4.0` (MIT), `typescript 5.9.3` (Apache-2.0), `@types/react 19.3.4`, `@types/react-dom 19.3.0`, `@types/bun 1.5.0`, `playwright 1.66.1` (Apache-2.0, E2E tooling). All direct dependencies MUST be MIT-compatible (Constitution Additional Constraints); Playwright's Apache-2.0 is recorded explicitly in the SBOM. Packages are pinned exactly in a frozen lockfile (`bun.lock`).
+**Primary Dependencies** (exact versions verified in Gate A; TypeScript nâng lên `7.1.2` cho Gate B): `elysia 1.4.34` (MIT), `@elysiajs/eden 1.4.9` (MIT), `react 19.3.1` (MIT), `react-dom 19.3.1` (MIT), `vite 8.4.6` (MIT, Rolldown + Environment API), `@vitejs/plugin-react 6.4.0` (MIT), `typescript 7.1.2` (Apache-2.0), `@types/react 19.3.4`, `@types/react-dom 19.3.0`, `@types/bun 1.5.0`, `playwright 1.66.1` (Apache-2.0, E2E tooling). All direct dependencies MUST be MIT-compatible (Constitution Additional Constraints); Playwright's Apache-2.0 is recorded explicitly in the SBOM. Packages are pinned exactly in a frozen lockfile (`bun.lock`).
 
 **Storage**: None — single-process local runtime with deterministic in-memory fixtures (route modules, items, auth/policy principals). No database, ORM, persistent state, or distributed queue.
 

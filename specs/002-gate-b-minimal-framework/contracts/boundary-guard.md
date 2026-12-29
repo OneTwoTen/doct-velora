@@ -23,7 +23,7 @@
 
 ## 2. Static Import Graph (AST, No Execution)
 
-The guard builds a directed module graph at `check` / `build` time using the TypeScript `5.9.3` compiler AST (or Bun AST parser) — **never executing app code** (Principle V):
+The guard builds a directed module graph at `check` / `build` time using the TypeScript `7.1.2` subpath AST API (`typescript/ast`, `typescript/ast/visitor`) or `Bun.Transpiler` (note: TypeScript 7 drops the legacy 5.x default `typescript` compiler entry) — **never executing app code** (Principle V):
 
 - Resolves relative imports (`.ts`, `.tsx`, `.js`, `.jsx`, `/index.*`), tsconfig path aliases, `@doct-velora/*` workspace aliases, and dynamic `import()` string literals with static specifiers.
 - Follows **barrel / index re-exports** (`export ... from`) as graph edges.
