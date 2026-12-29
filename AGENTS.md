@@ -25,14 +25,16 @@ Read `.specify/memory/constitution.md` and the relevant `specs/*/spec.md` before
 
 ## Current Phase
 
-**Gate C — AI-DX Vertical Slice implemented (`specs/003-gate-c-ai-dx-slice/`); ready for Gate D.**
+**Gates A–D implemented (`specs/001`–`004`).**
 Gate A (`specs/001-gate-a-feasibility-spike/`, `docs/research/gate-a/evidence.md`) **PASS**.
 Gate B (`specs/002-gate-b-minimal-framework/`, `docs/research/gate-b/evidence.md`) **PASS**.
-Gate C extends `doct-velora` (`schemaVersion: 1`) with deterministic scoped context manifests,
-the authoritative 16-code `VELORA_*` diagnostics catalog, opt-in `--format ndjson` streaming,
-the `T12` repair-loop harness, and the declarative `A1`–`A4` × `P1`–`P6` ablation scorer
+Gate C (`specs/003-gate-c-ai-dx-slice/`, `docs/research/gate-c/evidence.md`) **PASS**
 (live LLM runs marked `NOT RUN` / `INCONCLUSIVE` without pinned credentials).
-Gate D (realtime hardening) is not yet implemented.
+Gate D (`specs/004-gate-d-realtime-hardening/`, `docs/research/gate-d/evidence.md`) **PASS**:
+hardened local-only WebSocket (`T9`/`T10`: `ws.open` policy, `ws.message` schema validation,
+bounded backpressure + `drain()` + close `1013`), SSE (`R8`: pre-stream auth + exact-once
+abort cleanup), graceful shutdown drain (`T11`: `app.shutdown()`, `RealtimeRegistry`,
+`attachSignalShutdown`), and `R7`/`R8`/`R9` benchmarks on Bun `1.5.0`.
 
 ### Agent CLI Workflow (`doct-velora`)
 

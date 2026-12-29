@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-29",
+  "bun": "1.5.0",
+  "node": "N/A (100% Bun per ADR-13)",
+  "typescript": "7.1.2",
+  "os": "Linux devbox 6.18.65 #1-DevBox SMP PREEMPT_DYNAMIC @1795419406 x86_64 x86_64 x86_64 GNU/Linux",
+  "arch": "x64",
+  "elysia": "1.4.34",
+  "react": "19.3.1"
+}

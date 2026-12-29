@@ -1,0 +1,36 @@
+{
+  "scenario": "R7-ws-echo-validated",
+  "env": {
+    "bun": "1.5.0",
+    "platform": "linux",
+    "arch": "x64",
+    "command": "bun run examples/gate-d-fixture/bench/r7-ws.ts"
+  },
+  "workload": {
+    "runs": 5,
+    "messagesPerRun": 500,
+    "warmupMessages": 100
+  },
+  "bareElysia": {
+    "p50Ms": 0.0204,
+    "p95Ms": 0.0516,
+    "p99Ms": 0.0926,
+    "minMs": 0.019,
+    "maxMs": 1.9365,
+    "medianMsgPerSec": 41543.48
+  },
+  "veloraChannel": {
+    "p50Ms": 0.021,
+    "p95Ms": 0.0395,
+    "p99Ms": 0.0893,
+    "minMs": 0.0195,
+    "maxMs": 0.3292,
+    "medianMsgPerSec": 42179.35,
+    "metrics": {
+      "sent": 2600,
+      "dropped": 0,
+      "backpressured": 0,
+      "schemaErrors": 0
+    }
+  }
+}
