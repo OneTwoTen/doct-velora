@@ -148,6 +148,10 @@ export default defineConfig({
             {
               text: 'ADR-12 — Nâng cấp runtime lên Bun 1.5.0',
               link: '/adr/ADR-12'
+            },
+            {
+              text: 'ADR-13 — Toolchain 100% Bun (Vite trên Bun 1.5.0)',
+              link: '/adr/ADR-13'
             }
           ]
         }
