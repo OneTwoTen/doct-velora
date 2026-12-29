@@ -17,6 +17,9 @@ echo "[gate-b] package unit/integration suites (T1/T2/T3/T5/T089)"
 bun test packages/core packages/transport-elysia packages/renderer-react packages/cli
 
 cd "$FIXTURE_ROOT"
+echo "[gate-b] builds (before CLI contract & Playwright E2E so fresh CI checkouts have dist/client/.vite/manifest.json)"
+bun run build:vite
+bun run build:bun
 echo "[gate-b] T1 registry"
 bun test tests/registry.test.ts
 echo "[gate-b] T2 boundary"
@@ -32,9 +35,6 @@ bun test tests/runner.test.ts
 echo "[gate-b] T7/T8 Playwright E2E"
 bun run test:e2e
 
-echo "[gate-b] builds"
-bun run build:vite
-bun run build:bun
 echo "[gate-b] US6 packaging/build tests"
 bun test ../../packages/cli/tests/packaging.test.ts tests/packaging-build.test.ts
 
