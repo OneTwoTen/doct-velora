@@ -1,6 +1,10 @@
 import { describe, expect, test } from 'bun:test';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { createElement } from 'react';
 import { loadConfig, createRouteRegistryAsync } from '@doct-velora/core';
+import type { RegisteredRoute } from '@doct-velora/core';
 import { createReactRenderer, escapeHtml, prepareSsr, precomputeSeoTags, renderCsrShell } from '../src/index';
 
 const fixtureRoot = `${import.meta.dir}/../../../examples/gate-b-fixture`;
@@ -220,15 +224,40 @@ describe('US3 hot-path safety and sync/async loader contracts', () => {
   });
 
   test('hydrated SSR output closes main/div exactly once with scripts before </body></html>', async () => {
-    const prepared = await prepareSsr(new Request('http://127.0.0.1/interactive'), interactive, { config, principal: null });
-    expect(prepared.ok).toBe(true);
-    if (!prepared.ok) return;
-    let output = '';
-    for await (const chunk of createReactRenderer().render(new Request('http://127.0.0.1/interactive'), prepared.context)) {
-      output += new TextDecoder().decode(chunk);
+    // Self-contained: never depend on an already-built fixture dist/ on fresh CI checkouts.
+    const tempDir = mkdtempSync(join(tmpdir(), 'velora-ssr-test-'));
+    try {
+      mkdirSync(join(tempDir, 'dist/client/.vite'), { recursive: true });
+      writeFileSync(
+        join(tempDir, 'dist/client/.vite/manifest.json'),
+        JSON.stringify({ 'app/client/entry.tsx': { file: 'assets/entry-test.js', isEntry: true } }),
+      );
+      const tempConfig = loadConfig({
+        name: '@doct-velora/renderer-react-test',
+        rootDir: tempDir,
+        routeGlob: 'none',
+        env: { singleSource: 'bun', exposeToClientPrefix: 'VITE_', forbidInClient: ['VELORA_SERVER_SECRET'] },
+      });
+      const hydratedRoute: RegisteredRoute = {
+        ...interactive,
+        config: { ...interactive.config, hydration: true },
+      };
+      const prepared = await prepareSsr(new Request('http://127.0.0.1/interactive'), hydratedRoute, {
+        config: tempConfig,
+        principal: null,
+      });
+      expect(prepared.ok).toBe(true);
+      if (!prepared.ok) return;
+      let output = '';
+      for await (const chunk of createReactRenderer().render(new Request('http://127.0.0.1/interactive'), prepared.context)) {
+        output += new TextDecoder().decode(chunk);
+      }
+      expect(output.split('</div></main>').length - 1).toBe(1);
+      expect(output.indexOf('</script>')).toBeGreaterThan(-1);
+      expect(output.indexOf('</script>')).toBeLessThan(output.indexOf('</body></html>'));
+      expect(output).toContain('<script type="module" src="/assets/entry-test.js"></script>');
+    } finally {
+      rmSync(tempDir, { recursive: true, force: true });
     }
-    expect(output.split('</div></main>').length - 1).toBe(1);
-    expect(output.indexOf('</script>')).toBeGreaterThan(-1);
-    expect(output.indexOf('</script>')).toBeLessThan(output.indexOf('</body></html>'));
   });
 });
