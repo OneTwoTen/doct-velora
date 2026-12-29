@@ -1,0 +1,166 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/OneTwoTen/doct-velora/specs/002-gate-b-minimal-framework/contracts/cli-json-v1.schema.json",
+  "title": "doct-velora CLI Verification Report v1",
+  "description": "Strict contract for the single JSON document emitted on stdout by `doct-velora check|test|verify --json` (ADR-09, FR-012, FR-013, SC-006). Human logs belong on stderr only.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "command", "status", "exitCode", "diagnostics", "summary"],
+  "properties": {
+    "schemaVersion": {
+      "const": 1,
+      "description": "Version of this CLI report contract; breaking changes require a new schema version."
+    },
+    "command": {
+      "type": "string",
+      "enum": ["check", "test", "verify"]
+    },
+    "status": {
+      "type": "string",
+      "enum": ["pass", "fail", "invalid"]
+    },
+    "exitCode": {
+      "type": "integer",
+      "enum": [0, 1, 2],
+      "description": "0=pass, 1=check/test/verify failure, 2=invalid invocation."
+    },
+    "diagnostics": {
+      "type": "array",
+      "description": "Deterministically sorted by (code, file, line). Empty when status is pass.",
+      "items": { "$ref": "#/$defs/diagnostic" }
+    },
+    "summary": { "$ref": "#/$defs/summary" }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "status": { "const": "pass" } }, "required": ["status"] },
+      "then": {
+        "properties": {
+          "exitCode": { "const": 0 },
+          "diagnostics": { "maxItems": 0 },
+          "summary": { "properties": { "errors": { "const": 0 } }, "required": ["errors"] }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "status": { "const": "fail" } }, "required": ["status"] },
+      "then": {
+        "properties": {
+          "exitCode": { "const": 1 },
+          "diagnostics": { "minItems": 1 },
+          "summary": { "properties": { "errors": { "minimum": 1 } }, "required": ["errors"] }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "status": { "const": "invalid" } }, "required": ["status"] },
+      "then": {
+        "properties": {
+          "exitCode": { "const": 2 },
+          "diagnostics": { "minItems": 1 },
+          "summary": { "properties": { "errors": { "minimum": 1 } }, "required": ["errors"] }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "veloraCode": {
+      "type": "string",
+      "pattern": "^VELORA_(?:E_|W_)?[A-Z][A-Z0-9_]*$",
+      "description": "Stable VELORA_* diagnostic code catalog (ADR-09); meaning never changes between patch versions."
+    },
+    "diagnostic": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "severity", "file", "line", "message"],
+      "properties": {
+        "code": { "$ref": "#/$defs/veloraCode" },
+        "severity": { "type": "string", "enum": ["error", "warning"] },
+        "file": {
+          "type": ["string", "null"],
+          "description": "Repo-relative file path, or null when the diagnostic is not file-bound."
+        },
+        "line": {
+          "type": ["integer", "null"],
+          "minimum": 1,
+          "description": "1-based source line, or null for artifact-level matches."
+        },
+        "column": { "type": "integer", "minimum": 1 },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Stable human-readable message; MUST NOT contain stack traces, env values, or secret values."
+        },
+        "hint": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Actionable remediation guidance; mandatory for VELORA_BOUNDARY_VIOLATION and VELORA_SECRET_LEAK."
+        },
+        "importChain": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "minItems": 2,
+          "description": "Ordered module chain from originating app/ import to the forbidden server/ target (transitive boundary violations)."
+        },
+        "source": {
+          "type": "string",
+          "enum": ["ast", "bundle", "ssr-html"],
+          "description": "Detection layer for secret leak diagnostics."
+        },
+        "envName": {
+          "type": ["string", "null"],
+          "description": "Server-only env key involved in a secret leak; the secret VALUE must never be reported."
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "code": { "const": "VELORA_BOUNDARY_VIOLATION" } }, "required": ["code"] },
+          "then": {
+            "properties": {
+              "severity": { "const": "error" },
+              "file": { "type": "string", "minLength": 1 },
+              "line": { "type": "integer", "minimum": 1 },
+              "hint": { "type": "string", "minLength": 1 }
+            },
+            "required": ["severity", "file", "line", "hint"]
+          }
+        },
+        {
+          "if": { "properties": { "code": { "const": "VELORA_SECRET_LEAK" } }, "required": ["code"] },
+          "then": {
+            "properties": {
+              "severity": { "const": "error" },
+              "file": { "type": "string", "minLength": 1 },
+              "hint": { "type": "string", "minLength": 1 },
+              "source": { "enum": ["ast", "bundle", "ssr-html"] }
+            },
+            "required": ["severity", "file", "hint", "source"]
+          }
+        }
+      ]
+    },
+    "summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["errors", "warnings", "checksRun", "checksPassed"],
+      "properties": {
+        "errors": { "type": "integer", "minimum": 0 },
+        "warnings": { "type": "integer", "minimum": 0 },
+        "checksRun": { "type": "integer", "minimum": 0 },
+        "checksPassed": { "type": "integer", "minimum": 0 },
+        "durationMs": { "type": "number", "minimum": 0 },
+        "artifacts": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        }
+      },
+      "allOf": [
+        {
+          "properties": {
+            "checksPassed": { "type": "integer", "minimum": 0 }
+          }
+        }
+      ]
+    }
+  }
+}
