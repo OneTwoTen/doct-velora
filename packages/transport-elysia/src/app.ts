@@ -3,6 +3,8 @@ import type { AnyElysia } from 'elysia';
 import type { RegisteredRoute, RouteRegistry, VeloraConfig } from '@doct-velora/core';
 import { veloraPlugin } from './plugin';
 import type { PolicyHook, Principal } from './auth-policy';
+import { RealtimeRegistry } from './realtime';
+import type { ShutdownOptions, ShutdownReport } from './realtime';
 
 export interface VeloraPluginOptions {
   readonly config: Readonly<VeloraConfig>;
@@ -25,11 +27,13 @@ export interface VeloraApp {
   readonly elysia: Elysia;
   readonly registry: Readonly<RouteRegistry>;
   readonly authPolicy: readonly PolicyHook[];
+  readonly realtime: RealtimeRegistry;
   readonly plugin: () => Elysia;
   handle(request: Request): Promise<Response>;
   native(): Elysia;
   use(plugin: AnyElysia): VeloraApp;
   listen(options?: VeloraListenOptions): Promise<VeloraListenResult>;
+  shutdown(options?: ShutdownOptions): Promise<ShutdownReport>;
 }
 
 function emptyRegistry(): Readonly<RouteRegistry> {
@@ -47,6 +51,7 @@ export function createApp(options: VeloraPluginOptions): VeloraApp {
   const registry = options.registry ?? emptyRegistry();
   const authPolicy: readonly PolicyHook[] = options.policy === undefined ? [] : [options.policy];
   const elysia = new Elysia({ name: 'doct-velora-app' });
+  const realtime = new RealtimeRegistry();
   const plugin = () => veloraPlugin({
     routes: registry.routes,
     config: options.config,
@@ -58,6 +63,7 @@ export function createApp(options: VeloraPluginOptions): VeloraApp {
     elysia,
     registry,
     authPolicy,
+    realtime,
     plugin,
     handle(request: Request): Promise<Response> {
       return elysia.handle(request);
@@ -80,6 +86,17 @@ export function createApp(options: VeloraPluginOptions): VeloraApp {
           await elysia.stop();
         },
       };
+    },
+    async shutdown(shutdownOptions: ShutdownOptions = {}): Promise<ShutdownReport> {
+      const report = await realtime.drain(shutdownOptions.timeoutMs ?? 5_000);
+      if (elysia.server) {
+        try {
+          await elysia.stop();
+        } catch {
+          // Ignore stop race if already closed.
+        }
+      }
+      return report;
     },
   };
 
