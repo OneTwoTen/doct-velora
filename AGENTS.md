@@ -25,13 +25,21 @@ Read `.specify/memory/constitution.md` and the relevant `specs/*/spec.md` before
 
 ## Current Phase
 
-**Gate B — Minimal Framework implemented; ready for Gate C & D planning.**
+**Gate C — AI-DX Vertical Slice implemented (`specs/003-gate-c-ai-dx-slice/`); ready for Gate D.**
 Gate A (`specs/001-gate-a-feasibility-spike/`, `docs/research/gate-a/evidence.md`) **PASS**.
-The four `packages/*`, `doct-velora` CLI (`schemaVersion: 1`), streaming SSR with 0B
-framework JS default and opt-in hydration, static server/client boundary guard, reproducible
-packaging/SBOM, and Gate B CI (`gate-b-verify` in `.github/workflows/ci.yml`) are implemented
-under `specs/002-gate-b-minimal-framework/spec.md` with evidence in `docs/research/gate-b/`.
-Gate C (AI-DX vertical slice) and Gate D (realtime hardening) are not yet implemented.
+Gate B (`specs/002-gate-b-minimal-framework/`, `docs/research/gate-b/evidence.md`) **PASS**.
+Gate C extends `doct-velora` (`schemaVersion: 1`) with deterministic scoped context manifests,
+the authoritative 16-code `VELORA_*` diagnostics catalog, opt-in `--format ndjson` streaming,
+the `T12` repair-loop harness, and the declarative `A1`–`A4` × `P1`–`P6` ablation scorer
+(live LLM runs marked `NOT RUN` / `INCONCLUSIVE` without pinned credentials).
+Gate D (realtime hardening) is not yet implemented.
+
+### Agent CLI Workflow (`doct-velora`)
+
+- `doct-velora context [--scope <path>] [--json]` — deterministic scoped context manifest (excludes `.env`/secrets/lockfiles/build output; exit `0` pass, `2` invalid scope).
+- `doct-velora diagnostics [--code <code>] [--json]` — authoritative `VELORA_*` catalog (exit `0` pass, `2` unknown code).
+- `doct-velora check|test|verify [--json] [--format json|ndjson] [--config <path>]` — Gate B/C verification (`stdout` JSON/NDJSON only, `stderr` human logs only; exit `0` pass, `1` fail, `2` invalid).
+- Zero mandatory LLM runtime or SDK inside user applications (Constitution Principle III).
 
 ## Non-Negotiable Guardrails
 

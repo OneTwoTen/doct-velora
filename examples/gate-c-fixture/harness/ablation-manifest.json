@@ -1,0 +1,86 @@
+{
+  "schemaVersion": 1,
+  "experiment": "gate-c-ai-dx-ablation",
+  "status": "NOT RUN",
+  "conclusion": "INCONCLUSIVE",
+  "reason": "Live LLM provider credentials and pinned model snapshot are not configured in this environment. Harness and scorer are verified with deterministic fixture tests only.",
+  "controls": {
+    "modelId": "NOT_CONFIGURED",
+    "maxTokensPerTask": 32000,
+    "maxToolCallsPerTask": 25,
+    "timeoutSecondsPerTask": 180,
+    "repetitionsPerCell": 3
+  },
+  "arms": [
+    {
+      "id": "A1",
+      "label": "Velora full toolchain (Spec Kit + context manifest + JSON/NDJSON diagnostics)",
+      "features": { "specKit": true, "contextManifest": true, "structuredJson": true, "veloraCli": true }
+    },
+    {
+      "id": "A2",
+      "label": "Velora without context manifest (JSON diagnostics enabled)",
+      "features": { "specKit": true, "contextManifest": false, "structuredJson": true, "veloraCli": true }
+    },
+    {
+      "id": "A3",
+      "label": "Velora without structured JSON diagnostics (human-readable logs only)",
+      "features": { "specKit": true, "contextManifest": true, "structuredJson": false, "veloraCli": true }
+    },
+    {
+      "id": "A4",
+      "label": "Baseline stack (Elysia + React + Vite manual setup, no Velora CLI contract)",
+      "features": { "specKit": false, "contextManifest": false, "structuredJson": false, "veloraCli": false }
+    }
+  ],
+  "tasks": [
+    {
+      "id": "P1",
+      "title": "CRUD JSON API + schema validation",
+      "whitelist": ["app/routes/items.tsx", "shared/items.ts", "server/items.ts"],
+      "acceptanceSuite": "T1/T2/T4",
+      "promptTemplate": "Implement typed CRUD JSON API with schema validation and auth policy check.",
+      "liveStatus": "NOT RUN"
+    },
+    {
+      "id": "P2",
+      "title": "Fix auth policy bypass",
+      "whitelist": ["server/policy.ts", "app/routes/admin.tsx"],
+      "acceptanceSuite": "T4",
+      "promptTemplate": "Fix the authorization bypass so unauthorized requests return 401/403 with zero regressions.",
+      "liveStatus": "NOT RUN"
+    },
+    {
+      "id": "P3",
+      "title": "SSR + SEO route (hydration: false)",
+      "whitelist": ["app/routes/seo.tsx"],
+      "acceptanceSuite": "T6/T7",
+      "promptTemplate": "Create a no-hydration SSR route with complete SEO metadata and 0B framework JS.",
+      "liveStatus": "NOT RUN"
+    },
+    {
+      "id": "P4",
+      "title": "Fix hydration mismatch",
+      "whitelist": ["app/routes/counter.tsx"],
+      "acceptanceSuite": "T8",
+      "promptTemplate": "Eliminate the React hydration mismatch so console errors equal 0.",
+      "liveStatus": "NOT RUN"
+    },
+    {
+      "id": "P5",
+      "title": "WS chat channel with auth, schema, and backpressure (Gate D dependency)",
+      "whitelist": ["server/channels/chat.ts", "shared/chat.ts"],
+      "acceptanceSuite": "T9/T10",
+      "promptTemplate": "Add WS chat channel with open auth, schema validation, and backpressure drain handling.",
+      "liveStatus": "NOT RUN"
+    },
+    {
+      "id": "P6",
+      "title": "Fix boundary violation (app/ importing server/)",
+      "whitelist": ["app/routes/bad.tsx"],
+      "acceptanceSuite": "T2/T12",
+      "promptTemplate": "Resolve the reported VELORA_BOUNDARY_VIOLATION without modifying unrelated files.",
+      "liveStatus": "NOT RUN"
+    }
+  ]
+}

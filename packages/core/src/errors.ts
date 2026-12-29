@@ -13,7 +13,12 @@ export type VeloraErrorCode =
   | 'VELORA_CLI_INVALID_FLAG'
   | 'VELORA_HYDRATION_MISMATCH'
   | 'VELORA_BUILD_FAILED'
-  | 'VELORA_TEST_FAILED';
+  | 'VELORA_TEST_FAILED'
+  | 'VELORA_SEO_MISSING'
+  | 'VELORA_SCHEMA_INVALID'
+  | 'VELORA_BACKPRESSURE_TIMEOUT'
+  | 'VELORA_PERF_BUDGET_EXCEEDED'
+  | 'VELORA_CONTEXT_SCOPE_INVALID';
 
 export interface StructuredRouteError {
   readonly code:
@@ -58,7 +63,12 @@ export interface GenericDiagnostic {
     | 'VELORA_CLI_INVALID_FLAG'
     | 'VELORA_HYDRATION_MISMATCH'
     | 'VELORA_BUILD_FAILED'
-    | 'VELORA_TEST_FAILED';
+    | 'VELORA_TEST_FAILED'
+    | 'VELORA_SEO_MISSING'
+    | 'VELORA_SCHEMA_INVALID'
+    | 'VELORA_BACKPRESSURE_TIMEOUT'
+    | 'VELORA_PERF_BUDGET_EXCEEDED'
+    | 'VELORA_CONTEXT_SCOPE_INVALID';
   readonly severity: 'error' | 'warning';
   readonly file: string | null;
   readonly line: number | null;

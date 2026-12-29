@@ -1,0 +1,11 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "paths": {
+      "@doct-velora/core": ["../../packages/core/src/index.ts"],
+      "@doct-velora/cli": ["../../packages/cli/src/index.ts"]
+    }
+  },
+  "include": ["app/**/*", "server/**/*", "shared/**/*", "harness/**/*", "bench/**/*", "tests/**/*"],
+  "exclude": ["dist", "node_modules"]
+}

@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://doct-velora.dev/schemas/context-manifest-v1.schema.json",
+  "title": "Velora Context Manifest v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "command",
+    "status",
+    "exitCode",
+    "scope",
+    "entries",
+    "boundaryRules",
+    "relevantDiagnosticCodes",
+    "boundaryFlags",
+    "excludedCount",
+    "digest",
+    "diagnostics",
+    "summary"
+  ],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "command": { "const": "context" },
+    "status": { "enum": ["pass", "invalid"] },
+    "exitCode": { "enum": [0, 2] },
+    "scope": { "type": ["string", "null"] },
+    "entries": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["file", "role", "reason", "imports"],
+        "properties": {
+          "file": { "type": "string", "minLength": 1 },
+          "role": { "enum": ["route", "server", "shared", "app", "config", "entry"] },
+          "reason": { "enum": ["target", "dependency", "config", "entry"] },
+          "imports": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+    "boundaryRules": { "type": "array", "items": { "type": "string" } },
+    "relevantDiagnosticCodes": { "type": "array", "items": { "type": "string", "pattern": "^VELORA_" } },
+    "boundaryFlags": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["from", "to", "line", "code"],
+        "properties": {
+          "from": { "type": "string" },
+          "to": { "type": "string" },
+          "line": { "type": "integer", "minimum": 1 },
+          "code": { "const": "VELORA_BOUNDARY_VIOLATION" }
+        }
+      }
+    },
+    "excludedCount": { "type": "integer", "minimum": 0 },
+    "digest": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "diagnostics": { "type": "array" },
+    "summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["totalFiles", "includedFiles", "reductionRatio"],
+      "properties": {
+        "totalFiles": { "type": "integer", "minimum": 0 },
+        "includedFiles": { "type": "integer", "minimum": 0 },
+        "reductionRatio": { "type": "number", "minimum": 0, "maximum": 1 },
+        "durationMs": { "type": "number", "minimum": 0 }
+      }
+    }
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://doct-velora.dev/schemas/cli-ndjson-v1.schema.json",
+  "title": "Velora CLI NDJSON Event v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "seq", "command", "type", "phase", "data"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "seq": { "type": "integer", "minimum": 1 },
+    "command": { "enum": ["check", "test", "verify", "context", "diagnostics"] },
+    "type": { "enum": ["start", "check", "diagnostic", "summary"] },
+    "phase": { "type": "string", "minLength": 1 },
+    "data": { "type": "object" },
+    "exitCode": { "enum": [0, 1, 2] }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "type": { "const": "summary" } } },
+      "then": { "required": ["exitCode"] }
+    }
+  ]
+}

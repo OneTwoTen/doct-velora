@@ -25,6 +25,22 @@ export type {
   StructuredRouteError,
   VeloraErrorCode,
 } from './errors.ts';
+export {
+  DIAGNOSTIC_CATALOG,
+  getDiagnosticCatalogEntry,
+  listDiagnosticCatalog,
+} from './diagnostics-catalog.ts';
+export type { DiagnosticCatalogEntry, DiagnosticCategory } from './diagnostics-catalog.ts';
+export { buildContextManifest } from './context-manifest.ts';
+export type {
+  BuildContextManifestOptions,
+  ContextBoundaryFlag,
+  ContextManifest,
+  ContextManifestEntry,
+  ContextManifestSummary,
+  ContextReason,
+  ContextRole,
+} from './context-manifest.ts';
 export type {
   CliCommand,
   CliSummary,
