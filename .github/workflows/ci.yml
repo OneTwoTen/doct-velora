@@ -1,0 +1,131 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+      - "002-*"
+      - "feat/*"
+      - "ci/*"
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  spec-and-contracts:
+    name: Spec and Contracts
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.5.0"
+
+      - name: Validate CLI JSON Schema contract
+        shell: bash
+        run: |
+          set -euo pipefail
+          schema="specs/002-gate-b-minimal-framework/contracts/cli-json-v1.schema.json"
+          if [ -f "$schema" ]; then
+            bun -e '
+              const fs = require("node:fs");
+              const file = process.argv[1];
+              const schema = JSON.parse(fs.readFileSync(file, "utf8"));
+              if (!schema || typeof schema !== "object" || Array.isArray(schema)) {
+                throw new Error(`${file}: expected a JSON object`);
+              }
+              const constValue = schema.properties?.schemaVersion?.const;
+              if (constValue !== 1) {
+                throw new Error(`${file}: expected properties.schemaVersion.const === 1, got ${JSON.stringify(constValue)}`);
+              }
+              console.log(`${file}: valid JSON contract (schemaVersion.const === 1)`);
+            ' "$schema"
+          else
+            echo "$schema: not present, skipping schema validation"
+          fi
+
+      - name: Check specs and plans for unresolved placeholders
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          files=(specs/*/spec.md specs/*/plan.md)
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "No specs/*/spec.md or specs/*/plan.md files found"
+            exit 0
+          fi
+          # Match only actual unresolved placeholder markers, not checklist notes
+          # such as "- [x] No [NEEDS CLARIFICATION] markers remain".
+          status=0
+          for file in "${files[@]}"; do
+            while IFS=: read -r line_no line; do
+              # Ignore checklist/comment lines that discuss the absence of markers.
+              if [[ "$line" == *"- [x]"* || "$line" == *"- [ ]"* ]]; then
+                continue
+              fi
+              echo "::error file=$file,line=$line_no::Unresolved placeholder: $line"
+              status=1
+            done < <(grep -nE 'ACTION REQUIRED|\[NEEDS CLARIFICATION' "$file" || true)
+          done
+          if [ "$status" -ne 0 ]; then
+            exit 1
+          fi
+          echo "No unresolved ACTION REQUIRED or [NEEDS CLARIFICATION] markers in specs/*/spec.md or specs/*/plan.md"
+
+  gate-a-verify:
+    name: Gate A Verify
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: spikes/gate-a
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.5.0"
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.23.1"
+
+      - name: Print versions
+        run: bun --version && node --version
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Typecheck
+        run: bun run typecheck
+
+      - name: Build with Vite (Vite 8 on Node 22.23.1)
+        run: bun run build:vite
+
+      - name: Build with Bun
+        run: bun run build:bun
+
+      - name: Check server/client boundary
+        run: bun run check:boundary
+
+      - name: Unit and integration tests
+        run: bun test tests/
+
+      - name: Install Playwright Chromium
+        run: bunx playwright install --with-deps chromium
+
+      - name: End-to-end tests
+        run: bun run test:e2e
