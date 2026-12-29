@@ -1,0 +1,69 @@
+{
+  "generatedAt": "2026-12-29T10:34:20.647Z",
+  "command": "bun run sbom:audit",
+  "bunVersion": "1.5.0",
+  "nodeVersion": "v22.23.1",
+  "bunProcessVersion": "v26.12.1",
+  "uname": "Darwin DoCT-MAC 27.2.0 Darwin Kernel Version 27.2.0: Wed Oct 14 23:47:07 PDT 2026; root:xnu-13432.41.4~25/RELEASE_ARM64_T8132 arm64",
+  "directDependencies": [
+    {
+      "name": "@elysiajs/eden",
+      "version": "1.4.9",
+      "license": "MIT"
+    },
+    {
+      "name": "@types/bun",
+      "version": "1.5.0",
+      "license": "MIT"
+    },
+    {
+      "name": "@types/react",
+      "version": "19.3.4",
+      "license": "MIT"
+    },
+    {
+      "name": "@types/react-dom",
+      "version": "19.3.0",
+      "license": "MIT"
+    },
+    {
+      "name": "@vitejs/plugin-react",
+      "version": "6.4.0",
+      "license": "MIT"
+    },
+    {
+      "name": "elysia",
+      "version": "1.4.34",
+      "license": "MIT"
+    },
+    {
+      "name": "playwright",
+      "version": "1.66.1",
+      "license": "Apache-2.0"
+    },
+    {
+      "name": "react",
+      "version": "19.3.1",
+      "license": "MIT"
+    },
+    {
+      "name": "react-dom",
+      "version": "19.3.1",
+      "license": "MIT"
+    },
+    {
+      "name": "typescript",
+      "version": "7.1.2",
+      "license": "Apache-2.0"
+    },
+    {
+      "name": "vite",
+      "version": "8.4.6",
+      "license": "MIT"
+    }
+  ],
+  "runtimes": {
+    "bun": "1.5.0",
+    "node": "v22.23.1"
+  }
+}

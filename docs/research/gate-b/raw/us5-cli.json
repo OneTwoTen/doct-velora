@@ -1,0 +1,40 @@
+{
+  "scenario": "R5 / T073: `doct-velora check --json` invocation latency and report size vs bare JSON-printing baseline",
+  "command": "cd examples/gate-b-fixture && bun run bench:us5-cli",
+  "recordedAt": "2026-12-29T10:34:22.716Z",
+  "versions": {
+    "bun": "1.5.0",
+    "node": "v26.12.1",
+    "typescript": "7.1.2",
+    "@doct-velora/cli": "0.1.0"
+  },
+  "uname": "Darwin DoCT-MAC 27.2.0 Darwin Kernel Version 27.2.0: Wed Oct 14 23:47:07 PDT 2026; root:xnu-13432.41.4~25/RELEASE_ARM64_T8132 arm64",
+  "workload": {
+    "warmupRuns": 2,
+    "runs": 7,
+    "command": "bun packages/cli/src/index.ts check --json",
+    "cwd": "examples/gate-b-fixture"
+  },
+  "baseline": {
+    "samples": 7,
+    "p50Ms": 9.663291999999998,
+    "p95Ms": 9.776458999999988,
+    "p99Ms": 9.776458999999988,
+    "meanMs": 9.666250142857152,
+    "reportBytes": 151
+  },
+  "veloraCli": {
+    "samples": 7,
+    "p50Ms": 45.44116699999999,
+    "p95Ms": 47.28937500000001,
+    "p99Ms": 47.28937500000001,
+    "meanMs": 45.589797714285716,
+    "reportBytes": 183
+  },
+  "overheadPercent": {
+    "p50": 370.2452021526411,
+    "p95": 383.70657515159695,
+    "p99": 383.70657515159695
+  },
+  "note": "Includes Bun process startup + config validation + registry + AST boundary guard; zero recursion (VELORA_CLI_SUBTEST guard)."
+}

@@ -1,0 +1,91 @@
+{
+  "scenario": "R5 / T083: Vite 8.4.6 default vs Bun.build control + framework overhead vs bare Elysia 1.4.34 / bare React 19.3.1",
+  "command": "cd examples/gate-b-fixture && bun run bench:us6-build-overhead",
+  "recordedAt": "2026-12-29T10:34:24.878Z",
+  "versions": {
+    "bun": "1.5.0",
+    "node": "v22.23.1",
+    "typescript": "7.1.2",
+    "elysia": "1.4.34",
+    "react": "19.3.1",
+    "uname": "Darwin DoCT-MAC 27.2.0 Darwin Kernel Version 27.2.0: Wed Oct 14 23:47:07 PDT 2026; root:xnu-13432.41.4~25/RELEASE_ARM64_T8132 arm64"
+  },
+  "uname": "Darwin DoCT-MAC 27.2.0 Darwin Kernel Version 27.2.0: Wed Oct 14 23:47:07 PDT 2026; root:xnu-13432.41.4~25/RELEASE_ARM64_T8132 arm64",
+  "workload": {
+    "warmupRuns": 2,
+    "buildRuns": 7,
+    "apiRequestsPerRun": 3000,
+    "ssrRuns": 7
+  },
+  "builds": {
+    "vite": {
+      "duration": {
+        "samples": 7,
+        "p50Ms": 180.36745799999994,
+        "p95Ms": 181.4563750000002,
+        "p99Ms": 181.4563750000002,
+        "meanMs": 180.2157322857143
+      },
+      "totalBytes": 218330,
+      "files": 2,
+      "manifest": ".vite/manifest.json"
+    },
+    "bun": {
+      "duration": {
+        "samples": 7,
+        "p50Ms": 47.324792,
+        "p95Ms": 47.97325000000001,
+        "p99Ms": 47.97325000000001,
+        "meanMs": 47.38595842857145
+      },
+      "totalBytes": 613975,
+      "files": 1,
+      "manifest": null
+    },
+    "bunVsViteDurationPercent": -73.76201199220759
+  },
+  "api": {
+    "bareElysia": {
+      "samples": 21000,
+      "p50Ms": 0.0002500000000509317,
+      "p95Ms": 0.00045799999998052954,
+      "p99Ms": 0.0012080000001333246,
+      "meanMs": 0.0003727667619072712
+    },
+    "veloraApi": {
+      "samples": 21000,
+      "p50Ms": 0.0002500000000509317,
+      "p95Ms": 0.00037500000007639755,
+      "p99Ms": 0.0006250000001273293,
+      "meanMs": 0.00035196861904619037
+    },
+    "overheadPercent": {
+      "p50": 0,
+      "p95": -18.12227072219661,
+      "p99": -48.261589399143276
+    }
+  },
+  "ssr": {
+    "bareReactTtfb": {
+      "samples": 7,
+      "p50Ms": 0.025166999999783002,
+      "p95Ms": 0.039707999999791355,
+      "p99Ms": 0.039707999999791355,
+      "meanMs": 0.027202428571334685
+    },
+    "veloraSsrStream": {
+      "samples": 7,
+      "p50Ms": 0.03404199999977209,
+      "p95Ms": 0.05712499999981446,
+      "p99Ms": 0.05712499999981446,
+      "meanMs": 0.037107285714163094
+    },
+    "absoluteDeltaP50Ms": 0.008874999999989086
+  },
+  "budget": {
+    "maxOverheadPercent": 5,
+    "singleEnvLoader": true,
+    "viteIsDefault": true
+  },
+  "note": "Vite 8 Environment API remains default (ADR-02) due to .vite/manifest.json; Bun.build is recorded as control only. No fabricated numbers."
+}

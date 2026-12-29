@@ -1,0 +1,21 @@
+{
+  "command": "cd examples/gate-b-fixture && bun run build:bun",
+  "versions": {
+    "bun": "1.5.0",
+    "node": "v22.23.1"
+  },
+  "uname": "Darwin DoCT-MAC 27.2.0 Darwin Kernel Version 27.2.0: Wed Oct 14 23:47:07 PDT 2026; root:xnu-13432.41.4~25/RELEASE_ARM64_T8132 arm64",
+  "bunVersion": "1.5.0",
+  "nodeVersion": "v22.23.1",
+  "platform": "darwin",
+  "arch": "arm64",
+  "durationMs": 8.137958000000001,
+  "outputs": [
+    {
+      "path": "/Users/sapo/Desktop/doct/velora/examples/gate-b-fixture/dist/bun-client/entry.js",
+      "size": 613975
+    }
+  ],
+  "totalBytes": 613975,
+  "manifest": null
+}

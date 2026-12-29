@@ -1,0 +1,14 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "paths": {
+      "@doct-velora/core": ["../../packages/core/src/index.ts"],
+      "@doct-velora/transport-elysia": ["../../packages/transport-elysia/src/index.ts"],
+      "@doct-velora/renderer-react": ["../../packages/renderer-react/src/index.ts"],
+      "@doct-velora/cli": ["../../packages/cli/src/index.ts"],
+      "@fixture/*": ["./*"]
+    }
+  },
+  "include": ["app/**/*", "server/**/*", "shared/**/*", "tests/**/*", "bench/**/*", "scripts/**/*", "vite.config.ts"],
+  "exclude": ["tests/fixtures", "dist", "node_modules"]
+}
