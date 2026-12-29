@@ -1,5 +1,8 @@
 import { describe, expect, test } from 'bun:test';
+import crypto from 'node:crypto';
+import net from 'node:net';
 import { createServerRuntime } from '../server/index.ts';
+import { MAX_WS_PAYLOAD_BYTES } from '../server/realtime/ws.ts';
 
 async function startRuntime() {
   await new Promise((r) => setTimeout(r, 20)); // allow prior ephemeral port to settle
@@ -28,6 +31,71 @@ function openWs(url: string): Promise<WebSocket> {
     const ws = new WebSocket(url);
     ws.addEventListener('open', () => resolve(ws), { once: true });
     ws.addEventListener('error', () => reject(new Error('WS open failed')), { once: true });
+  });
+}
+
+/**
+ * Opens a WebSocket connection at the raw TCP layer with a valid HTTP/1.1
+ * Upgrade handshake, then immediately pauses reading on the OS socket.
+ *
+ * Bun's `new WebSocket()` has no `_socket.pause()`, so a slow consumer built
+ * on it keeps draining the kernel receive buffer. With a paused `node:net`
+ * socket, no bytes are read after the 101 response, so the server's
+ * `getBufferedAmount()` reliably grows past BACKPRESSURE_LIMIT_BYTES on both
+ * macOS and Linux loopback (where TCP buffers are several MiB).
+ */
+function openPausedRawWs(wsUrl: string): Promise<net.Socket> {
+  return new Promise((resolve, reject) => {
+    const url = new URL(wsUrl);
+    const key = crypto.randomBytes(16).toString('base64');
+    const socket = net.createConnection({
+      host: url.hostname,
+      port: Number(url.port),
+    });
+
+    let handshake = '';
+    const timeout = setTimeout(() => {
+      cleanup();
+      socket.destroy();
+      reject(new Error('WS upgrade handshake timeout'));
+    }, 3000);
+
+    const onData = (chunk: Buffer) => {
+      handshake += chunk.toString('latin1');
+      const end = handshake.indexOf('\r\n\r\n');
+      if (end === -1) return;
+      cleanup();
+      if (!handshake.slice(0, end).startsWith('HTTP/1.1 101')) {
+        socket.destroy();
+        reject(new Error(`WS upgrade failed: ${handshake.slice(0, end)}`));
+        return;
+      }
+      // Stop reading from the OS TCP socket immediately after the handshake;
+      // any remaining bytes of this chunk stay unread in the kernel buffer.
+      socket.pause();
+      resolve(socket);
+    };
+    const onError = (err: Error) => {
+      cleanup();
+      reject(err);
+    };
+    const cleanup = () => {
+      clearTimeout(timeout);
+      socket.off('data', onData);
+      socket.off('error', onError);
+    };
+
+    socket.on('data', onData);
+    socket.on('error', onError);
+    socket.write(
+      `GET ${url.pathname} HTTP/1.1\r\n` +
+      `Host: ${url.host}\r\n` +
+      'Upgrade: websocket\r\n' +
+      'Connection: Upgrade\r\n' +
+      `Sec-WebSocket-Key: ${key}\r\n` +
+      'Sec-WebSocket-Version: 13\r\n' +
+      '\r\n',
+    );
   });
 }
 
@@ -87,33 +155,51 @@ describe('US3 — WebSocket Echo, Broadcast & Slow-Consumer Backpressure', () =>
   test('slow-consumer backpressure: bounded buffered amount, drop policy, 0 uncaught exceptions', async () => {
     const { rt, wsUrl, base } = await startRuntime();
     const fast = await openWs(wsUrl);
-    // Attach a slow consumer that never reads socket messages (pause incoming).
-    const slow = await openWs(wsUrl);
-    (slow as unknown as { _socket?: { pause: () => void } })._socket?.pause?.();
+    // Slow consumer: raw TCP socket paused right after the 101 handshake, so
+    // nothing is read from the kernel buffer at all.
+    const slow = await openPausedRawWs(wsUrl);
 
     const uncaught: unknown[] = [];
     const onUncaught = (err: unknown) => uncaught.push(err);
     process.on('uncaughtException', onUncaught);
 
     try {
-      // Burst 600 × 2 KiB = 1.2 MiB; slow consumer never reads, so its kernel
-      // buffer fills past BACKPRESSURE_LIMIT_BYTES (64 KiB).
-      const burst = 600;
-      const payload = 'B'.repeat(2048);
-      for (let i = 0; i < burst; i++) fast.send(payload);
-      // Drain fast client messages so it does not itself become slow.
-      let drained = 0;
+      // 32 KiB/frame × up to 512 frames ≈ 16 MiB: enough to fill the TCP
+      // loopback kernel buffer on both macOS and Linux (ubuntu-latest), while
+      // staying under MAX_WS_PAYLOAD_BYTES (64 KiB). Stop as soon as the server
+      // reports backpressure/drops or closes the slow socket with 1013.
+      const maxFrames = 512;
+      const payload = 'B'.repeat(32 * 1024);
+      expect(payload.length).toBeLessThan(MAX_WS_PAYLOAD_BYTES);
+      let slowClosed = false;
+      slow.on('close', () => { slowClosed = true; });
+
+      // Keep the fast client drained so it does not become slow itself.
+      let backpressured = false;
       const drainFast = (async () => {
-        const deadline = Date.now() + 4000;
-        while (drained < burst && Date.now() < deadline) {
-          try {
-            await nextMessage(fast, 500);
-            drained++;
-          } catch { /* stop draining on timeout */ return; }
+        while (!backpressured && fast.readyState === WebSocket.OPEN) {
+          try { await nextMessage(fast, 500); }
+          catch { return; }
         }
       })();
-      await Promise.race([drainFast, new Promise((r) => setTimeout(r, 4000))]);
-      await new Promise((r) => setTimeout(r, 100));
+
+      for (let i = 0; i < maxFrames && !backpressured && !slowClosed; i++) {
+        if (fast.readyState !== WebSocket.OPEN) break;
+        fast.send(payload);
+        if (i % 8 === 0) {
+          const s = await stats(base);
+          if (s.ws.dropped + s.ws.backpressured > 0) backpressured = true;
+        }
+      }
+      // Give the server a short window to observe buffered amount / close 1013.
+      const deadline = Date.now() + 4000;
+      while (!backpressured && Date.now() < deadline) {
+        const s = await stats(base);
+        if (s.ws.dropped + s.ws.backpressured > 0) { backpressured = true; break; }
+        if (slowClosed) break;
+        await new Promise((r) => setTimeout(r, 20));
+      }
+      await Promise.race([drainFast, new Promise((r) => setTimeout(r, 100))]);
 
       const s = await stats(base);
       expect(s.ws.backpressureLimitBytes).toBe(64 * 1024);
@@ -123,7 +209,7 @@ describe('US3 — WebSocket Echo, Broadcast & Slow-Consumer Backpressure', () =>
       expect(process.memoryUsage().rss).toBeLessThan(512 * 1024 * 1024);
     } finally {
       process.off('uncaughtException', onUncaught);
-      fast.close(); slow.close();
+      fast.close(); slow.destroy();
       await rt.stop();
     }
   });
