@@ -4,11 +4,18 @@ import { loadCliConfig } from './config-loader';
 import { runCheck } from './commands/check';
 import { runTest } from './commands/test';
 import { runVerify } from './commands/verify';
+import { runContext } from './commands/context';
+import { runDiagnostics } from './commands/diagnostics';
+import { buildNdjsonStream, serializeCliEvent } from './ndjson';
+import type { CliOutputFormat } from './ndjson';
 
 export interface CliInvocation {
   readonly command: CliCommand;
   readonly json?: true;
+  readonly format?: CliOutputFormat;
   readonly configPath?: string;
+  readonly scope?: string;
+  readonly code?: string;
   readonly invalidFlag?: boolean;
 }
 
@@ -33,7 +40,7 @@ export async function runCli(invocation: CliInvocation, cwd = process.cwd()): Pr
       file: null,
       line: null,
       message: 'Invalid CLI flag or invocation.',
-      hint: 'Use: doct-velora check|test|verify --json [--config <path>]',
+      hint: 'Use: doct-velora check|test|verify|context|diagnostics [--json] [--format json|ndjson] [--config <path>] [--scope <path>] [--code <code>]',
     };
     const report = buildReport({
       command: invocation.command,
@@ -44,6 +51,26 @@ export async function runCli(invocation: CliInvocation, cwd = process.cwd()): Pr
       durationMs: performance.now() - started,
     });
     return { report, exitCode: 2, stderrLogs };
+  }
+
+  if (invocation.command === 'context') {
+    const manifest = runContext({ cwd, scope: invocation.scope });
+    if (manifest.status === 'invalid') writeHuman('doct-velora context: invalid scope');
+    return {
+      report: manifest as unknown as CliVerificationReport,
+      exitCode: manifest.exitCode,
+      stderrLogs,
+    };
+  }
+
+  if (invocation.command === 'diagnostics') {
+    const catalog = runDiagnostics({ code: invocation.code });
+    if (catalog.status === 'invalid') writeHuman(`doct-velora diagnostics: unknown code ${invocation.code}`);
+    return {
+      report: catalog as unknown as CliVerificationReport,
+      exitCode: catalog.exitCode,
+      stderrLogs,
+    };
   }
 
   const loaded = loadCliConfig(invocation.configPath, cwd);
@@ -80,30 +107,77 @@ export async function runCli(invocation: CliInvocation, cwd = process.cwd()): Pr
   return { report, exitCode: status === 'pass' ? 0 : 1, stderrLogs };
 }
 
-/** Binary entry point: exactly one schema v1 JSON document on stdout, human logs on stderr. */
+function isKnownCommand(raw: string | undefined): raw is CliCommand {
+  return raw === 'check' || raw === 'test' || raw === 'verify' || raw === 'context' || raw === 'diagnostics';
+}
+
+/** Binary entry point: schema v1 JSON by default, or opt-in --format ndjson; human logs on stderr. */
 async function main(argv: readonly string[]): Promise<void> {
   const [rawCommand, ...rest] = argv;
-  const command: CliCommand = rawCommand === 'test' || rawCommand === 'verify' ? rawCommand : 'check';
-  const validFlags = new Set(['--json', '--config']);
-  let invalidFlag = rawCommand !== 'check' && rawCommand !== 'test' && rawCommand !== 'verify';
+  const command: CliCommand = isKnownCommand(rawCommand) ? rawCommand : 'check';
+  let invalidFlag = !isKnownCommand(rawCommand);
   let configPath: string | undefined;
+  let scope: string | undefined;
+  let code: string | undefined;
+  let format: CliOutputFormat = 'json';
 
   for (let i = 0; i < rest.length; i += 1) {
     const flag = rest[i];
     if (flag === '--config') {
-      configPath = rest[i + 1];
-      i += 1;
-      if (configPath === undefined) invalidFlag = true;
+      const next = rest[i + 1];
+      if (next === undefined || next.startsWith('--')) {
+        invalidFlag = true;
+      } else {
+        configPath = next;
+        i += 1;
+      }
+    } else if (flag === '--scope') {
+      const next = rest[i + 1];
+      if (next === undefined || next.startsWith('--')) {
+        invalidFlag = true;
+      } else {
+        scope = next;
+        i += 1;
+      }
+    } else if (flag === '--code') {
+      const next = rest[i + 1];
+      if (next === undefined || next.startsWith('--')) {
+        invalidFlag = true;
+      } else {
+        code = next;
+        i += 1;
+      }
+    } else if (flag === '--format') {
+      const next = rest[i + 1];
+      if (next === 'json' || next === 'ndjson') {
+        format = next;
+        i += 1;
+      } else {
+        invalidFlag = true;
+        if (next !== undefined && !next.startsWith('--')) i += 1;
+      }
     } else if (flag === '--json') {
-      // JSON is the default contract; accepted explicitly.
+      format = 'json';
     } else {
       invalidFlag = true;
     }
   }
-  void validFlags;
 
-  const result = await runCli({ command, json: true, configPath, invalidFlag });
-  process.stdout.write(serializeReport(result.report));
+  const result = await runCli({ command, json: true, format, configPath, scope, code, invalidFlag });
+  if (format === 'ndjson') {
+    const events = buildNdjsonStream({
+      command: result.report.command,
+      status: result.report.status,
+      exitCode: result.exitCode,
+      diagnostics: result.report.diagnostics,
+      summary: result.report.summary as unknown as Record<string, unknown>,
+    });
+    for (const event of events) {
+      process.stdout.write(serializeCliEvent(event));
+    }
+  } else {
+    process.stdout.write(serializeReport(result.report));
+  }
   process.exit(result.exitCode);
 }
 
@@ -115,3 +189,7 @@ export { buildReport, serializeReport, sortDiagnostics } from './report';
 export { runCheck } from './commands/check';
 export { runTest } from './commands/test';
 export { runVerify } from './commands/verify';
+export { runContext } from './commands/context';
+export { runDiagnostics } from './commands/diagnostics';
+export { buildNdjsonStream, createNdjsonEmitter, serializeCliEvent } from './ndjson';
+export type { CliEvent, CliEventType, CliOutputFormat, NdjsonEmitter } from './ndjson';

@@ -1,0 +1,21 @@
+{
+  "name": "gate-c-fixture",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "bun test tests",
+    "bench:us1": "bun run bench/us1-context.ts",
+    "bench:us2": "bun run bench/us2-diagnostics.ts",
+    "bench:us3": "bun run bench/us3-ndjson.ts"
+  },
+  "velora": {
+    "environments": ["client", "ssr"],
+    "boundary": {
+      "forbid": ["app/** -> server/**"]
+    },
+    "diagnostics": {
+      "schemaVersion": 1
+    }
+  }
+}

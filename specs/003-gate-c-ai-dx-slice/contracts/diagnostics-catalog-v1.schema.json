@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://doct-velora.dev/schemas/diagnostics-catalog-v1.schema.json",
+  "title": "Velora Diagnostics Catalog v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "command", "status", "exitCode", "entries", "diagnostics", "summary"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "command": { "const": "diagnostics" },
+    "status": { "enum": ["pass", "invalid"] },
+    "exitCode": { "enum": [0, 2] },
+    "entries": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["code", "severity", "category", "summary", "cause", "hint", "sinceGate"],
+        "properties": {
+          "code": { "type": "string", "pattern": "^VELORA_" },
+          "severity": { "enum": ["error", "warning"] },
+          "category": { "type": "string", "minLength": 1 },
+          "summary": { "type": "string", "minLength": 1 },
+          "cause": { "type": "string", "minLength": 1 },
+          "hint": { "type": "string", "minLength": 1 },
+          "sinceGate": { "enum": ["B", "C", "D"] }
+        }
+      }
+    },
+    "diagnostics": { "type": "array" },
+    "summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["totalCodes", "durationMs"],
+      "properties": {
+        "totalCodes": { "type": "integer", "minimum": 0 },
+        "durationMs": { "type": "number", "minimum": 0 }
+      }
+    }
+  }
+}

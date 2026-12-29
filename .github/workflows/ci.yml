@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - "002-*"
+      - "003-*"
       - "feat/*"
       - "ci/*"
   pull_request:
@@ -32,28 +33,35 @@ jobs:
         with:
           bun-version: "1.5.0"
 
-      - name: Validate CLI JSON Schema contract
+      - name: Validate CLI JSON Schema contracts (Gate B & Gate C)
         shell: bash
         run: |
           set -euo pipefail
-          schema="specs/002-gate-b-minimal-framework/contracts/cli-json-v1.schema.json"
-          if [ -f "$schema" ]; then
-            bun -e '
-              const fs = require("node:fs");
-              const file = process.argv[1];
-              const schema = JSON.parse(fs.readFileSync(file, "utf8"));
-              if (!schema || typeof schema !== "object" || Array.isArray(schema)) {
-                throw new Error(`${file}: expected a JSON object`);
-              }
-              const constValue = schema.properties?.schemaVersion?.const;
-              if (constValue !== 1) {
-                throw new Error(`${file}: expected properties.schemaVersion.const === 1, got ${JSON.stringify(constValue)}`);
-              }
-              console.log(`${file}: valid JSON contract (schemaVersion.const === 1)`);
-            ' "$schema"
-          else
-            echo "$schema: not present, skipping schema validation"
-          fi
+          schemas=(
+            "specs/002-gate-b-minimal-framework/contracts/cli-json-v1.schema.json"
+            "specs/003-gate-c-ai-dx-slice/contracts/context-manifest-v1.schema.json"
+            "specs/003-gate-c-ai-dx-slice/contracts/diagnostics-catalog-v1.schema.json"
+            "specs/003-gate-c-ai-dx-slice/contracts/cli-ndjson-v1.schema.json"
+          )
+          for schema in "${schemas[@]}"; do
+            if [ -f "$schema" ]; then
+              bun -e '
+                const fs = require("node:fs");
+                const file = process.argv[1];
+                const schema = JSON.parse(fs.readFileSync(file, "utf8"));
+                if (!schema || typeof schema !== "object" || Array.isArray(schema)) {
+                  throw new Error(`${file}: expected a JSON object`);
+                }
+                const constValue = schema.properties?.schemaVersion?.const;
+                if (constValue !== 1) {
+                  throw new Error(`${file}: expected properties.schemaVersion.const === 1, got ${JSON.stringify(constValue)}`);
+                }
+                console.log(`${file}: valid JSON contract (schemaVersion.const === 1)`);
+              ' "$schema"
+            else
+              echo "$schema: not present, skipping schema validation"
+            fi
+          done
 
       - name: Check specs and plans for unresolved placeholders
         shell: bash
@@ -131,7 +139,7 @@ jobs:
         run: bun run test:e2e
 
   gate-b-verify:
-    name: Gate B Verify
+    name: Gate B & C Verify
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -151,8 +159,8 @@ jobs:
       - name: Typecheck all workspaces
         run: bun run typecheck
 
-      - name: Package unit and integration tests
-        run: bun test packages/core packages/transport-elysia packages/renderer-react packages/cli
+      - name: Package and Gate C unit/integration tests
+        run: bun test packages/core packages/transport-elysia packages/renderer-react packages/cli examples/gate-c-fixture/tests
 
       - name: Install Playwright Chromium
         run: bunx playwright install --with-deps chromium
