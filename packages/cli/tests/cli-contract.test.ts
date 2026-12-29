@@ -54,7 +54,7 @@ describe('T3 CLI verification report contract (schemaVersion: 1)', () => {
       .toEqual({ ...pass2.report, summary: { ...pass2.report.summary, durationMs: undefined } });
   });
 
-  test('verify reports VELORA_VERIFY_ARTIFACT_MISSING when an explicit artifact does not exist', async () => {
+  test('verify reports VELORA_TEST_FAILED when an explicit artifact does not exist', async () => {
     const { runVerify } = await import('../src/commands/verify');
     const prev = process.env.VELORA_CLI_SUBTEST;
     process.env.VELORA_CLI_SUBTEST = '1';
@@ -64,7 +64,11 @@ describe('T3 CLI verification report contract (schemaVersion: 1)', () => {
         configPath: resolve(import.meta.dir, '../../../examples/gate-b-fixture/package.json'),
         artifacts: ['does-not-exist/artifact.json'],
       });
-      expect(outcome.diagnostics.some((d) => d.code === 'VELORA_VERIFY_ARTIFACT_MISSING')).toBe(true);
+      expect(outcome.diagnostics.some(
+        (d) => d.code === 'VELORA_TEST_FAILED'
+          && d.file === 'does-not-exist/artifact.json'
+          && d.message.includes('was not found'),
+      )).toBe(true);
     } finally {
       if (prev === undefined) delete process.env.VELORA_CLI_SUBTEST;
       else process.env.VELORA_CLI_SUBTEST = prev;

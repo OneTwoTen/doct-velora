@@ -48,7 +48,7 @@ export async function runVerify(options: {
       artifactsPassed += 1;
     } else {
       diagnostics.push({
-        code: 'VELORA_VERIFY_ARTIFACT_MISSING',
+        code: 'VELORA_TEST_FAILED',
         severity: 'error',
         file: artifact,
         line: null,
