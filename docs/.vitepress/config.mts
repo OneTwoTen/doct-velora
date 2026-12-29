@@ -69,6 +69,9 @@ export default defineConfig({
     'Tài liệu kỹ thuật, quyết định kiến trúc (ADR) và nghiên cứu cho Velora Framework (doct-velora)',
   cleanUrls: true,
   lastUpdated: true,
+  rewrites: {
+    'adr/README.md': 'adr/index.md'
+  },
   markdown: {
     config(md) {
       compatWithExistingDocs(md)
