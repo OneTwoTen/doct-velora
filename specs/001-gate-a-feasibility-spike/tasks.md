@@ -33,10 +33,10 @@ description: "Task list for Gate A — Feasibility Spike"
 | Feature Item | (a) Documentation | (b) Tests | (c) Benchmarks + raw capture | (d) Evaluation |
 | --- | --- | --- | --- | --- |
 | US1 | T019 `docs/research/gate-a/features/us1-api-csr.md` | T013, T014 | T020 `docs/research/gate-a/raw/us1-api-csr.json` | T021 `us1-api-csr.md#evaluation` |
-| US2 | T027 `docs/research/gate-a/features/us2-ssr-hydration.md` | T022, T023 | T028 `docs/research/gate-a/raw/us2-ssr-hydration.json` | T029 `us2-ssr-hydration.md#evaluation` |
-| US3 | T033 `docs/research/gate-a/features/us3-ws-backpressure.md` | T030 | T034 `docs/research/gate-a/raw/us3-ws-backpressure.json` | T035 `us3-ws-backpressure.md#evaluation` |
-| US4 | T039 `docs/research/gate-a/features/us4-sse-cancellation.md` | T036 | T040 `docs/research/gate-a/raw/us4-sse-cancellation.json` | T041 `us4-sse-cancellation.md#evaluation` |
-| US5 | T049 `docs/research/gate-a/features/us5-build-routing-mixed.md` | T042, T043, T052–T053 checks | T050 `docs/research/gate-a/raw/us5-build-routing-mixed.json` | T051 `us5-build-routing-mixed.md#evaluation` |
+| US2 | T027 `docs/research/gate-a/features/us2-ssr.md` | T022, T023 | T028 `docs/research/gate-a/raw/us2-ssr.json` | T029 `us2-ssr.md#evaluation` |
+| US3 | T033 `docs/research/gate-a/features/us3-ws.md` | T030 | T034 `docs/research/gate-a/raw/us3-ws.json` | T035 `us3-ws.md#evaluation` |
+| US4 | T039 `docs/research/gate-a/features/us4-sse.md` | T036 | T040 `docs/research/gate-a/raw/us4-sse.json` | T041 `us4-sse.md#evaluation` |
+| US5 | T049 `docs/research/gate-a/features/us5-build-routing-mixed.md` | T042, T043, T052–T053 checks | T050 `docs/research/gate-a/raw/us5-build-routing-mixed.json` (+ `us5-build-compare.json`, `us5-mixed-load.json`, `us5-ssr-ws-p99.json`) | T051 `us5-build-routing-mixed.md#evaluation` |
 
 ---
 
@@ -44,11 +44,11 @@ description: "Task list for Gate A — Feasibility Spike"
 
 **Purpose**: Isolated spike project initialization with pinned versions and tool availability check
 
-- [ ] T001 Create spike-only directory tree `spikes/gate-a/{server/services,server/ssr,server/realtime,client/components,tests,bench,scripts}` and `docs/research/gate-a/raw/` per `specs/001-gate-a-feasibility-spike/plan.md`
-- [ ] T002 Create `spikes/gate-a/package.json` with `"private": true`, exact pinned versions `bun 1.4.5` (runtime), `elysia 1.4.34`, `@elysiajs/eden 1.4.9`, `react 19.3.1`, `react-dom 19.3.1`, `vite 8.4.6`, local `typescript` and `playwright` devDependencies, MIT-compatible licenses only, and scripts `dev`, `build:vite`, `build:bun`, `test`, `test:e2e`, `bench`
-- [ ] T003 [P] Create `spikes/gate-a/tsconfig.json` with strict TypeScript and React 19 JSX settings; verify host `bun --version`, `node --version`, `uname -a` and absence of `oha`/`autocannon`/`k6`/global `playwright`/`tsc`, recording results in `docs/research/gate-a/evidence.md`
-- [ ] T004 [P] Create `spikes/gate-a/.env.example` with a sentinel server-only key and single-`.env` contract documenting the Bun preload vs Vite `loadEnv()` double-loading pitfall (ADR-02); run `bun install` in `spikes/gate-a/` and record resolved versions
-- [ ] T005 [P] Create `spikes/gate-a/.gitignore` excluding `node_modules/`, `dist/`, and `.env` so no secret file is committed
+- [x] T001 Create spike-only directory tree `spikes/gate-a/{server/services,server/ssr,server/realtime,client/components,tests,bench,scripts}` and `docs/research/gate-a/raw/` per `specs/001-gate-a-feasibility-spike/plan.md`
+- [x] T002 Create `spikes/gate-a/package.json` with `"private": true`, exact pinned versions `bun 1.4.5` (runtime), `elysia 1.4.34`, `@elysiajs/eden 1.4.9`, `react 19.3.1`, `react-dom 19.3.1`, `vite 8.4.6`, local `typescript` and `playwright` devDependencies, MIT-compatible licenses only, and scripts `dev`, `build:vite`, `build:bun`, `test`, `test:e2e`, `bench`
+- [x] T003 [P] Create `spikes/gate-a/tsconfig.json` with strict TypeScript and React 19 JSX settings; verify host `bun --version`, `node --version`, `uname -a` and absence of `oha`/`autocannon`/`k6`/global `playwright`/`tsc`, recording results in `docs/research/gate-a/evidence.md`
+- [x] T004 [P] Create `spikes/gate-a/.env.example` with a sentinel server-only key and single-`.env` contract documenting the Bun preload vs Vite `loadEnv()` double-loading pitfall (ADR-02); run `bun install` in `spikes/gate-a/` and record resolved versions
+- [x] T005 [P] Create `spikes/gate-a/.gitignore` excluding `node_modules/`, `dist/`, and `.env` so no secret file is committed
 
 **Checkpoint**: Isolated spike scaffold with pinned dependencies installed; no `packages/` or CLI files exist.
 
@@ -60,13 +60,13 @@ description: "Task list for Gate A — Feasibility Spike"
 
 **⚠️ CRITICAL**: No user story work can begin until this phase is complete
 
-- [ ] T006 Create `spikes/gate-a/server/services/items.ts` with deterministic in-memory `API Item` fixture (`id`, `title`, `status` only) and per-test factory to avoid shared mutable global state (Constitution Principle VI)
-- [ ] T007 [P] Create `spikes/gate-a/server/app.ts` exporting the Elysia `1.4.34` app instance as the single source of truth for `@elysiajs/eden 1.4.9` `typeof app` inference (no transport abstraction, native Elysia escape hatch only)
-- [ ] T008 [P] Create `spikes/gate-a/server/routes.ts` with a static route table for API, `/ssr`, `/csr`, `/ws`, `/sse`, routing-matrix paths, and structured JSON 404 handler; resolved at startup, not per request (Principle V)
-- [ ] T009 Create `spikes/gate-a/vite.config.ts` for Vite `8.4.6` dev and prod SSR+client pipeline on Node `v22.23.1` using Environment API (`RunnableDevEnvironment`/`ModuleRunner`), explicitly never invoking `bun --bun vite` (ADR-02)
-- [ ] T010 [P] Create `spikes/gate-a/scripts/check-boundary.ts` to mechanically assert that client bundles and SSR HTML contain no server-only env names/values or stack traces (Principle VI)
-- [ ] T011 Create `spikes/gate-a/server/index.ts` implementing `SIGTERM`/`SIGINT` graceful shutdown: stop accepting new connections, close/drain HTTP + WebSocket + SSE within declared `10s` timeout, exit code `0` (FR-010)
-- [ ] T012 [P] Create `spikes/gate-a/scripts/run-all.sh` with the exact reproducible command sequence (install, checks, tests, E2E, builds, benchmarks) referenced by `docs/research/gate-a/evidence.md`
+- [x] T006 Create `spikes/gate-a/server/services/items.ts` with deterministic in-memory `API Item` fixture (`id`, `title`, `status` only) and per-test factory to avoid shared mutable global state (Constitution Principle VI)
+- [x] T007 [P] Create `spikes/gate-a/server/app.ts` exporting the Elysia `1.4.34` app instance as the single source of truth for `@elysiajs/eden 1.4.9` `typeof app` inference (no transport abstraction, native Elysia escape hatch only)
+- [x] T008 [P] Create `spikes/gate-a/server/routes.ts` with a static route table for API, `/ssr`, `/csr`, `/ws`, `/sse`, routing-matrix paths, and structured JSON 404 handler; resolved at startup, not per request (Principle V)
+- [x] T009 Create `spikes/gate-a/vite.config.ts` for Vite `8.4.6` dev and prod SSR+client pipeline on Node `v22.23.1` using Environment API (`RunnableDevEnvironment`/`ModuleRunner`), explicitly never invoking `bun --bun vite` (ADR-02)
+- [x] T010 [P] Create `spikes/gate-a/scripts/check-boundary.ts` to mechanically assert that client bundles and SSR HTML contain no server-only env names/values or stack traces (Principle VI)
+- [x] T011 Create `spikes/gate-a/server/index.ts` implementing `SIGTERM`/`SIGINT` graceful shutdown: stop accepting new connections, close/drain HTTP + WebSocket + SSE within declared `10s` timeout, exit code `0` (FR-010)
+- [x] T012 [P] Create `spikes/gate-a/scripts/run-all.sh` with the exact reproducible command sequence (install, checks, tests, E2E, builds, benchmarks) referenced by `docs/research/gate-a/evidence.md`
 
 **Checkpoint**: Foundation ready — user story implementation can now begin in parallel.
 
@@ -82,21 +82,21 @@ description: "Task list for Gate A — Feasibility Spike"
 
 > **NOTE: Write these tests FIRST, ensure they FAIL before implementation**
 
-- [ ] T013 [P] [US1] Write `bun test` cases for `/api/health`, `/api/items` status/content-type/deterministic shape, and structured 404 JSON in `spikes/gate-a/tests/api.test.ts`
-- [ ] T014 [P] [US1] Write Playwright E2E test asserting `GET /csr` React 19 mount with zero console errors and rendered `/api/items` data in `spikes/gate-a/tests/e2e.spec.ts` (US1 section)
+- [x] T013 [P] [US1] Write `bun test` cases for `/api/health`, `/api/items` status/content-type/deterministic shape, and structured 404 JSON in `spikes/gate-a/tests/api.test.ts`
+- [x] T014 [P] [US1] Write Playwright E2E test asserting `GET /csr` React 19 mount with zero console errors and rendered `/api/items` data in `spikes/gate-a/tests/e2e.spec.ts` (US1 section)
 
 ### Implementation for User Story 1
 
-- [ ] T015 [P] [US1] Implement `/api/health` and `/api/items` using the `API Item` fixture in `spikes/gate-a/server/app.ts` (deterministic response shapes, FR-002)
-- [ ] T016 [US1] Add structured JSON 404 handling for unknown API paths in `spikes/gate-a/server/routes.ts` (acceptance scenario 3)
-- [ ] T017 [US1] Create typed Eden client wrapper from `typeof app` in `spikes/gate-a/client/entry-csr.tsx`, asserting no `any` in API call inference
-- [ ] T018 [US1] Implement `spikes/gate-a/client/components/ItemsDashboard.tsx` CSR dashboard that fetches `/api/items` and renders `id`, `title`, `status`
+- [x] T015 [P] [US1] Implement `/api/health` and `/api/items` using the `API Item` fixture in `spikes/gate-a/server/app.ts` (deterministic response shapes, FR-002)
+- [x] T016 [US1] Add structured JSON 404 handling for unknown API paths in `spikes/gate-a/server/routes.ts` (acceptance scenario 3)
+- [x] T017 [US1] Create typed Eden client wrapper from `typeof app` in `spikes/gate-a/client/entry-csr.tsx`, asserting no `any` in API call inference
+- [x] T018 [US1] Implement `spikes/gate-a/client/components/ItemsDashboard.tsx` CSR dashboard that fetches `/api/items` and renders `id`, `title`, `status`
 
 ### Completeness Deliverables for User Story 1 (MANDATORY — ADR-11)
 
-- [ ] T019 [P] [US1] (a) Documentation: write detailed `docs/research/gate-a/features/us1-api-csr.md` covering architecture/flow, `/api/health` + `/api/items` + structured 404 + `/csr` contracts, pinned versions/config, known limits, and exact repro commands
-- [ ] T020 [P] [US1] (c) Benchmark: run reproducible HTTP JSON/CSR benchmark (exact versions, HW/OS, command, throughput + p50/p95/p99, memory/CPU) and capture raw output to `docs/research/gate-a/raw/us1-api-csr.json`, compared to the declared baseline (`N/A` + reason before first spike run)
-- [ ] T021 [P] [US1] (d) Evaluation: write structured `## Evaluation` in `docs/research/gate-a/features/us1-api-csr.md` with trade-offs, US1 scenarios + SC-001/performance budget check, risks/bottlenecks, evidence paths, and `Pass`/`Adjust`/`Defer`/`Reject` verdict
+- [x] T019 [P] [US1] (a) Documentation: write detailed `docs/research/gate-a/features/us1-api-csr.md` covering architecture/flow, `/api/health` + `/api/items` + structured 404 + `/csr` contracts, pinned versions/config, known limits, and exact repro commands
+- [x] T020 [P] [US1] (c) Benchmark: run reproducible HTTP JSON/CSR benchmark (exact versions, HW/OS, command, throughput + p50/p95/p99, memory/CPU) and capture raw output to `docs/research/gate-a/raw/us1-api-csr.json`, compared to the declared baseline (`N/A` + reason before first spike run)
+- [x] T021 [P] [US1] (d) Evaluation: write structured `## Evaluation` in `docs/research/gate-a/features/us1-api-csr.md` with trade-offs, US1 scenarios + SC-001/performance budget check, risks/bottlenecks, evidence paths, and `Pass`/`Adjust`/`Defer`/`Reject` verdict
 
 **Checkpoint**: User Story 1 is fully functional, independently testable, and all 4 ADR-11 pillars are complete (MVP increment).
 
@@ -112,20 +112,20 @@ description: "Task list for Gate A — Feasibility Spike"
 
 > **NOTE: Write these tests FIRST, ensure they FAIL before implementation**
 
-- [ ] T022 [P] [US2] Write `bun test` cases for `/ssr` HTML data embedding (single occurrence), pre-flight 4xx/5xx status lock-in, malformed JSON/timeout error response without stack trace or env leak in `spikes/gate-a/tests/ssr.test.ts`
-- [ ] T023 [P] [US2] Write Playwright E2E assertions for zero hydration mismatch warnings, zero duplicate fetches during hydration, and client-side control interaction without full page reload in `spikes/gate-a/tests/e2e.spec.ts` (US2 section)
+- [x] T022 [P] [US2] Write `bun test` cases for `/ssr` HTML data embedding (single occurrence), pre-flight 4xx/5xx status lock-in, malformed JSON/timeout error response without stack trace or env leak in `spikes/gate-a/tests/ssr.test.ts`
+- [x] T023 [P] [US2] Write Playwright E2E assertions for zero hydration mismatch warnings, zero duplicate fetches during hydration, and client-side control interaction without full page reload in `spikes/gate-a/tests/e2e.spec.ts` (US2 section)
 
 ### Implementation for User Story 2
 
-- [ ] T024 [US2] Implement pre-flight data/status loading via `app.handle(Request)` and React 19 `renderToReadableStream` in `spikes/gate-a/server/ssr/render.tsx` (ADR-04 option 1, R4 mitigation)
-- [ ] T025 [US2] Add per-response CSP nonce, HTML escaping, and `<` → `\u003c` JSON script embedding in `spikes/gate-a/server/ssr/render.tsx`; add `spikes/gate-a/server/ssr/error-boundary.tsx` for post-stream error fallback
-- [ ] T026 [US2] Implement `spikes/gate-a/client/components/SsrPage.tsx` and `spikes/gate-a/client/entry-ssr-hydrate.tsx` using `hydrateRoot` with dehydrated data and an interactive client-side control
+- [x] T024 [US2] Implement pre-flight data/status loading via `app.handle(Request)` and React 19 `renderToReadableStream` in `spikes/gate-a/server/ssr/render.tsx` (ADR-04 option 1, R4 mitigation)
+- [x] T025 [US2] Add per-response CSP nonce, HTML escaping, and `<` → `\u003c` JSON script embedding in `spikes/gate-a/server/ssr/render.tsx`; add `spikes/gate-a/server/ssr/error-boundary.tsx` for post-stream error fallback
+- [x] T026 [US2] Implement `spikes/gate-a/client/components/SsrPage.tsx` and `spikes/gate-a/client/entry-ssr-hydrate.tsx` using `hydrateRoot` with dehydrated data and an interactive client-side control
 
 ### Completeness Deliverables for User Story 2 (MANDATORY — ADR-11)
 
-- [ ] T027 [P] [US2] (a) Documentation: write detailed `docs/research/gate-a/features/us2-ssr-hydration.md` covering pre-flight status flow, SSR HTML/dehydrated-data contract, CSP nonce/version config, known limits, and exact repro commands
-- [ ] T028 [P] [US2] (c) Benchmark: run reproducible SSR render + hydration benchmark (`spikes/gate-a/bench/ssr-ws-p99.ts` SSR branch), capturing raw p50/p95/p99, build/bundle/hydration metrics with versions, HW/OS, commands to `docs/research/gate-a/raw/us2-ssr-hydration.json` vs declared baseline
-- [ ] T029 [P] [US2] (d) Evaluation: write structured `## Evaluation` in `docs/research/gate-a/features/us2-ssr-hydration.md` with trade-offs, US2 scenarios + SC-002/SC-008 and budget check, risks/bottlenecks, evidence paths, and `Pass`/`Adjust`/`Defer`/`Reject` verdict
+- [x] T027 [P] [US2] (a) Documentation: write detailed `docs/research/gate-a/features/us2-ssr.md` covering pre-flight status flow, SSR HTML/dehydrated-data contract, CSP nonce/version config, known limits, and exact repro commands
+- [x] T028 [P] [US2] (c) Benchmark: run reproducible SSR render + hydration benchmark (`spikes/gate-a/bench/us2-ssr.ts`), capturing raw p50/p95/p99, build/bundle/hydration metrics with versions, HW/OS, commands to `docs/research/gate-a/raw/us2-ssr.json` vs declared baseline
+- [x] T029 [P] [US2] (d) Evaluation: write structured `## Evaluation` in `docs/research/gate-a/features/us2-ssr.md` with trade-offs, US2 scenarios + SC-002/SC-008 and budget check, risks/bottlenecks, evidence paths, and `Pass`/`Adjust`/`Defer`/`Reject` verdict
 
 **Checkpoint**: User Stories 1 AND 2 work independently with clean hydration and no leaks.
 
@@ -141,18 +141,18 @@ description: "Task list for Gate A — Feasibility Spike"
 
 > **NOTE: Write these tests FIRST, ensure they FAIL before implementation**
 
-- [ ] T030 [P] [US3] Write `bun test` cases for WS echo, broadcast with sender metadata, slow-consumer backpressure (bounded queue/memory, 0 uncaught exceptions), binary/oversized frame rejection, and mid-broadcast disconnect cleanup in `spikes/gate-a/tests/realtime.test.ts` (US3 section)
+- [x] T030 [P] [US3] Write `bun test` cases for WS echo, broadcast with sender metadata, slow-consumer backpressure (bounded queue/memory, 0 uncaught exceptions), binary/oversized frame rejection, and mid-broadcast disconnect cleanup in `spikes/gate-a/tests/realtime.test.ts` (US3 section)
 
 ### Implementation for User Story 3
 
-- [ ] T031 [US3] Implement `/ws` Elysia `.ws()` echo/broadcast with local-only subscription registry in `spikes/gate-a/server/realtime/ws.ts` (FR-005, Principle II)
-- [ ] T032 [US3] Implement declared backpressure policy using `backpressureLimit`, `drain`, and `ws.pause()`/close in `spikes/gate-a/server/realtime/ws.ts`; record exact limit and policy in `docs/research/gate-a/evidence.md` (FR-006, ADR-07)
+- [x] T031 [US3] Implement `/ws` Elysia `.ws()` echo/broadcast with local-only subscription registry in `spikes/gate-a/server/realtime/ws.ts` (FR-005, Principle II)
+- [x] T032 [US3] Implement declared backpressure policy using `backpressureLimit`, `drain`, and `ws.pause()`/close in `spikes/gate-a/server/realtime/ws.ts`; record exact limit and policy in `docs/research/gate-a/evidence.md` (FR-006, ADR-07)
 
 ### Completeness Deliverables for User Story 3 (MANDATORY — ADR-11)
 
-- [ ] T033 [P] [US3] (a) Documentation: write detailed `docs/research/gate-a/features/us3-ws-backpressure.md` covering local-only semantics, subscription lifecycle flow, `/ws` frame contract, `backpressureLimit`/`drain`/`ws.pause()` config, known limits, and exact repro commands
-- [ ] T034 [P] [US3] (c) Benchmark: run reproducible WS slow-consumer/backpressure benchmark (`spikes/gate-a/bench/mixed-load.ts` WS branch + `spikes/gate-a/bench/ssr-ws-p99.ts`), capturing raw throughput, p50/p95/p99, queue/memory/CPU with versions, HW/OS, commands to `docs/research/gate-a/raw/us3-ws-backpressure.json` vs declared policy baseline
-- [ ] T035 [P] [US3] (d) Evaluation: write structured `## Evaluation` in `docs/research/gate-a/features/us3-ws-backpressure.md` with trade-offs, US3 scenarios + SC-003/SC-008 and queue/memory budget check, risks/bottlenecks, evidence paths, and `Pass`/`Adjust`/`Defer`/`Reject` verdict
+- [x] T033 [P] [US3] (a) Documentation: write detailed `docs/research/gate-a/features/us3-ws.md` covering local-only semantics, subscription lifecycle flow, `/ws` frame contract, `backpressureLimit`/`drain`/`ws.pause()` config, known limits, and exact repro commands
+- [x] T034 [P] [US3] (c) Benchmark: run reproducible WS slow-consumer/backpressure benchmark (`spikes/gate-a/bench/us3-ws.ts`), capturing raw throughput, p50/p95/p99, queue/memory/CPU with versions, HW/OS, commands to `docs/research/gate-a/raw/us3-ws.json` vs declared policy baseline
+- [x] T035 [P] [US3] (d) Evaluation: write structured `## Evaluation` in `docs/research/gate-a/features/us3-ws.md` with trade-offs, US3 scenarios + SC-003/SC-008 and queue/memory budget check, risks/bottlenecks, evidence paths, and `Pass`/`Adjust`/`Defer`/`Reject` verdict
 
 **Checkpoint**: User Stories 1–3 are independently functional and testable.
 
@@ -168,18 +168,18 @@ description: "Task list for Gate A — Feasibility Spike"
 
 > **NOTE: Write these tests FIRST, ensure they FAIL before implementation**
 
-- [ ] T036 [P] [US4] Write `bun test` cases for SSE framing/ordering, client abort producer termination and exactly-once cleanup counter, and shutdown stream closure in `spikes/gate-a/tests/realtime.test.ts` (US4 section)
+- [x] T036 [P] [US4] Write `bun test` cases for SSE framing/ordering, client abort producer termination and exactly-once cleanup counter, and shutdown stream closure in `spikes/gate-a/tests/realtime.test.ts` (US4 section)
 
 ### Implementation for User Story 4
 
-- [ ] T037 [US4] Implement `/sse` Elysia `sse()` ordered generator with initial event id/timestamp and `AbortSignal` producer loop in `spikes/gate-a/server/realtime/sse.ts` (FR-007)
-- [ ] T038 [US4] Wire SSE active-stream registry and per-connection cleanup counter to `SIGTERM`/`SIGINT` shutdown in `spikes/gate-a/server/index.ts` (acceptance scenario 3, SC-004)
+- [x] T037 [US4] Implement `/sse` Elysia `sse()` ordered generator with initial event id/timestamp and `AbortSignal` producer loop in `spikes/gate-a/server/realtime/sse.ts` (FR-007)
+- [x] T038 [US4] Wire SSE active-stream registry and per-connection cleanup counter to `SIGTERM`/`SIGINT` shutdown in `spikes/gate-a/server/index.ts` (acceptance scenario 3, SC-004)
 
 ### Completeness Deliverables for User Story 4 (MANDATORY — ADR-11)
 
-- [ ] T039 [P] [US4] (a) Documentation: write detailed `docs/research/gate-a/features/us4-sse-cancellation.md` covering ordered producer flow, `text/event-stream` framing contract, `AbortSignal`/cleanup-counter config, local-only limits, and exact repro commands
-- [ ] T040 [P] [US4] (c) Benchmark: run reproducible SSE event-throughput + abort-cleanup benchmark (`spikes/gate-a/bench/mixed-load.ts` SSE branch), capturing raw event timing, cleanup latency, memory/CPU with versions, HW/OS, commands to `docs/research/gate-a/raw/us4-sse-cancellation.json` vs declared baseline (`NOT RUN` + reason for unbounded no-abort producer)
-- [ ] T041 [P] [US4] (d) Evaluation: write structured `## Evaluation` in `docs/research/gate-a/features/us4-sse-cancellation.md` with trade-offs, US4 scenarios + SC-004/SC-008 and budget check, risks/bottlenecks, evidence paths, and `Pass`/`Adjust`/`Defer`/`Reject` verdict
+- [x] T039 [P] [US4] (a) Documentation: write detailed `docs/research/gate-a/features/us4-sse.md` covering ordered producer flow, `text/event-stream` framing contract, `AbortSignal`/cleanup-counter config, local-only limits, and exact repro commands
+- [x] T040 [P] [US4] (c) Benchmark: run reproducible SSE event-throughput + abort-cleanup benchmark (`spikes/gate-a/bench/us4-sse.ts`), capturing raw event timing, cleanup latency, memory/CPU with versions, HW/OS, commands to `docs/research/gate-a/raw/us4-sse.json` vs declared baseline (`NOT RUN` + reason for unbounded no-abort producer)
+- [x] T041 [P] [US4] (d) Evaluation: write structured `## Evaluation` in `docs/research/gate-a/features/us4-sse.md` with trade-offs, US4 scenarios + SC-004/SC-008 and budget check, risks/bottlenecks, evidence paths, and `Pass`/`Adjust`/`Defer`/`Reject` verdict
 
 **Checkpoint**: User Stories 1–4 are independently functional and testable.
 
@@ -195,22 +195,22 @@ description: "Task list for Gate A — Feasibility Spike"
 
 > **NOTE: Write these tests FIRST, ensure they FAIL before implementation**
 
-- [ ] T042 [P] [US5] Write `bun test` routing-matrix cases (static, dynamic param, nested, SSR, CSR, API, 404 precedence) and SIGTERM/SIGINT shutdown exit-code-`0` test in `spikes/gate-a/tests/routing-shutdown.test.ts`
-- [ ] T043 [P] [US5] Write type-level assertions and `tsc --noEmit` check ensuring Eden `typeof app` does not degrade to `any` for params/body/search in `spikes/gate-a/client/router.ts` and `spikes/gate-a/client/entry-csr.tsx` (ADR-03)
+- [x] T042 [P] [US5] Write `bun test` routing-matrix cases (static, dynamic param, nested, SSR, CSR, API, 404 precedence) and SIGTERM/SIGINT shutdown exit-code-`0` test in `spikes/gate-a/tests/routing-shutdown.test.ts`
+- [x] T043 [P] [US5] Write type-level assertions and `tsc --noEmit` check ensuring Eden `typeof app` does not degrade to `any` for params/body/search in `spikes/gate-a/client/router.ts` and `spikes/gate-a/client/entry-csr.tsx` (ADR-03)
 
 ### Implementation for User Story 5
 
-- [ ] T044 [US5] Implement thin static route/UI mapping PoC for ADR-03 in `spikes/gate-a/client/router.ts` and document routing precedence matrix without custom HTTP router code (FR-009)
-- [ ] T045 [P] [US5] Implement `spikes/gate-a/scripts/build-bun.ts` (`Bun.build` on the same `spikes/gate-a/client/entry-csr.tsx` entry) and compare against `vite build` on wall time, artifact size, SSR compatibility, and caveats for ADR-02 (FR-008)
-- [ ] T046 [US5] Run `.env` pitfall experiment (ADR-02) comparing Bun preload vs Vite `loadEnv()` in `spikes/gate-a/scripts/check-boundary.ts` and `spikes/gate-a/scripts/run-all.sh`; confirm `bun --bun vite` is NOT used
-- [ ] T047 [P] [US5] Implement Bun native mixed-load harness in `spikes/gate-a/bench/mixed-load.ts` covering HTTP JSON, SSR, WebSocket, and SSE concurrently (substitute for absent `oha`/`autocannon`/`k6`, explicitly noted in evidence)
-- [ ] T048 [P] [US5] Implement `spikes/gate-a/bench/ssr-ws-p99.ts` to measure WS/SSE p99 under CPU-bound SSR load and a `spikes/gate-a/bench/emit-results.ts` raw-output writer for `docs/research/gate-a/raw/` (ADR-04 R1, ADR-07)
+- [x] T044 [US5] Implement thin static route/UI mapping PoC for ADR-03 in `spikes/gate-a/client/router.ts` and document routing precedence matrix without custom HTTP router code (FR-009)
+- [x] T045 [P] [US5] Implement `spikes/gate-a/scripts/build-bun.ts` (`Bun.build` on the same `spikes/gate-a/client/entry-csr.tsx` entry) and compare against `vite build` on wall time, artifact size, SSR compatibility, and caveats for ADR-02 (FR-008)
+- [x] T046 [US5] Run `.env` pitfall experiment (ADR-02) comparing Bun preload vs Vite `loadEnv()` in `spikes/gate-a/scripts/check-boundary.ts` and `spikes/gate-a/scripts/run-all.sh`; confirm `bun --bun vite` is NOT used
+- [x] T047 [P] [US5] Implement Bun native mixed-load harness in `spikes/gate-a/bench/mixed-load.ts` covering HTTP JSON, SSR, WebSocket, and SSE concurrently (substitute for absent `oha`/`autocannon`/`k6`, explicitly noted in evidence)
+- [x] T048 [P] [US5] Implement `spikes/gate-a/bench/ssr-ws-p99.ts` to measure WS/SSE p99 under CPU-bound SSR load and a `spikes/gate-a/bench/emit-results.ts` raw-output writer for `docs/research/gate-a/raw/` (ADR-04 R1, ADR-07)
 
 ### Completeness Deliverables for User Story 5 (MANDATORY — ADR-11)
 
-- [ ] T049 [P] [US5] (a) Documentation: write detailed `docs/research/gate-a/features/us5-build-routing-mixed.md` covering Vite vs `Bun.build` decision flow, routing precedence matrix, shutdown contract, mixed-load workload config, pinned versions, known limits, and exact repro commands
-- [ ] T050 [P] [US5] (c) Benchmark: run detailed build comparison (Vite `8.4.6` vs `Bun.build`, median 3 runs, wall time + artifact bytes) and mixed-load harness, comparing against declared baseline (`vite build` as provisional baseline; `oha`/`autocannon`/`k6`: `NOT RUN` + reason) and capturing raw output to `docs/research/gate-a/raw/us5-build-routing-mixed.json`
-- [ ] T051 [P] [US5] (d) Evaluation: write structured `## Evaluation` in `docs/research/gate-a/features/us5-build-routing-mixed.md` with trade-offs, ADR-02/03/04/07 decision inputs, US5 scenarios + SC-005–SC-008 and budget check, risks/bottlenecks, evidence paths, and `Pass`/`Adjust`/`Defer`/`Reject` verdict
+- [x] T049 [P] [US5] (a) Documentation: write detailed `docs/research/gate-a/features/us5-build-routing-mixed.md` covering Vite vs `Bun.build` decision flow, routing precedence matrix, shutdown contract, mixed-load workload config, pinned versions, known limits, and exact repro commands
+- [x] T050 [P] [US5] (c) Benchmark: run detailed build comparison (Vite `8.4.6` vs `Bun.build`, median 3 runs, wall time + artifact bytes) and mixed-load harness, comparing against declared baseline (`vite build` as provisional baseline; `oha`/`autocannon`/`k6`: `NOT RUN` + reason) and capturing raw output to `docs/research/gate-a/raw/us5-build-routing-mixed.json`
+- [x] T051 [P] [US5] (d) Evaluation: write structured `## Evaluation` in `docs/research/gate-a/features/us5-build-routing-mixed.md` with trade-offs, ADR-02/03/04/07 decision inputs, US5 scenarios + SC-005–SC-008 and budget check, risks/bottlenecks, evidence paths, and `Pass`/`Adjust`/`Defer`/`Reject` verdict
 
 **Checkpoint**: All 5 user stories are independently functional, measured, and evidenced.
 
@@ -220,15 +220,15 @@ description: "Task list for Gate A — Feasibility Spike"
 
 **Purpose**: Full reproducibility record, constitution re-check, and Gate A exit decision
 
-- [ ] T052 Run all `bun test` suites in `spikes/gate-a/tests/` and all Playwright E2E specs; record exact commands and exit statuses, fixing any defect rather than skipping checks (Constitution Principle VI)
-- [ ] T053 [P] Run `spikes/gate-a/scripts/check-boundary.ts`, `tsc --noEmit`, `vite build`, and `bun run spikes/gate-a/scripts/build-bun.ts`; capture raw stdout/stderr to `docs/research/gate-a/raw/`
-- [ ] T054 [P] Write `docs/research/gate-a/evidence.md` with exact Bun/Elysia/Eden/React/Vite/TypeScript/Playwright versions, hardware/OS (`uname -a`), all commands, workloads, raw outputs, explicit `NOT RUN` labels for absent external load tools (`oha`, `autocannon`, `k6`) or unmeasured metrics, and clear facts-vs-hypotheses separation (FR-012, SC-006, SC-007)
-- [ ] T055 Record ADR-02 / ADR-03 / ADR-04 / ADR-07 decision inputs in `docs/research/gate-a/evidence.md` with source links and measured outcomes; note distribution identity `doct-velora` (ADR-10 Accepted) with zero public publish
-- [ ] T056 [P] (a) Documentation — cross-feature rollup: verify `docs/research/gate-a/features/us1-api-csr.md` through `us5-build-routing-mixed.md` each contain architecture/flow, contract/API, config, known limits, and repro commands (FR-014)
-- [ ] T057 [P] (b) Tests — cross-feature rollup: confirm every test suite from US1–US5 ran with 0 skipped/disabled checks and record exact commands + exit statuses in `docs/research/gate-a/evidence.md` (FR-014, SC-008)
-- [ ] T058 [P] (c) Benchmarks — cross-feature rollup: confirm raw captures `docs/research/gate-a/raw/us1-api-csr.json` through `us5-build-routing-mixed.json` contain scenario, exact versions, HW/OS, commands, raw metrics vs baseline, or explicit `NOT RUN`/`N/A` + reason (FR-014, Principle IV)
-- [ ] T059 [P] (d) Evaluation — cross-feature rollup: confirm `## Evaluation` in all 5 feature docs records trade-offs, acceptance criteria & performance budget check, risks/bottlenecks, and `Pass`/`Adjust`/`Defer`/`Reject` verdict with evidence paths (FR-014, SC-008)
-- [ ] T060 Verify Gate A Exit Checklist against `spec.md` SC-001–SC-008 and Constitution v1.1.0 Principles I–VIII (ADR-11) + AGENTS.md guardrails (no `packages/`, no CLI, no custom router/UI engine/bundler/LLM SDK/distributed queue, no secret leaks, 0 hydration mismatches, graceful shutdown exit `0` within `10s`, 4-pillar completeness for every US1–US5 item)
+- [x] T052 Run all `bun test` suites in `spikes/gate-a/tests/` and all Playwright E2E specs; record exact commands and exit statuses, fixing any defect rather than skipping checks (Constitution Principle VI)
+- [x] T053 [P] Run `spikes/gate-a/scripts/check-boundary.ts`, `tsc --noEmit`, `vite build`, and `bun run spikes/gate-a/scripts/build-bun.ts`; capture raw stdout/stderr to `docs/research/gate-a/raw/`
+- [x] T054 [P] Write `docs/research/gate-a/evidence.md` with exact Bun/Elysia/Eden/React/Vite/TypeScript/Playwright versions, hardware/OS (`uname -a`), all commands, workloads, raw outputs, explicit `NOT RUN` labels for absent external load tools (`oha`, `autocannon`, `k6`) or unmeasured metrics, and clear facts-vs-hypotheses separation (FR-012, SC-006, SC-007)
+- [x] T055 Record ADR-02 / ADR-03 / ADR-04 / ADR-07 decision inputs in `docs/research/gate-a/evidence.md` with source links and measured outcomes; note distribution identity `doct-velora` (ADR-10 Accepted) with zero public publish
+- [x] T056 [P] (a) Documentation — cross-feature rollup: verify `docs/research/gate-a/features/us1-api-csr.md` through `us5-build-routing-mixed.md` each contain architecture/flow, contract/API, config, known limits, and repro commands (FR-014)
+- [x] T057 [P] (b) Tests — cross-feature rollup: confirm every test suite from US1–US5 ran with 0 skipped/disabled checks and record exact commands + exit statuses in `docs/research/gate-a/evidence.md` (FR-014, SC-008)
+- [x] T058 [P] (c) Benchmarks — cross-feature rollup: confirm raw captures `docs/research/gate-a/raw/us1-api-csr.json` through `us5-build-routing-mixed.json` contain scenario, exact versions, HW/OS, commands, raw metrics vs baseline, or explicit `NOT RUN`/`N/A` + reason (FR-014, Principle IV)
+- [x] T059 [P] (d) Evaluation — cross-feature rollup: confirm `## Evaluation` in all 5 feature docs records trade-offs, acceptance criteria & performance budget check, risks/bottlenecks, and `Pass`/`Adjust`/`Defer`/`Reject` verdict with evidence paths (FR-014, SC-008)
+- [x] T060 Verify Gate A Exit Checklist against `spec.md` SC-001–SC-008 and Constitution v1.1.0 Principles I–VIII (ADR-11) + AGENTS.md guardrails (no `packages/`, no CLI, no custom router/UI engine/bundler/LLM SDK/distributed queue, no secret leaks, 0 hydration mismatches, graceful shutdown exit `0` within `10s`, 4-pillar completeness for every US1–US5 item)
 
 **Checkpoint**: Gate A evidence complete; proceed to Gate B only after all acceptance criteria are verified and recorded.
 

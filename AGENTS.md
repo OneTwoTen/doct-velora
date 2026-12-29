@@ -1,7 +1,7 @@
 # AGENTS.md — Velora Framework Repository
 
 Entry point for coding agents working on **Velora itself** (not user apps built with Velora).
-Authoritative governance: `.specify/memory/constitution.md` (v1.1.0; ADR-11).
+Authoritative governance: `.specify/memory/constitution.md` (v1.1.1; ADR-11, ADR-12).
 
 ## Repo Layout
 
@@ -36,7 +36,7 @@ before Gate A passes. Work is limited to the spike defined in
   commands, and raw output; label anything unrun as `NOT RUN`. Separate facts from hypotheses.
 - **Never disable, skip, weaken, or delete tests or checks to make CI green.** Fix the defect.
 - **Cite exact versions and URLs** for upstream behavior, dependencies, and external claims.
-- Respect MVP bounds: Bun 1.4.x, Elysia 1.4.x, React 19.x, Vite 8.x; no custom HTTP router,
+- Respect MVP bounds: Bun 1.5.x, Elysia 1.4.x, React 19.x, Vite 8.x; no custom HTTP router,
   UI engine, bundler, LLM SDK, or distributed queue; MIT-compatible dependencies only.
 - Server/client boundary enforcement and no secret leaks (Constitution Principle VI).
 - **Per-Feature Completeness (Constitution Principle VIII, ADR-11, NON-NEGOTIABLE)**:
@@ -59,6 +59,6 @@ Every change MUST report:
 - Compliance with the relevant principles in `.specify/memory/constitution.md`.
 - Evidence paths for any performance or compatibility claim.
 - The 4-pillar Feature Completeness status for each changed feature item
-  (`Documentation + Tests + Benchmarks + Evaluation`, ADR-11 / Constitution v1.1.0).
+  (`Documentation + Tests + Benchmarks + Evaluation`, ADR-11 / Constitution v1.1.1).
 
 Gate exit requires all spec acceptance criteria verified and recorded before advancing.

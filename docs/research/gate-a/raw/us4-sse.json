@@ -1,0 +1,57 @@
+{
+  "feature": "US4 — SSE Stream with Client Abort Cancellation",
+  "date": "2026-12-29T08:35:56.955Z",
+  "environment": {
+    "bun": "1.5.0",
+    "node": "v22.23.1",
+    "os": "Darwin DoCT-MAC 27.2.0 Darwin Kernel Version 27.2.0: Wed Oct 14 23:47:07 PDT 2026; root:xnu-13432.41.4~25/RELEASE_ARM64_T8132 arm64",
+    "packages": {
+      "elysia": "1.4.34"
+    }
+  },
+  "command": "bun run bench/us4-sse.ts",
+  "workload": {
+    "eventsPerStream": 60,
+    "producerIntervalMs": 10,
+    "scope": "local-single-process"
+  },
+  "baseline": {
+    "label": "bare Bun.serve SSE",
+    "events": 60,
+    "outOfOrder": 0,
+    "contentType": "text/event-stream",
+    "ttfeMs": 1.235,
+    "eventThroughputPerSec": 86.14,
+    "interEventMs": {
+      "p50": 12.012,
+      "p95": 12.118,
+      "p99": 12.155
+    },
+    "rssBytes": 21234408
+  },
+  "gateA": {
+    "label": "Gate A Elysia /sse",
+    "events": 60,
+    "outOfOrder": 0,
+    "contentType": "text/event-stream; charset=utf-8",
+    "ttfeMs": 5.488,
+    "eventThroughputPerSec": 85.42,
+    "interEventMs": {
+      "p50": 12.02,
+      "p95": 12.158,
+      "p99": 12.789
+    },
+    "rssBytes": 21365480
+  },
+  "abortCleanup": {
+    "activeBeforeAbort": 1,
+    "activeAfterAbort": 0,
+    "abortedCount": 1,
+    "cleanupCount": 1,
+    "abortCleanupMs": 3.03,
+    "exactlyOnce": true
+  },
+  "notRun": {
+    "unboundedNoAbortProducer": "NOT RUN — unbounded producer work without cancellation is unsafe by design (plan.md Per-Feature Deliverable Matrix)."
+  }
+}

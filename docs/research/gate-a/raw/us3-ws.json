@@ -1,0 +1,56 @@
+{
+  "feature": "US3 — WebSocket Echo & Broadcast with Backpressure",
+  "date": "2026-12-29T08:35:55.456Z",
+  "environment": {
+    "bun": "1.5.0",
+    "node": "v22.23.1",
+    "os": "Darwin DoCT-MAC 27.2.0 Darwin Kernel Version 27.2.0: Wed Oct 14 23:47:07 PDT 2026; root:xnu-13432.41.4~25/RELEASE_ARM64_T8132 arm64",
+    "packages": {
+      "elysia": "1.4.34"
+    }
+  },
+  "command": "bun run bench/us3-ws.ts",
+  "workload": {
+    "echoMessages": 500,
+    "backpressureBurstMessages": 600,
+    "backpressurePayloadBytes": 2048,
+    "scope": "local-single-process"
+  },
+  "declaredPolicy": {
+    "maxPayloadBytes": 65536,
+    "backpressureLimitBytes": 65536,
+    "policy": "drop-on-buffered-over-limit; close(1013) after 8 consecutive drops; drain resets counter"
+  },
+  "baseline": {
+    "label": "bare Bun.serve WS echo",
+    "url": "ws://127.0.0.1:60871/",
+    "messages": 500,
+    "throughputMsgPerSec": 18265.9,
+    "latencyMs": {
+      "p50": 0.877,
+      "p95": 1.148,
+      "p99": 1.192
+    },
+    "rssBytes": 31376104
+  },
+  "gateA": {
+    "label": "Gate A Elysia /ws echo",
+    "url": "ws://127.0.0.1:60873/ws",
+    "messages": 500,
+    "throughputMsgPerSec": 15091.53,
+    "latencyMs": {
+      "p50": 2.57,
+      "p95": 2.874,
+      "p99": 2.912
+    },
+    "rssBytes": 34947816,
+    "peerBroadcastFramesReceived": 694
+  },
+  "backpressure": {
+    "dropped": 11,
+    "backpressured": 18,
+    "activeAfterBurstBeforeClose": 2,
+    "rssBytes": 29508328,
+    "uncaughtExceptions": 0
+  }
+}

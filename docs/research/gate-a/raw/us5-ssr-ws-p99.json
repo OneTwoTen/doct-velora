@@ -1,0 +1,31 @@
+{
+  "feature": "US5 — WS p99 under CPU-bound SSR load (ADR-04 R1 / ADR-07)",
+  "date": "2026-12-29T08:36:08.720Z",
+  "environment": {
+    "bun": "1.5.0",
+    "node": "v22.23.1",
+    "os": "Darwin DoCT-MAC 27.2.0 Darwin Kernel Version 27.2.0: Wed Oct 14 23:47:07 PDT 2026; root:xnu-13432.41.4~25/RELEASE_ARM64_T8132 arm64"
+  },
+  "command": "bun run bench/ssr-ws-p99.ts",
+  "workload": {
+    "wsMessagesPerPhase": 200,
+    "ssrLoadDurationMs": 2500,
+    "ssrLoaders": 8
+  },
+  "idleSsr": {
+    "messages": 200,
+    "p50": 0.118,
+    "p95": 0.337,
+    "p99": 0.359
+  },
+  "heavySsr": {
+    "messages": 200,
+    "p50": 0.292,
+    "p95": 0.478,
+    "p99": 0.488,
+    "ssrRequests": 95959,
+    "ssrErrors": 0
+  },
+  "p99DeltaMs": 0.129,
+  "rssBytes": 80233264
+}

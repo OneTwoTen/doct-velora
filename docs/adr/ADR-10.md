@@ -40,7 +40,9 @@ Danh tính này tách biệt hoàn toàn khỏi `velora` (đã chiếm) và `@ve
 
 Cả root package lẫn scope `@doct-velora` đều **chưa được đăng ký (404 / available)** trên registry công khai tại thời điểm kiểm chứng.
 
-**Pre-publish administrative steps (vẫn còn nếu phát hành công khai)**: kiểm tra GitHub org/repo `doct-velora` và xác nhận quyền sở hữu, rà soát trademark/typosquat, sau đó claim/đăng ký npm scope `@doct-velora` trước publish đầu tiên. Đây là thủ tục hành chính trước public alpha, **không còn là blocker naming/legal đang mở** cho Gate A/B.
+**GitHub repository (đã xác nhận `2026-12-29`, user directive)**: `https://github.com/OneTwoTen/doct-velora` — remote `origin` đã cấu hình trên branch `main`; mục hành chính về repo GitHub đã **đóng** (không còn pending). Chưa `git push` cho tới khi có xác nhận riêng của người dùng.
+
+**Pre-publish administrative steps (vẫn còn nếu phát hành công khai)**: rà soát trademark/typosquat, sau đó claim/đăng ký npm scope `@doct-velora` trước publish đầu tiên. Đây là thủ tục hành chính trước public alpha, **không còn là blocker naming/legal đang mở** cho Gate A/B.
 
 ## Consequences
 

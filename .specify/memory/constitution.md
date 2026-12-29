@@ -1,12 +1,12 @@
 <!--
   Sync Impact Report
-  Version change: 1.0.0 → 1.1.0 (ADR-11: Per-Feature Completeness)
-  Modified principles: added Principle VIII. Per-Feature Completeness (NON-NEGOTIABLE);
-    existing Principles I–VII unchanged
-  Added sections: Principle VIII (4 mandatory pillars per feature item);
-    Per-Feature Completeness check in Development Workflow & Quality Gates
+  Version change: 1.1.0 → 1.1.1 (ADR-12: Runtime upgrade Bun 1.4.x → 1.5.x / 1.5.0)
+  Modified principles: Principle I (backend core runtime bound) and Additional
+    Constraints (MVP Scope Boundaries runtime bound); Principles II–VIII unchanged
+  Added sections: none
   Removed sections: none
-  ADR reference: docs/adr/ADR-11.md (Accepted 2026-12-29, user directive)
+  ADR reference: docs/adr/ADR-12.md (Accepted 2026-12-29, user directive);
+    prior amendment docs/adr/ADR-11.md (v1.0.0 → v1.1.0)
   Follow-up TODOs: none
 -->
 
@@ -16,7 +16,7 @@
 
 ### I. Backend-First & Thin Boundary
 
-Velora is anchored on a Bun 1.4.x + Elysia 1.4.x backend core. The server/client
+Velora is anchored on a Bun 1.5.x + Elysia 1.4.x backend core. The server/client
 boundary MUST stay thin, explicit, and typed; shared code is limited to contracts,
 schemas, and serializable payloads.
 
@@ -137,7 +137,7 @@ it is marked Done, merged, or allowed to pass any Gate:
 
 ### MVP Scope Boundaries
 
-- Pinned baseline versions: Bun 1.4.x, Elysia 1.4.x, React 19.x, Vite 8.x. Version
+- Pinned baseline versions: Bun 1.5.x, Elysia 1.4.x, React 19.x, Vite 8.x. Version
   changes outside these minors require an ADR.
 - The MVP MUST NOT implement: a custom HTTP router, a custom UI engine, a custom
   bundler, an LLM SDK, or a distributed queue. Integrate upstream tools instead.

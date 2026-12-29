@@ -24,6 +24,7 @@
 | [ADR-09](ADR-09.md) | Contract CLI JSON/NDJSON deterministic + mã `VELORA_*` ổn định | Accepted (Provisional) | Gate A |
 | [ADR-10](ADR-10.md) | Chốt tên phân phối `doct-velora` (`@doct-velora/*`) | **Accepted** (`2026-12-29`) — naming blocker đóng | Ngay |
 | [ADR-11](ADR-11.md) | Bắt buộc 4 trụ cột hoàn thiện cho mọi đầu mục tính năng (Tài liệu, Test, Benchmark, Đánh giá) | **Accepted** (`2026-12-29`) — Constitution `v1.0.0` → `v1.1.0` | Ngay |
+| [ADR-12](ADR-12.md) | Nâng cấp runtime nền tảng từ Bun 1.4.x lên Bun 1.5.x (1.5.0) | **Accepted** (`2026-12-29`) — Constitution `v1.1.0` → `v1.1.1` | Gate A → B |
 
 ## Nguyên tắc cập nhật
 
