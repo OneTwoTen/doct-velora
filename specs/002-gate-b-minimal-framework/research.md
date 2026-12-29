@@ -57,7 +57,7 @@ packages/
 ## R-02: Build Pipeline — Vite 8 Environment API (default) + `Bun.build` (control)
 
 **Decision**:
-- **Default build path**: Vite `8.4.6` Environment API with explicit `client` and `ssr` environments, always invoked as `node ./node_modules/vite/bin/vite.js build` (and `... dev`) on Node `v22.23.1`. **Never** `bun --bun vite`.
+- **Default build path (historical Phase 0 design)**: Vite `8.4.6` Environment API with explicit `client` and `ssr` environments, originally designed as `node ./node_modules/vite/bin/vite.js build` on Node `v22.23.1`; **superseded for Gate B+ by ADR-13** (`bun --bun --no-env-file ./node_modules/vite/bin/vite.js build`).
 - **Control baseline**: `Bun.build` on Bun `1.5.0` against the same Gate B fixture; both builds succeed and their exact versions, commands, outputs, caveats, and raw numbers are recorded factually (FR-015, SC-007 / US6).
 - **Single `.env` source**: Bun preloads `.env` into `process.env` before Vite `loadEnv()`; Gate B must guarantee only one loader injects env values (Gate A experiment proved double-loading with `gate-a-sentinel-do-not-expose`, `docs/research/gate-a/evidence.md` §4). Server-only env never enters `VITE_*` or client environment.
 - Gate B builds emit a `.vite/manifest.json` for content-hashed asset lookup; `Bun.build` control emits no equivalent manifest (Gate A fact).
@@ -183,7 +183,7 @@ packages/
 | Dependency | Exact version | License | Role |
 | --- | --- | --- | --- |
 | `bun` (runtime) | `1.5.0` (`bun-v1.5.0`) | MIT | Application runtime (ADR-12) |
-| `node` (Vite CLI) | `v22.23.1` | MIT | Vite 8 process (ADR-02) |
+| `node` (Vite CLI) | `N/A` cho Gate B+ | MIT | Vite 8 process historical (ADR-02); superseded bởi ADR-13 |
 | `elysia` | `1.4.34` | MIT | HTTP/plugin runtime, `app.handle`, `.ws()`, `sse()` |
 | `@elysiajs/eden` | `1.4.9` | MIT | Zero-codegen typed client (`treaty<App>`) |
 | `react` | `19.3.1` | MIT | UI + SSR renderer |
@@ -224,4 +224,4 @@ All direct dependencies are MIT-compatible (`MIT`, `Apache-2.0`, `BSD`, `ISC` or
 | R-06 | Deferred with criteria (ADR-07, ADR-08) | Non-blocking PoC + measured pivot signals |
 | R-07 | Resolved (ADR-12, Gate A §1) | Exact pins + MIT-compatible license/SBOM incl. Playwright Apache-2.0 |
 
-All Technical Context unknowns are resolved; no `[NEEDS CLARIFICATION]` remain for Phase 1 design. **Gate B performance/overhead claims remain `NOT RUN`** until `/speckit-implement` executes the benchmark harness and captures raw output under `docs/research/gate-b/raw/`.
+All Technical Context unknowns are resolved; no `[NEEDS CLARIFICATION]` remain for Phase 1 design. **Historical Phase 0 status**: Gate B performance/overhead claims were `NOT RUN` at design time; `/speckit-implement` has since captured measured raw output and the final Gate B **PASS** evaluation in [`docs/research/gate-b/evidence.md`](../../docs/research/gate-b/evidence.md) and `docs/research/gate-b/raw/*.json`.

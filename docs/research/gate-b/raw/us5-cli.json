@@ -1,10 +1,10 @@
 {
   "scenario": "R5 / T073: `doct-velora check --json` invocation latency and report size vs bare JSON-printing baseline",
   "command": "cd examples/gate-b-fixture && bun run bench:us5-cli",
-  "recordedAt": "2026-12-29T10:34:22.716Z",
+  "recordedAt": "2026-12-29T11:40:04.750Z",
   "versions": {
     "bun": "1.5.0",
-    "node": "v26.12.1",
+    "node": "N/A (100% Bun per ADR-13)",
     "typescript": "7.1.2",
     "@doct-velora/cli": "0.1.0"
   },
@@ -17,24 +17,24 @@
   },
   "baseline": {
     "samples": 7,
-    "p50Ms": 9.663291999999998,
-    "p95Ms": 9.776458999999988,
-    "p99Ms": 9.776458999999988,
-    "meanMs": 9.666250142857152,
+    "p50Ms": 10.492999999999995,
+    "p95Ms": 10.730666999999983,
+    "p99Ms": 10.730666999999983,
+    "meanMs": 10.418720285714276,
     "reportBytes": 151
   },
   "veloraCli": {
     "samples": 7,
-    "p50Ms": 45.44116699999999,
-    "p95Ms": 47.28937500000001,
-    "p99Ms": 47.28937500000001,
-    "meanMs": 45.589797714285716,
+    "p50Ms": 49.615583000000015,
+    "p95Ms": 70.578959,
+    "p99Ms": 70.578959,
+    "meanMs": 52.42687514285713,
     "reportBytes": 183
   },
   "overheadPercent": {
-    "p50": 370.2452021526411,
-    "p95": 383.70657515159695,
-    "p99": 383.70657515159695
+    "p50": 372.8445916325173,
+    "p95": 557.7313320784264,
+    "p99": 557.7313320784264
   },
   "note": "Includes Bun process startup + config validation + registry + AST boundary guard; zero recursion (VELORA_CLI_SUBTEST guard)."
 }

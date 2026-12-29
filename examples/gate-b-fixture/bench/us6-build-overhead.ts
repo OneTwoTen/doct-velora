@@ -4,9 +4,10 @@ import { resolve } from 'node:path';
 import { loadConfig, createRouteRegistryAsync } from '@doct-velora/core';
 import { createApp } from '@doct-velora/transport-elysia';
 import { createReactRenderer, prepareSsr } from '@doct-velora/renderer-react';
+import { createBareReactShell, createBareReactElement } from './baselines/bare-react';
 import { captureEnvironment, summarize, writeRawJson } from './bench-common';
 import { createBareElysiaBaseline, runBareElysiaBaseline } from './baselines/bare-elysia';
-import { runBareReactBaseline } from './baselines/bare-react';
+import { renderToReadableStream } from 'react-dom/server';
 
 const repoRoot = new URL('../../..', import.meta.url).pathname;
 const fixtureRoot = new URL('..', import.meta.url).pathname;
@@ -16,7 +17,9 @@ const warmupRuns = 2;
 const buildRuns = 7;
 
 function runBuild(cmd: readonly string[]): { durationMs: number; totalBytes: number; files: number } {
-  const dir = cmd[0] === 'node' ? resolve(fixtureRoot, 'dist/client') : resolve(fixtureRoot, 'dist/bun-client');
+  const dir = cmd.includes('./node_modules/vite/bin/vite.js')
+    ? resolve(fixtureRoot, 'dist/client')
+    : resolve(fixtureRoot, 'dist/bun-client');
   const started = performance.now();
   const proc = execFileSync(cmd[0]!, cmd.slice(1), { cwd: fixtureRoot, encoding: 'utf8', stdio: 'pipe' });
   void proc;
@@ -35,7 +38,7 @@ function runBuild(cmd: readonly string[]): { durationMs: number; totalBytes: num
   return { durationMs, totalBytes: bytes, files };
 }
 
-const viteCmd = ['node', './node_modules/vite/bin/vite.js', 'build'];
+const viteCmd = ['bun', '--bun', '--no-env-file', './node_modules/vite/bin/vite.js', 'build'];
 const bunCmd = ['bun', 'run', 'scripts/build-bun.ts'];
 
 for (let i = 0; i < warmupRuns; i += 1) {
@@ -74,26 +77,76 @@ const registry = await createRouteRegistryAsync(config, { resolvedAt: 'startup' 
 const home = registry.byKey.get('GET:/home')!;
 const renderer = createReactRenderer();
 const request = new Request('http://127.0.0.1/home');
+const ssrRuns = 40;
+const ssrWarmup = 5;
 
-const veloraSsr = async () => {
+const prepared = await prepareSsr(request, home, { config, principal: null });
+if (!prepared.ok) throw new Error('prepareSsr failed');
+const bareShell = createBareReactShell(home);
+const bareElement = createBareReactElement(home, prepared.context.data);
+const veloraSsr = async (): Promise<{ ttfbMs: number; streamMs: number }> => {
+  const started = performance.now();
   const pre = await prepareSsr(request, home, { config, principal: null });
   if (!pre.ok) throw new Error('prepareSsr failed');
-  const started = performance.now();
   const body = renderer.render(request, pre.context);
   const reader = body.getReader();
+  let ttfbMs = 0;
   for (;;) {
     const next = await reader.read();
+    if (ttfbMs === 0) ttfbMs = performance.now() - started;
     if (next.done) break;
   }
-  return performance.now() - started;
+  return { ttfbMs, streamMs: performance.now() - started };
+};
+
+const bareReact = async (): Promise<{ ttfbMs: number; streamMs: number }> => {
+  const started = performance.now();
+  await home.loader({ request, params: {}, principal: null, signal: new AbortController().signal });
+  const reactStream = await renderToReadableStream(bareElement as Parameters<typeof renderToReadableStream>[0]);
+  const body = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      controller.enqueue(bareShell.opening);
+      const reader = reactStream.getReader();
+      for (;;) {
+        const next = await reader.read();
+        if (next.done) break;
+        controller.enqueue(next.value);
+      }
+      controller.enqueue(bareShell.closing);
+      controller.close();
+    },
+  });
+  const reader = body.getReader();
+  let ttfbMs = 0;
+  for (;;) {
+    const next = await reader.read();
+    if (ttfbMs === 0) ttfbMs = performance.now() - started;
+    if (next.done) break;
+  }
+  return { ttfbMs, streamMs: performance.now() - started };
 };
 
 const bareElysia = await runBareElysiaBaseline();
-const bareReact = await runBareReactBaseline();
-const veloraSsrDurations: number[] = [];
-for (let i = 0; i < 2; i += 1) await veloraSsr();
-for (let i = 0; i < 7; i += 1) veloraSsrDurations.push(await veloraSsr());
-const veloraSsrSummary = summarize(veloraSsrDurations);
+for (let i = 0; i < ssrWarmup; i += 1) {
+  await bareReact();
+  await veloraSsr();
+}
+const bareReactTtfb: number[] = [];
+const bareReactStream: number[] = [];
+const veloraTtfb: number[] = [];
+const veloraStream: number[] = [];
+for (let i = 0; i < ssrRuns; i += 1) {
+  const b = await bareReact();
+  bareReactTtfb.push(b.ttfbMs);
+  bareReactStream.push(b.streamMs);
+  const v = await veloraSsr();
+  veloraTtfb.push(v.ttfbMs);
+  veloraStream.push(v.streamMs);
+}
+const bareReactTtfbSummary = summarize(bareReactTtfb);
+const bareReactStreamSummary = summarize(bareReactStream);
+const veloraTtfbSummary = summarize(veloraTtfb);
+const veloraStreamSummary = summarize(veloraStream);
 
 const veloraApiApp = createApp({ config, registry })
   .native()
@@ -121,7 +174,7 @@ const report = {
   recordedAt: new Date().toISOString(),
   versions,
   uname: versions.uname,
-  workload: { warmupRuns, buildRuns, apiRequestsPerRun: 3000, ssrRuns: 7 },
+  workload: { warmupRuns, buildRuns, ssrWarmup, ssrRuns, apiRequestsPerRun: 3000 },
   builds: { vite, bun, bunVsViteDurationPercent: pct(bun.duration.p50Ms, vite.duration.p50Ms) },
   api: {
     bareElysia,
@@ -133,9 +186,23 @@ const report = {
     },
   },
   ssr: {
-    bareReactTtfb: bareReact.ttfb,
-    veloraSsrStream: veloraSsrSummary,
-    absoluteDeltaP50Ms: veloraSsrSummary.p50Ms - bareReact.ttfb.p50Ms,
+    equalizedBaseline: 'same fixture Page, SEO head/tail shell, loader work; prepareSsr included in Velora timing',
+    bareReactTtfb: bareReactTtfbSummary,
+    bareReactStream: bareReactStreamSummary,
+    veloraSsrTtfb: veloraTtfbSummary,
+    veloraSsrStream: veloraStreamSummary,
+    ttfbOverheadPercent: {
+      p50: pct(veloraTtfbSummary.p50Ms, bareReactTtfbSummary.p50Ms),
+      p95: pct(veloraTtfbSummary.p95Ms, bareReactTtfbSummary.p95Ms),
+      p99: pct(veloraTtfbSummary.p99Ms, bareReactTtfbSummary.p99Ms),
+    },
+    streamOverheadPercent: {
+      p50: pct(veloraStreamSummary.p50Ms, bareReactStreamSummary.p50Ms),
+      p95: pct(veloraStreamSummary.p95Ms, bareReactStreamSummary.p95Ms),
+      p99: pct(veloraStreamSummary.p99Ms, bareReactStreamSummary.p99Ms),
+    },
+    absoluteDeltaTtfbP50Ms: veloraTtfbSummary.p50Ms - bareReactTtfbSummary.p50Ms,
+    absoluteDeltaStreamP50Ms: veloraStreamSummary.p50Ms - bareReactStreamSummary.p50Ms,
   },
   budget: { maxOverheadPercent: 5, singleEnvLoader: true, viteIsDefault: true },
   note: 'Vite 8 Environment API remains default (ADR-02) due to .vite/manifest.json; Bun.build is recorded as control only. No fabricated numbers.',

@@ -1,5 +1,5 @@
 import type { RegisteredRoute } from '@doct-velora/core';
-import { renderSeoTags } from './seo';
+import { escapeHtml, renderSeoTags } from './seo';
 import type { ResolvedClientAssets } from './vite-environment';
 
 /** Escape `<` as `\u003c` to prevent `</script>` breakout in inline serialized loader payloads (R-03). */
@@ -12,13 +12,7 @@ export function serializePayload(data: unknown): string {
     .replace(/\u2029/g, '\\u2029');
 }
 
-export function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
+export { escapeHtml };
 
 /**
  * Emits 0B framework JS for `hydration: false`, or the opt-in CSR shell with a declared

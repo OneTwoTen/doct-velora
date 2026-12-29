@@ -16,7 +16,7 @@ Hướng dẫn chạy xác minh end-to-end cho Gate B. Đây là **validation/ru
 | Thành phần | Phiên bản chính xác | Kiểm tra |
 | --- | --- | --- |
 | Bun | `1.5.0` (ADR-12 / Constitution `v1.1.1`) | `bun --version` |
-| Node (Vite CLI / build) | `v22.23.1` (`bun --bun vite` bị cấm theo ADR-02) | `node --version` |
+| Vite 8.4.6 build host | Bun `1.5.0` qua `bun --bun --no-env-file` (ADR-13; không cần Node cho Gate B+) | `bun --version` |
 | Playwright Chromium | `1.66.1` (Apache-2.0), Chromium `v1260` | `bunx playwright install chromium` |
 | Host tham chiếu | Darwin `DoCT-MAC` 27.2.0, arm64 (`T8132`) | `uname -a` |
 
@@ -62,7 +62,7 @@ Ngoài ra chạy typecheck strict: `bun run typecheck` (`tsc --noEmit`) → exit
 Từ `examples/gate-b-fixture/`:
 
 ```bash
-# Default build path (Vite 8.4.6 trên Node v22.23.1, Environment API)
+# Default build path (Vite 8.4.6 trên Bun 1.5.0 với --no-env-file, Environment API — ADR-13)
 bun run build:vite
 
 # Control experiment (Bun.build)

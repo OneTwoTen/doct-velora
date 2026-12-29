@@ -1,4 +1,4 @@
-export { renderSeoTags } from './seo';
+export { renderSeoTags, precomputeSeoTags, escapeHtml as escapeSeoHtml } from './seo';
 export { renderCsrShell, serializePayload, escapeHtml } from './csr-shell';
 export { resolveClientAssets } from './vite-environment';
 export type { ResolvedClientAssets, ViteManifest, ViteManifestEntry } from './vite-environment';

@@ -81,7 +81,7 @@ interface BoundaryConfig {
 interface BuildConfig {
   defaultTool: 'vite';                               // fixed for Gate B (ADR-02)
   viteEnvironments: readonly ['client', 'ssr'];      // Vite 8 Environment API
-  viteCommand: 'node ./node_modules/vite/bin/vite.js build';
+  viteCommand: 'bun --bun --no-env-file ./node_modules/vite/bin/vite.js build';
   controlTool: 'bun-build';                          // control baseline only
   manifest: '.vite/manifest.json';                   // hashed asset lookup for hydration:true
   singleEnvLoader: true;                             // never both Bun preload and Vite loadEnv

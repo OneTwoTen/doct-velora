@@ -25,6 +25,7 @@
 | [ADR-10](ADR-10.md) | Chốt tên phân phối `doct-velora` (`@doct-velora/*`) | **Accepted** (`2026-12-29`) — naming blocker đóng | Ngay |
 | [ADR-11](ADR-11.md) | Bắt buộc 4 trụ cột hoàn thiện cho mọi đầu mục tính năng (Tài liệu, Test, Benchmark, Đánh giá) | **Accepted** (`2026-12-29`) — Constitution `v1.0.0` → `v1.1.0` | Ngay |
 | [ADR-12](ADR-12.md) | Nâng cấp runtime nền tảng từ Bun 1.4.x lên Bun 1.5.x (1.5.0) | **Accepted** (`2026-12-29`) — Constitution `v1.1.0` → `v1.1.1` | Gate A → B |
+| [ADR-13](ADR-13.md) | Chạy Vite 8.4.6 trực tiếp trên Bun 1.5.0 với `--no-env-file` (bỏ phụ thuộc Node cho Gate B+) | **Accepted** (`2026-12-29`) — supersedes Node-hosted Vite clause of ADR-02 for Gate B+ | Gate B+ |
 
 ## Nguyên tắc cập nhật
 

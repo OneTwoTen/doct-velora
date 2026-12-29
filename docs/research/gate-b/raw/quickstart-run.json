@@ -1,16 +1,17 @@
 {
-  "command": "bun --version && node --version && uname -a && bun install --frozen-lockfile && bash examples/gate-b-fixture/scripts/run-all.sh",
-  "recordedAt": "2026-12-29T17:40:00+07:00",
+  "command": "bun --version && uname -a && bun install --frozen-lockfile && bash examples/gate-b-fixture/scripts/run-all.sh",
+  "recordedAt": "2026-12-29T18:40:15.816248+07:00",
   "versions": {
     "bun": "1.5.0",
-    "node": "v22.23.1"
+    "node": "N/A (100% Bun per ADR-13)"
   },
   "uname": "Darwin DoCT-MAC 27.2.0 Darwin Kernel Version 27.2.0: Wed Oct 14 23:47:07 PDT 2026; root:xnu-13432.41.4~25/RELEASE_ARM64_T8132 arm64",
   "exitCode": 0,
-  "totalPassed": 108,
+  "totalPassed": 122,
   "totalFailed": 0,
+  "totalSkipped": 0,
   "testRunCounts": [
-    30,
+    37,
     2,
     4,
     5,
@@ -19,29 +20,36 @@
     1,
     6,
     6,
-    44
+    51
   ],
-  "logLines": 300,
+  "logLines": 315,
   "rawLogExcerpt": [
-    "[gate-b] environment: bun=1.5.0 node=v22.23.1",
+    "[gate-b] environment: bun=1.5.0 (100% Bun toolchain per ADR-13)",
     "[gate-b] uname: Darwin DoCT-MAC 27.2.0 Darwin Kernel Version 27.2.0: Wed Oct 14 23:47:07 PDT 2026; root:xnu-13432.41.4~25/RELEASE_ARM64_T8132 arm64",
     "bun install v1.5.0 (9749a871a)",
     "",
-    "Checked 58 installs across 101 packages (no changes) [4.00ms]",
+    "Checked 58 installs across 101 packages (no changes) [16.00ms]",
     "$ tsc --noEmit -p tsconfig.json && tsc --noEmit -p packages/core/tsconfig.json && tsc --noEmit -p packages/transport-elysia/tsconfig.json && tsc --noEmit -p packages/renderer-react/tsconfig.json && tsc --noEmit -p packages/cli/tsconfig.json && tsc --noEmit -p examples/gate-b-fixture/tsconfig.json",
     "[gate-b] package unit/integration suites (T1/T2/T3/T5/T089)",
     "bun test v1.5.0 (9749a871a)",
     "",
     "packages/core/tests/boundary.test.ts:",
-    "(pass) T2 static boundary guard (AST, no execution) > direct app/ -> server/ import produces VELORA_BOUNDARY_VIOLATION with file, line, hint [1.52ms]",
-    "(pass) T2 static boundary guard (AST, no execution) > transitive app/ -> shared/ -> server/ chain flagged with originating app/ import [0.81ms]"
+    "(pass) T2 static boundary guard (AST, no execution) > direct app/ -> server/ import produces VELORA_BOUNDARY_VIOLATION with file, line, hint [8.11ms]",
+    "(pass) T2 static boundary guard (AST, no execution) > transitive app/ -> shared/ -> server/ chain flagged with originating app/ import [1.66ms]",
+    "(pass) T2 static boundary guard (AST, no execution) > barrel re-exports, tsconfig aliases, static dynamic import(), and fail-closed computed import() [1.46ms]",
+    "(pass) T2 static boundary guard (AST, no execution) > server/ -> app/ contract import passes with 0 diagnostics [1.18ms]",
+    "(pass) T2 static boundary guard (AST, no execution) > static server-only env reference in app/ produces VELORA_SECRET_LEAK without echoing value [1.33ms]"
   ],
   "finalLines": [
-    "R5 build overhead raw \u2192 /Users/sapo/Desktop/doct/velora/docs/research/gate-b/raw/us6-build-overhead.json",
-    "Vite p50=180.37 ms (218330 B, manifest) | Bun.build p50=47.32 ms (613975 B, no manifest)",
-    "API overhead p50/p95/p99: 0.00% / -18.12% / -48.26%",
+    "R5 raw → /Users/sapo/Desktop/doct/velora/docs/research/gate-b/raw/us5-cli.json",
+    "baseline p50/p95/p99: 10.49 / 10.73 / 10.73 ms (151 B)",
+    "velora   p50/p95/p99: 49.62 / 70.58 / 70.58 ms (183 B)",
+    "$ bun run bench/us6-build-overhead.ts",
+    "R5 build overhead raw → /Users/sapo/Desktop/doct/velora/docs/research/gate-b/raw/us6-build-overhead.json",
+    "Vite p50=118.50 ms (218330 B, manifest) | Bun.build p50=20.38 ms (613975 B, no manifest)",
+    "API overhead p50/p95/p99: -14.09% / -28.47% / -35.29%",
     "$ bun run bench/adr-poc.ts",
-    "ADR PoC raw \u2192 /Users/sapo/Desktop/doct/velora/docs/research/gate-b/raw/adr-poc.json",
+    "ADR PoC raw → /Users/sapo/Desktop/doct/velora/docs/research/gate-b/raw/adr-poc.json",
     "ADR-08: nested=true, Eden=true, scope=scoped, staticSchemaFaithful=false",
     "ADR-07: pivotObserved=false, verdict=Defer",
     "[gate-b] all steps completed"

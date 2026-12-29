@@ -16,7 +16,7 @@ export async function captureEnvironment(repoRoot: string): Promise<BenchmarkEnv
     (await import(`${name}/package.json`, { with: { type: 'json' } })).default.version as string;
   return {
     bun: Bun.version,
-    node: execFileSync('node', ['--version'], { encoding: 'utf8' }).trim(),
+    node: 'N/A (100% Bun per ADR-13)',
     typescript: await pkg('typescript'),
     elysia: await pkg('elysia'),
     react: await pkg('react'),

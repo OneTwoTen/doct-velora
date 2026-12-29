@@ -98,7 +98,7 @@ const report = {
   recordedAt: new Date().toISOString(),
   versions: {
     bun: Bun.version,
-    node: process.version,
+    node: 'N/A (100% Bun per ADR-13)',
     elysia: (await import('elysia/package.json', { with: { type: 'json' } })).default.version,
     '@doct-velora/transport-elysia': '0.1.0',
   },

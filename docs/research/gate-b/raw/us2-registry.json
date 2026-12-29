@@ -1,10 +1,10 @@
 {
   "scenario": "R2 / T037: startup registry resolution (glob + four-export validation + sorted byKey) vs direct static-map baseline",
   "command": "cd examples/gate-b-fixture && bun run bench:us2-registry",
-  "recordedAt": "2026-12-29T10:34:20.755Z",
+  "recordedAt": "2026-12-29T11:40:02.666Z",
   "versions": {
     "bun": "1.5.0",
-    "node": "v26.12.1",
+    "node": "N/A (100% Bun per ADR-13)",
     "typescript": "7.1.2",
     "@doct-velora/core": "0.1.0"
   },
@@ -18,22 +18,22 @@
   },
   "baseline": {
     "samples": 7,
-    "p50Ms": 0.00045800000000006946,
-    "p95Ms": 0.0008750000000006253,
-    "p99Ms": 0.0008750000000006253,
-    "meanMs": 0.0005238571428569015
+    "p50Ms": 0.0008750000000006253,
+    "p95Ms": 0.002375000000000682,
+    "p99Ms": 0.002375000000000682,
+    "meanMs": 0.0010594285714289648
   },
   "velora": {
     "samples": 7,
-    "p50Ms": 0.025415999999999883,
-    "p95Ms": 0.05270900000000012,
-    "p99Ms": 0.05270900000000012,
-    "meanMs": 0.029107428571429037
+    "p50Ms": 0.04716599999999893,
+    "p95Ms": 0.18983300000000014,
+    "p99Ms": 0.18983300000000014,
+    "meanMs": 0.07401142857142849
   },
   "overheadPercent": {
-    "p50": 5449.344978165072,
-    "p95": 5923.885714281423,
-    "p99": 5923.885714281423
+    "p50": 5290.399999996025,
+    "p95": 7892.968421050343,
+    "p99": 7892.968421050343
   },
   "note": "One-time startup cost only; zero per-request discovery/allocation on the hot path (Principle V)."
 }

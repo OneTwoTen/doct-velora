@@ -7,7 +7,7 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 FIXTURE_ROOT="$REPO_ROOT/examples/gate-b-fixture"
 
 cd "$REPO_ROOT"
-echo "[gate-b] environment: bun=$(bun --version) node=$(node --version)"
+echo "[gate-b] environment: bun=$(bun --version) (100% Bun toolchain per ADR-13)"
 echo "[gate-b] uname: $(uname -a)"
 
 bun install --frozen-lockfile
