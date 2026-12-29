@@ -47,7 +47,11 @@ export function createApp(options: VeloraPluginOptions): VeloraApp {
   const registry = options.registry ?? emptyRegistry();
   const authPolicy: readonly PolicyHook[] = options.policy === undefined ? [] : [options.policy];
   const elysia = new Elysia({ name: 'doct-velora-app' });
-  const plugin = () => veloraPlugin({ routes: registry.routes, config: options.config });
+  const plugin = () => veloraPlugin({
+    routes: registry.routes,
+    config: options.config,
+    ...(options.policy === undefined ? {} : { policyHook: options.policy }),
+  });
 
   const app: VeloraApp = {
     config: options.config,

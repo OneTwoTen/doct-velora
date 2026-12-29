@@ -2,10 +2,12 @@ import { Elysia } from 'elysia';
 import type { RegisteredRoute, VeloraConfig } from '@doct-velora/core';
 import { DEFAULT_BUILD_CONFIG, DEFAULT_CLI_CONFIG } from '@doct-velora/core';
 import { createReactRenderer, prepareSsr } from '@doct-velora/renderer-react';
+import type { PolicyHook } from './auth-policy';
 
 export interface VeloraPluginState {
   readonly routes: readonly RegisteredRoute[];
   readonly config?: Readonly<import('@doct-velora/core').VeloraConfig>;
+  readonly policyHook?: PolicyHook;
 }
 
 const htmlResponseInit = {
@@ -37,6 +39,7 @@ export function veloraPlugin(state: VeloraPluginState = { routes: [] }): Elysia 
       const prepared = await prepareSsr(ctx.request, route, {
         config: state.config ?? fallbackConfig,
         principal: ctx.principal ?? null,
+        ...(state.policyHook === undefined ? {} : { policyHook: state.policyHook }),
       });
       if (!prepared.ok) return prepared.response;
       return new Response(renderer.render(ctx.request, prepared.context), htmlResponseInit);

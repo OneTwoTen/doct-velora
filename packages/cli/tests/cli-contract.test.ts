@@ -53,4 +53,21 @@ describe('T3 CLI verification report contract (schemaVersion: 1)', () => {
     expect({ ...pass.report, summary: { ...pass.report.summary, durationMs: undefined } })
       .toEqual({ ...pass2.report, summary: { ...pass2.report.summary, durationMs: undefined } });
   });
+
+  test('verify reports VELORA_VERIFY_ARTIFACT_MISSING when an explicit artifact does not exist', async () => {
+    const { runVerify } = await import('../src/commands/verify');
+    const prev = process.env.VELORA_CLI_SUBTEST;
+    process.env.VELORA_CLI_SUBTEST = '1';
+    try {
+      const outcome = await runVerify({
+        cwd: resolve(import.meta.dir, '../../..'),
+        configPath: resolve(import.meta.dir, '../../../examples/gate-b-fixture/package.json'),
+        artifacts: ['does-not-exist/artifact.json'],
+      });
+      expect(outcome.diagnostics.some((d) => d.code === 'VELORA_VERIFY_ARTIFACT_MISSING')).toBe(true);
+    } finally {
+      if (prev === undefined) delete process.env.VELORA_CLI_SUBTEST;
+      else process.env.VELORA_CLI_SUBTEST = prev;
+    }
+  });
 });

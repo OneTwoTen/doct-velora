@@ -117,4 +117,46 @@ describe('T2 static boundary guard (AST, no execution)', () => {
     expect(secret?.source === 'ast' || secret?.source === 'bundle').toBe(true);
     expect(JSON.stringify(result.secretLeakDiagnostics)).not.toContain('gate-b-server-only-sentinel-do-not-expose');
   });
+
+  test('detects Bun.env and import.meta.env server-only references in app/', async () => {
+    const appFile = write(
+      'app/routes/bun-env-leak.ts',
+      'export const a = Bun.env.VELORA_SERVER_SECRET;\nexport const b = import.meta.env.DATABASE_URL;\nexport const c = Bun.env["SERVER_TOKEN"];\n',
+    );
+    const config = loadConfig({
+      name: '@doct-velora/core',
+      rootDir: tmpRoot,
+      routeGlob: 'none',
+      env: { singleSource: 'bun', exposeToClientPrefix: 'VITE_', forbidInClient: ['VELORA_SERVER_SECRET'] },
+    });
+    const result = await scanBoundary({ config, files: [appFile] });
+    expect(result.ok).toBe(false);
+    const envNames = result.secretLeakDiagnostics.map((d) => d.envName);
+    expect(envNames).toContain('VELORA_SERVER_SECRET');
+    expect(envNames).toContain('DATABASE_URL');
+    expect(envNames).toContain('SERVER_TOKEN');
+  });
+
+  test('resolves tsconfig.json compilerOptions.paths aliases pointing into server/', async () => {
+    const tsconfigFile = write(
+      'tsconfig.json',
+      JSON.stringify({
+        compilerOptions: {
+          baseUrl: '.',
+          paths: { '@internal-server/*': ['server/*'] },
+        },
+      }),
+    );
+    const appFile = write('app/routes/tsconfig-alias.ts', "import { db } from '@internal-server/services/db';\nexport const x = db;\n");
+    const serverFile = write('server/services/db.ts', 'export const db = 1;\n');
+    const config = loadConfig({
+      name: '@doct-velora/core',
+      rootDir: tmpRoot,
+      routeGlob: 'none',
+      env: { singleSource: 'bun', exposeToClientPrefix: 'VITE_', forbidInClient: ['VELORA_SERVER_SECRET'] },
+    });
+    const result = await scanBoundary({ config, files: [appFile, serverFile], tsconfigPath: tsconfigFile });
+    expect(result.ok).toBe(false);
+    expect(result.boundaryDiagnostics.some((d) => d.file.includes('app/routes/tsconfig-alias.ts'))).toBe(true);
+  });
 });

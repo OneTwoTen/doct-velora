@@ -112,6 +112,14 @@ export async function prepareSsr(
 
   const timeoutMs = route.config.loaderTimeoutMs ?? ctx.config.loaderTimeoutMs ?? 5000;
   const controller = new AbortController();
+  const timeoutSentinel = Symbol('velora-loader-timeout');
+  let timedOut = false;
+  const onRequestAbort = () => controller.abort(request.signal.reason ?? 'velora-request-aborted');
+  if (request.signal.aborted) {
+    controller.abort(request.signal.reason ?? 'velora-request-aborted');
+  } else {
+    request.signal.addEventListener('abort', onRequestAbort, { once: true });
+  }
   try {
     const first = route.loader({
       request,
@@ -123,12 +131,22 @@ export async function prepareSsr(
     if (typeof (first as PromiseLike<unknown> | null)?.then !== 'function') {
       return { ok: true, context: { config: ctx.config, route, data: first, principal } };
     }
-    const timer = setTimeout(() => controller.abort('velora-loader-timeout'), timeoutMs);
+    const loaderPromise = Promise.resolve(first);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeoutPromise = new Promise<never>((_resolve, reject) => {
+      timer = setTimeout(() => {
+        timedOut = true;
+        controller.abort('velora-loader-timeout');
+        reject(timeoutSentinel);
+      }, timeoutMs);
+    });
+    // Prevent unhandledRejection if the loader rejects after the timeout race settles.
+    loaderPromise.catch(() => {});
     let data: unknown;
     try {
-      data = await first;
+      data = await Promise.race([loaderPromise, timeoutPromise]);
     } finally {
-      clearTimeout(timer);
+      if (timer !== undefined) clearTimeout(timer);
     }
     return {
       ok: true,
@@ -143,12 +161,19 @@ export async function prepareSsr(
         status: 404,
         message: 'The requested route or resource was not found.',
       };
-    } else if (controller.signal.aborted || (caught instanceof Error && caught.name === 'AbortError')) {
+    } else if (caught === timeoutSentinel || timedOut || (caught instanceof Error && caught.name === 'AbortError' && controller.signal.aborted)) {
       error = {
         code: 'VELORA_LOADER_TIMEOUT',
         status: 408,
         message: 'The route loader exceeded its declared timeout.',
         hint: 'Reduce loader work or raise loaderTimeoutMs in route config.',
+      };
+    } else if (controller.signal.aborted) {
+      error = {
+        code: 'VELORA_LOADER_TIMEOUT',
+        status: 408,
+        message: 'The route loader was aborted before completing.',
+        hint: 'Check request cancellation or loader abort handling.',
       };
     } else {
       error = {
@@ -159,15 +184,17 @@ export async function prepareSsr(
       };
     }
     return { ok: false, error, response: errorResponse(error) };
+  } finally {
+    request.signal.removeEventListener('abort', onRequestAbort);
   }
 }
 
-/** Implements VeloraRenderer with React 19.3.1 renderToReadableStream and pre-stream status lock-in. */
+/** Implements VeloraRenderer with React 19.3.1 renderToReadableStream, pull backpressure, and cancel propagation. */
 export function createReactRenderer(options: {
   readonly manifestPath?: '.vite/manifest.json';
 } = {}): VeloraRenderer {
   return {
-    render(_request: Request, ctx: RenderContext): ReadableStream<Uint8Array> {
+    render(request: Request, ctx: RenderContext): ReadableStream<Uint8Array> {
       const fragments = getShellFragments(ctx.route, ctx, options);
       const hydration = ctx.route.config.hydration === true;
       const Page = ctx.route.Page as (props: unknown) => unknown;
@@ -175,31 +202,99 @@ export function createReactRenderer(options: {
         ? textEncoder.encode(`</div></main><script type="application/json" id="velora-data">${serializePayload(ctx.data)}</script>`)
         : undefined;
       const rootElement = createElement(Page as never, ctx.data as never);
+
       let failed = false;
+      let cancelled = false;
+      let openingSent = false;
+      let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
+      let streamFinished = false;
+
+      const cleanupReader = async (reason?: unknown) => {
+        if (reader !== null) {
+          const active = reader;
+          reader = null;
+          await active.cancel(reason).catch(() => {});
+        }
+      };
+
+      const onRequestAbort = () => {
+        cancelled = true;
+        void cleanupReader(request.signal.reason ?? 'velora-request-aborted');
+      };
+      if (request.signal.aborted) {
+        cancelled = true;
+      } else {
+        request.signal.addEventListener('abort', onRequestAbort, { once: true });
+      }
+
+      const finalize = (controller: ReadableStreamDefaultController<Uint8Array>) => {
+        request.signal.removeEventListener('abort', onRequestAbort);
+        if (cancelled) return;
+        if (failed) controller.enqueue(textEncoder.encode(ssrErrorComment));
+        if (payloadClosing !== undefined) controller.enqueue(payloadClosing);
+        controller.enqueue(fragments.closing);
+        controller.close();
+      };
 
       return new ReadableStream<Uint8Array>({
-        async start(controller) {
-          controller.enqueue(fragments.opening);
-          try {
-            const stream = await renderToReadableStream(rootElement as Parameters<typeof renderToReadableStream>[0], {
-              onError() {
-                failed = true;
-                return ssrErrorComment;
-              },
-            });
-            const reader = stream.getReader();
-            for (;;) {
-              const next = await reader.read();
-              if (next.done) break;
-              controller.enqueue(next.value);
-            }
-          } catch {
-            failed = true;
+        async pull(controller) {
+          if (cancelled) {
+            await cleanupReader('velora-stream-cancelled');
+            try { controller.close(); } catch { /* stream already closed or errored */ }
+            return;
           }
-          if (failed) controller.enqueue(textEncoder.encode(ssrErrorComment));
-          if (payloadClosing !== undefined) controller.enqueue(payloadClosing);
-          controller.enqueue(fragments.closing);
-          controller.close();
+          if (!openingSent) {
+            openingSent = true;
+            controller.enqueue(fragments.opening);
+            return;
+          }
+          if (reader === null && !streamFinished) {
+            try {
+              const stream = await renderToReadableStream(rootElement as Parameters<typeof renderToReadableStream>[0], {
+                signal: request.signal,
+                onError() {
+                  failed = true;
+                  return ssrErrorComment;
+                },
+              });
+              if (cancelled) {
+                await stream.cancel('velora-stream-cancelled').catch(() => {});
+                return;
+              }
+              reader = stream.getReader();
+            } catch {
+              failed = true;
+              streamFinished = true;
+              finalize(controller);
+              return;
+            }
+          }
+          if (reader !== null) {
+            try {
+              const next = await reader.read();
+              if (cancelled) {
+                await cleanupReader('velora-stream-cancelled');
+                return;
+              }
+              if (next.done) {
+                reader = null;
+                streamFinished = true;
+                finalize(controller);
+                return;
+              }
+              controller.enqueue(next.value);
+            } catch {
+              failed = true;
+              reader = null;
+              streamFinished = true;
+              finalize(controller);
+            }
+          }
+        },
+        async cancel(reason) {
+          cancelled = true;
+          request.signal.removeEventListener('abort', onRequestAbort);
+          await cleanupReader(reason);
         },
       });
     },
