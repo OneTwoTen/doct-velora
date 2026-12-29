@@ -15,6 +15,7 @@ describe('US6 packaging & license/SBOM contract', () => {
       typescript: '7.1.2',
       '@types/bun': '1.5.0',
       playwright: '1.66.1',
+      vitepress: '1.6.4',
     });
     const names = ['core', 'transport-elysia', 'renderer-react', 'cli'].map((p) => {
       const pkg = readJson(`packages/${p}/package.json`);
