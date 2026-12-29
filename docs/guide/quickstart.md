@@ -6,18 +6,17 @@ Trang này tổng hợp các lệnh thiết lập và kiểm chứng từ `packa
 
 | Thành phần | Phiên bản | Cách kiểm tra |
 | --- | --- | --- |
-| Bun | `1.5.0` (ADR-12, Hiến pháp `v1.1.1`) | `bun --version` |
-| Node | `v22.23.1` (dùng cho Vite CLI/build) | `node --version` |
-| Vite | `8.4.6` | pin trong `bun.lock` / fixture |
+| Bun | `1.5.0` (ADR-12, ADR-13, Hiến pháp `v1.1.1`) | `bun --version` |
+| Vite | `8.4.6` (chạy trực tiếp bằng Bun qua `--no-env-file`) | pin trong `bun.lock` / fixture |
 | TypeScript | `7.1.2` | `bunx tsc --version` |
 | Playwright Chromium | `1.66.1`, Chromium `v1260` | `bunx playwright install chromium` |
 
-> **Lưu ý ADR-02**: không dùng `bun --bun vite`; Vite phải chạy trên Node `v22.23.1` để tránh hỏng plugin phụ thuộc Node internals và `.env` double-loading.
+> **Lưu ý ADR-13**: Velora hiện dùng toolchain **100% Bun**. Lệnh build Vite chạy qua `bun --bun --no-env-file ./node_modules/vite/bin/vite.js build` để tránh Bun tự nạp `.env` trùng lặp với Vite. Lưu ý: Vite dev server và HMR trên Bun `1.5.0` vẫn đang chờ kiểm chứng riêng.
 
 ## Cài đặt
 
 ```bash
-bun --version && node --version && uname -a
+bun --version && uname -a
 bun install --frozen-lockfile
 bunx playwright install chromium
 ```
@@ -49,6 +48,17 @@ bun run doct-velora verify --json
 bun run build:vite
 bun run build:bun
 bun run sbom:audit
+```
+
+### Benchmark & Quality Gate ngân sách
+
+Các benchmark R3/R5 hỗ trợ kiểm tra ngân sách (`budgetCheck`):
+- Invariant cứng (`0B` framework JS khi `hydration: false`, `0` hydration mismatch, tương tác client không reload) luôn trả exit code `1` nếu vi phạm.
+- Để bật ép ngưỡng thời gian (`maxOverheadPercent: 5%`) trong CI hoặc local:
+
+```bash
+VELORA_ENFORCE_BUDGET=1 bun run bench:us3-rendering
+VELORA_ENFORCE_BUDGET=1 bun run bench:us6-build-overhead
 ```
 
 Kết quả mong đợi: mọi lệnh exit `0`, 0 test bị skip/disable, `stdout` của CLI là đúng một document JSON `schemaVersion: 1`, và route `hydration: false` phát `0B` framework JS. Chi tiết số liệu thô tại [Gate B Evidence](/research/gate-b/evidence) và `docs/research/gate-b/raw/*.json`.

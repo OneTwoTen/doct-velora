@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process';
-import { resolve } from 'node:path';
+import { existsSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
 import type { Diagnostic } from '@doct-velora/core';
 
 export interface TestOutcome {
@@ -9,7 +10,7 @@ export interface TestOutcome {
   readonly stderrLogs: readonly string[];
 }
 
-const DEFAULT_SUITES = [
+const MONOREPO_SUITES = [
   'packages/core/tests',
   'packages/transport-elysia/tests',
   'packages/renderer-react/tests',
@@ -20,6 +21,18 @@ const DEFAULT_SUITES = [
   'examples/gate-b-fixture/tests/ssr.test.ts',
   'examples/gate-b-fixture/tests/e2e.spec.ts',
 ];
+
+function findVeloraMonorepoRoot(startDir: string): string | null {
+  let current = resolve(startDir);
+  for (;;) {
+    if (existsSync(resolve(current, 'packages/core/tests')) && existsSync(resolve(current, 'examples/gate-b-fixture/tests'))) {
+      return current;
+    }
+    const parent = dirname(current);
+    if (parent === current) return null;
+    current = parent;
+  }
+}
 
 /**
  * Executes verification suites, capturing runner stdout to stderr (0 stdout pollution, T6).
@@ -50,10 +63,11 @@ export async function runTest(options: {
   }
 
   const cwd = options.cwd ?? process.cwd();
-  const repoRoot = resolve(cwd, '..', '..');
-  const targets = options.targets ?? DEFAULT_SUITES;
+  const monorepoRoot = findVeloraMonorepoRoot(cwd);
+  const runRoot = options.targets !== undefined ? cwd : (monorepoRoot ?? cwd);
+  const targets = options.targets ?? (monorepoRoot !== null ? MONOREPO_SUITES : []);
   const proc = spawnSync('bun', ['test', ...targets], {
-    cwd: repoRoot,
+    cwd: runRoot,
     encoding: 'utf8',
     env: { ...process.env, VELORA_CLI_SUBTEST: '1' },
   });

@@ -133,7 +133,7 @@ function parseSource(text: string, config: Readonly<VeloraConfig>): ParsedSource
   const lines = text.split('\n');
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i] ?? '';
-    for (const match of line.matchAll(/process\.env\.([A-Z][A-Z0-9_]*)|process\.env\[['"]([A-Z][A-Z0-9_]*)['"]\]/g)) {
+    for (const match of line.matchAll(/(?:process\.env|Bun\.env|import\.meta\.env)(?:\.([A-Z][A-Z0-9_]*)|\[['"]([A-Z][A-Z0-9_]*)['"]\])/g)) {
       const name = match[1] ?? match[2];
       if (name && isServerEnv(name)) envRefs.push({ envName: name, line: i + 1 });
     }
@@ -177,8 +177,31 @@ function dedupeEnvRefs(refs: readonly { envName: string; line: number }[]): { en
   });
 }
 
-function resolveAlias(specifier: string, config: Readonly<VeloraConfig>): string {
-  const aliases = config.boundary?.aliases ?? {};
+function loadTsconfigAliases(rootDir: string, tsconfigPath?: string): Record<string, string> {
+  const file = tsconfigPath === undefined ? resolve(rootDir, 'tsconfig.json') : (isAbsolute(tsconfigPath) ? tsconfigPath : resolve(rootDir, tsconfigPath));
+  if (!existsSync(file)) return {};
+  try {
+    const raw = readFileSync(file, 'utf8');
+    // Strip single-line and block comments for basic JSONC tsconfig support without executing code.
+    const stripped = raw.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+    const parsed = JSON.parse(stripped) as { compilerOptions?: { baseUrl?: string; paths?: Record<string, string[]> } };
+    const baseDir = resolve(file, '..', parsed.compilerOptions?.baseUrl ?? '.');
+    const out: Record<string, string> = {};
+    for (const [pattern, targets] of Object.entries(parsed.compilerOptions?.paths ?? {})) {
+      const first = targets[0];
+      if (typeof first !== 'string') continue;
+      const cleanPattern = pattern.replace(/\/\*$/, '');
+      const cleanTarget = first.replace(/\/\*$/, '');
+      out[cleanPattern] = relative(rootDir, resolve(baseDir, cleanTarget));
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+function resolveAlias(specifier: string, config: Readonly<VeloraConfig>, extraAliases: Record<string, string>): string {
+  const aliases = { ...extraAliases, ...(config.boundary?.aliases ?? {}) };
   for (const [alias, target] of Object.entries(aliases)) {
     if (specifier === alias || specifier.startsWith(`${alias}/`)) {
       const suffix = specifier.slice(alias.length).replace(/^\//, '');
@@ -209,11 +232,16 @@ function resolveCandidate(base: string): string | null {
   return SOURCE_EXTENSIONS.has(extname(base)) ? base : `${base}.ts`;
 }
 
-function resolveImport(fromFile: string, specifier: string, config: Readonly<VeloraConfig>): string | null {
+function resolveImport(
+  fromFile: string,
+  specifier: string,
+  config: Readonly<VeloraConfig>,
+  extraAliases: Record<string, string>,
+): string | null {
   if (specifier === '<computed>') return '<computed>';
   if (specifier.startsWith('@doct-velora/')) return null;
   if (!specifier.startsWith('.') && !specifier.startsWith('/')) {
-    const aliased = resolveAlias(specifier, config);
+    const aliased = resolveAlias(specifier, config, extraAliases);
     return aliased === specifier ? null : resolveCandidate(aliased);
   }
   return resolveCandidate(isAbsolute(specifier) ? specifier : resolve(fromFile, '..', specifier));
@@ -250,6 +278,7 @@ export async function scanBoundary(options: BoundaryScanOptions): Promise<Bounda
     ...Object.fromEntries(Object.entries(config.boundary ?? {}).filter(([, value]) => value !== undefined)),
   };
   const configWithBoundary = { ...config, boundary: boundaryPolicy };
+  const tsconfigAliases = loadTsconfigAliases(config.rootDir, options.tsconfigPath);
 
   const defaultFiles = walkSourceFiles(config.rootDir).filter(
     (file) => !relative(config.rootDir, file).split('/').includes('fixtures'),
@@ -275,7 +304,7 @@ export async function scanBoundary(options: BoundaryScanOptions): Promise<Bounda
       if (visited.has(current)) return;
       visited.add(current);
       for (const edge of parsed.get(current)?.imports ?? []) {
-        const resolved = resolveImport(current, edge.target, configWithBoundary);
+        const resolved = resolveImport(current, edge.target, configWithBoundary, tsconfigAliases);
         if (resolved === null) continue;
         const nextChain = [...chain, resolved];
         if (resolved === '<computed>' || zoneOf(resolved, config.rootDir) === 'server') {
@@ -297,7 +326,7 @@ export async function scanBoundary(options: BoundaryScanOptions): Promise<Bounda
       }
     };
     for (const edge of info.imports) {
-      const resolved = resolveImport(origin, edge.target, configWithBoundary);
+      const resolved = resolveImport(origin, edge.target, configWithBoundary, tsconfigAliases);
       if (resolved === '<computed>' || (resolved !== null && zoneOf(resolved, config.rootDir) === 'server')) {
         boundaryDiagnostics.push({
           code: 'VELORA_BOUNDARY_VIOLATION',

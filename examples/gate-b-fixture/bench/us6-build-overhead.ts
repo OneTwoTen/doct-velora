@@ -168,6 +168,15 @@ for (let i = 0; i < 7; i += 1) apiRuns.push(await measureApi(3000));
 const veloraApi = summarize(apiRuns.flat());
 
 const pct = (a: number, b: number) => ((a - b) / b) * 100;
+const apiOverheadP50 = pct(veloraApi.p50Ms, bareElysia.p50Ms);
+const enforceBudget = process.argv.includes('--enforce-budget') || process.env.VELORA_ENFORCE_BUDGET === '1';
+const maxOverheadPercent = 5;
+const budgetCheck = {
+  apiP50OverheadWithinBudget: apiOverheadP50 <= maxOverheadPercent,
+  enforceTimingBudget: enforceBudget,
+  passed: apiOverheadP50 <= maxOverheadPercent,
+};
+
 const report = {
   scenario: 'R5 / T083: Vite 8.4.6 default vs Bun.build control + framework overhead vs bare Elysia 1.4.34 / bare React 19.3.1',
   command,
@@ -177,10 +186,11 @@ const report = {
   workload: { warmupRuns, buildRuns, ssrWarmup, ssrRuns, apiRequestsPerRun: 3000 },
   builds: { vite, bun, bunVsViteDurationPercent: pct(bun.duration.p50Ms, vite.duration.p50Ms) },
   api: {
+    mode: 'in-process app.handle()',
     bareElysia,
     veloraApi,
     overheadPercent: {
-      p50: pct(veloraApi.p50Ms, bareElysia.p50Ms),
+      p50: apiOverheadP50,
       p95: pct(veloraApi.p95Ms, bareElysia.p95Ms),
       p99: pct(veloraApi.p99Ms, bareElysia.p99Ms),
     },
@@ -204,11 +214,16 @@ const report = {
     absoluteDeltaTtfbP50Ms: veloraTtfbSummary.p50Ms - bareReactTtfbSummary.p50Ms,
     absoluteDeltaStreamP50Ms: veloraStreamSummary.p50Ms - bareReactStreamSummary.p50Ms,
   },
-  budget: { maxOverheadPercent: 5, singleEnvLoader: true, viteIsDefault: true },
+  budget: { maxOverheadPercent, singleEnvLoader: true, viteIsDefault: true },
+  budgetCheck,
   note: 'Vite 8 Environment API remains default (ADR-02) due to .vite/manifest.json; Bun.build is recorded as control only. No fabricated numbers.',
 };
 
 const path = writeRawJson(repoRoot, 'us6-build-overhead.json', report);
 console.log(`R5 build overhead raw → ${path}`);
 console.log(`Vite p50=${vite.duration.p50Ms.toFixed(2)} ms (${vite.totalBytes} B, manifest) | Bun.build p50=${bun.duration.p50Ms.toFixed(2)} ms (${bun.totalBytes} B, no manifest)`);
-console.log(`API overhead p50/p95/p99: ${report.api.overheadPercent.p50.toFixed(2)}% / ${report.api.overheadPercent.p95.toFixed(2)}% / ${report.api.overheadPercent.p99.toFixed(2)}%`);
+console.log(`API (${report.api.mode}) overhead p50/p95/p99: ${report.api.overheadPercent.p50.toFixed(2)}% / ${report.api.overheadPercent.p95.toFixed(2)}% / ${report.api.overheadPercent.p99.toFixed(2)}%`);
+if (enforceBudget && !budgetCheck.passed) {
+  console.error(`R5 budget FAILED: API p50 overhead ${apiOverheadP50.toFixed(2)}% exceeds max ${maxOverheadPercent}%`);
+  process.exitCode = 1;
+}

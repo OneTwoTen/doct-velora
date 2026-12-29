@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { createElement } from 'react';
 import { loadConfig, createRouteRegistryAsync } from '@doct-velora/core';
 import type { RegisteredRoute } from '@doct-velora/core';
-import { createReactRenderer, escapeHtml, prepareSsr, precomputeSeoTags, renderCsrShell } from '../src/index';
+import { createReactRenderer, escapeHtml, prepareSsr, precomputeSeoTags, renderCsrShell, resolveClientAssets } from '../src/index';
 
 const fixtureRoot = `${import.meta.dir}/../../../examples/gate-b-fixture`;
 const config = loadConfig({
@@ -256,6 +256,84 @@ describe('US3 hot-path safety and sync/async loader contracts', () => {
       expect(output.indexOf('</script>')).toBeGreaterThan(-1);
       expect(output.indexOf('</script>')).toBeLessThan(output.indexOf('</body></html>'));
       expect(output).toContain('<script type="module" src="/assets/entry-test.js"></script>');
+    } finally {
+      rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
+
+  test('loader ignoring AbortSignal still times out with 408 VELORA_LOADER_TIMEOUT', async () => {
+    const stubbornRoute = {
+      ...home,
+      config: { ...home.config, loaderTimeoutMs: 15 },
+      loader: () => new Promise<unknown>(() => {
+        // Intentionally ignores signal and never resolves.
+      }),
+    };
+    const started = performance.now();
+    const prepared = await prepareSsr(new Request('http://127.0.0.1/stubborn'), stubbornRoute, { config, principal: null });
+    const elapsedMs = performance.now() - started;
+    expect(elapsedMs).toBeLessThan(200);
+    expect(prepared.ok).toBe(false);
+    if (!prepared.ok) {
+      expect(prepared.error.code).toBe('VELORA_LOADER_TIMEOUT');
+      expect(prepared.error.status).toBe(408);
+    }
+  });
+
+  test('streaming consumer cancel() and pre-aborted request.signal terminate cleanly', async () => {
+    const renderer = createReactRenderer();
+    const prepared = await prepareSsr(new Request('http://127.0.0.1/home'), home, { config, principal: null });
+    expect(prepared.ok).toBe(true);
+    if (!prepared.ok) return;
+
+    const stream = renderer.render(new Request('http://127.0.0.1/home'), prepared.context);
+    const reader = stream.getReader();
+    const firstChunk = await reader.read();
+    expect(firstChunk.done).toBe(false);
+    await reader.cancel('client-disconnected');
+
+    const abortedController = new AbortController();
+    abortedController.abort('already-gone');
+    const abortedStream = renderer.render(
+      new Request('http://127.0.0.1/home', { signal: abortedController.signal }),
+      prepared.context,
+    );
+    const abortedReader = abortedStream.getReader();
+    const result = await abortedReader.read();
+    expect(result.done).toBe(true);
+  });
+
+  test('resolveClientAssets selects route-specific entryKey and collects transitive import CSS', () => {
+    const tempDir = mkdtempSync(join(tmpdir(), 'velora-manifest-test-'));
+    try {
+      mkdirSync(join(tempDir, 'dist/client/.vite'), { recursive: true });
+      writeFileSync(
+        join(tempDir, 'dist/client/.vite/manifest.json'),
+        JSON.stringify({
+          'app/client/default.tsx': { file: 'assets/default.js', isEntry: true, css: ['assets/default.css'] },
+          'app/client/dashboard.tsx': {
+            file: 'assets/dashboard.js',
+            isEntry: true,
+            css: ['assets/dashboard.css'],
+            imports: ['_shared.js'],
+          },
+          '_shared.js': { file: 'assets/shared.js', css: ['assets/shared.css'] },
+        }),
+      );
+      const tempConfig = loadConfig({
+        name: '@doct-velora/renderer-react-manifest-test',
+        rootDir: tempDir,
+        routeGlob: 'none',
+        env: { singleSource: 'bun', exposeToClientPrefix: 'VITE_', forbidInClient: ['VELORA_SERVER_SECRET'] },
+      });
+      const assets = resolveClientAssets({
+        config: tempConfig,
+        rootDir: tempDir,
+        hydration: true,
+        entryKey: 'app/client/dashboard.tsx',
+      });
+      expect(assets.scripts).toEqual(['/assets/dashboard.js']);
+      expect(assets.styles).toEqual(['/assets/dashboard.css', '/assets/shared.css']);
     } finally {
       rmSync(tempDir, { recursive: true, force: true });
     }

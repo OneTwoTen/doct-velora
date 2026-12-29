@@ -30,6 +30,6 @@ Chi tiết xem [Kiến trúc & Các gói](/guide/architecture) và [Gate B US6 �
 
 - **Phase 0 — Nghiên cứu & Kiến trúc**: khảo sát tính khả thi, ma trận quyết định, sơ đồ kiến trúc, kế hoạch benchmark (`docs/research/01-*` … `06-*`).
 - **Gate A — Feasibility Spike**: đã `PASS` sau khi chạy lại trên Bun `1.5.0` (T001–T060); 5 user story US1–US5 có đủ 4 trụ cột, xem [Gate A Evidence](/research/gate-a/evidence).
-- **Gate B — Minimal Framework**: xác minh app entry, route registry, streaming SSR/zero-JS, boundary guardrail, CLI contract và packaging (US1–US6), xem [Gate B Evidence](/research/gate-b/evidence).
+- **Gate B — Minimal Framework**: `PASS` (đã tối ưu SSR hot path, chuyển sang toolchain 100% Bun theo [ADR-13](/adr/ADR-13) và hardening P0/P1: `PolicyHook`, hard loader timeout, streaming backpressure/cancel, `Bun.env`/`import.meta.env`/`tsconfig.json` boundary guard, CLI `test`/`verify` tổng quát hóa, benchmark budget gate); xem [Gate B Evidence](/research/gate-b/evidence).
 
 Các quyết định còn mở (ví dụ [ADR-07](/adr/ADR-07), [ADR-08](/adr/ADR-08)) chỉ được chốt khi có PoC/đo lường thực tế. Xem [Bắt đầu nhanh](/guide/quickstart) để chạy bộ kiểm chứng tại local.

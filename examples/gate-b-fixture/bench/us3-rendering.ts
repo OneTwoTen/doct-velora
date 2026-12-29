@@ -139,17 +139,26 @@ const measureLoopback = async (url: string): Promise<Sample> => {
   }
   return { ttfbMs, streamMs: performance.now() - started, bytes };
 };
-for (let i = 0; i < httpWarmupRuns; i += 1) await measureLoopback(bareElysiaUrl);
-const bareElysiaResults: Sample[] = [];
-for (let i = 0; i < httpRuns; i += 1) bareElysiaResults.push(await measureLoopback(bareElysiaUrl));
-const bareElysiaSummary = summarizeGroup(bareElysiaResults);
-await bareElysiaServer.stop(true);
-
 const httpUrl = `http://127.0.0.1:${veloraHttp.port}/home`;
-for (let i = 0; i < httpWarmupRuns; i += 1) await measureLoopback(httpUrl);
+for (let i = 0; i < httpWarmupRuns; i += 1) {
+  await measureLoopback(bareElysiaUrl);
+  await measureLoopback(httpUrl);
+}
+const bareElysiaResults: Sample[] = [];
 const httpResults: Sample[] = [];
-for (let i = 0; i < httpRuns; i += 1) httpResults.push(await measureLoopback(httpUrl));
+const totalHttpRuns = 200;
+for (let i = 0; i < totalHttpRuns; i += 1) {
+  if (i % 2 === 0) {
+    bareElysiaResults.push(await measureLoopback(bareElysiaUrl));
+    httpResults.push(await measureLoopback(httpUrl));
+  } else {
+    httpResults.push(await measureLoopback(httpUrl));
+    bareElysiaResults.push(await measureLoopback(bareElysiaUrl));
+  }
+}
+const bareElysiaSummary = summarizeGroup(bareElysiaResults);
 const veloraHttpSummary = summarizeGroup(httpResults);
+await bareElysiaServer.stop(true);
 await veloraHttp.stop();
 
 // Browser network-trace framework JS bytes + hydration metrics via Playwright Chromium.
@@ -199,6 +208,19 @@ const overheadPercent = (velora: SummaryGroup, baseline: SummaryGroup) => ({
   streamP99: ((velora.stream.p99Ms - baseline.stream.p99Ms) / baseline.stream.p99Ms) * 100,
 });
 
+const loopbackOverhead = overheadPercent(veloraHttpSummary, bareElysiaSummary);
+const enforceTimingBudget = process.argv.includes('--enforce-budget') || process.env.VELORA_ENFORCE_BUDGET === '1';
+const maxOverheadPercent = 5;
+const budgetCheck = {
+  zeroJsInvariant: zeroJsBytes === 0,
+  zeroHydrationMismatches: hydrationMismatches === 0,
+  interactiveUpdated,
+  loopbackStreamP50WithinBudget: loopbackOverhead.streamP50 <= maxOverheadPercent,
+  enforceTimingBudget,
+  passed: zeroJsBytes === 0 && hydrationMismatches === 0 && interactiveUpdated
+    && (!enforceTimingBudget || loopbackOverhead.streamP50 <= maxOverheadPercent),
+};
+
 const report = {
   scenario: 'R3 / T050 + T6 loopback: React 19.3.1 streaming SSR (TTFB, stream time, framework JS bytes, hydration metrics) vs equalized bare React 19.3.1',
   command: 'cd examples/gate-b-fixture && bun run bench:us3-rendering',
@@ -215,7 +237,8 @@ const report = {
     warmupRuns,
     runs,
     httpWarmupRuns,
-    httpRuns,
+    httpRuns: totalHttpRuns,
+    httpSampling: 'interleaved-alternating',
     route: '/home',
     equalizedBaseline: 'same fixture Page, SEO head/tail shell, loader work; prepareSsr included in Velora timing',
     hydrationFalseJsBytes: zeroJsBytes,
@@ -230,7 +253,7 @@ const report = {
   },
   overheadPercent: {
     inProcess: overheadPercent(veloraSummary, baselineSummary),
-    realServerLoopbackVsBareElysiaReact: overheadPercent(veloraHttpSummary, bareElysiaSummary),
+    realServerLoopbackVsBareElysiaReact: loopbackOverhead,
     realServerLoopbackVsBareBunServeReact: overheadPercent(veloraHttpSummary, bareReactHttpSummary),
   },
   browser: {
@@ -240,7 +263,8 @@ const report = {
     hydrationMismatchWarnings: hydrationMismatches,
     interactiveUpdatedWithoutReload: interactiveUpdated,
   },
-  budget: { maxOverheadPercent: 5, maxFrameworkJsBytesWhenHydrationFalse: 0, maxHydrationMismatches: 0 },
+  budget: { maxOverheadPercent, maxFrameworkJsBytesWhenHydrationFalse: 0, maxHydrationMismatches: 0 },
+  budgetCheck,
 };
 
 const outputPath = resolve(repoRoot, 'docs/research/gate-b/raw/us3-rendering.json');
@@ -248,5 +272,9 @@ writeFileSync(outputPath, `${JSON.stringify(report, null, 2)}\n`, 'utf8');
 console.log(`R3 raw → ${outputPath}`);
 console.log(`in-process bare React TTFB p50/p95/p99: ${baselineSummary.ttfb.p50Ms.toFixed(4)} / ${baselineSummary.ttfb.p95Ms.toFixed(4)} / ${baselineSummary.ttfb.p99Ms.toFixed(4)} ms`);
 console.log(`in-process velora    TTFB p50/p95/p99: ${veloraSummary.ttfb.p50Ms.toFixed(4)} / ${veloraSummary.ttfb.p95Ms.toFixed(4)} / ${veloraSummary.ttfb.p99Ms.toFixed(4)} ms`);
-console.log(`T6 loopback bare Elysia/React vs Velora stream p50: ${bareElysiaSummary.stream.p50Ms.toFixed(4)} / ${veloraHttpSummary.stream.p50Ms.toFixed(4)} ms`);
+console.log(`T6 loopback (interleaved, n=${totalHttpRuns}) bare Elysia/React vs Velora stream p50: ${bareElysiaSummary.stream.p50Ms.toFixed(4)} / ${veloraHttpSummary.stream.p50Ms.toFixed(4)} ms`);
 console.log(`0B framework JS (hydration:false): ${zeroJsBytes} bytes; hydration:true client JS: ${hydratedJsBytes} bytes; mismatches: ${hydrationMismatches}`);
+if (!budgetCheck.passed) {
+  console.error(`R3 budget FAILED: ${JSON.stringify(budgetCheck)}`);
+  process.exitCode = 1;
+}
