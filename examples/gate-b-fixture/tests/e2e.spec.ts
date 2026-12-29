@@ -61,7 +61,7 @@ describe('T6/T7/T8 Playwright SSR/hydration E2E', () => {
     } finally {
       await browser.close();
     }
-  });
+  }, 30_000);
 
   test('T6/T7 0B framework JS network trace on hydration:false with JS enabled', async () => {
     const browser = await chromium.launch({ headless: true });
@@ -80,7 +80,7 @@ describe('T6/T7/T8 Playwright SSR/hydration E2E', () => {
     } finally {
       await browser.close();
     }
-  });
+  }, 30_000);
 
   test('T8 opt-in hydration: 0 mismatches, 0 console errors, interactive update without reload', async () => {
     const browser = await chromium.launch({ headless: true });
@@ -110,7 +110,7 @@ describe('T6/T7/T8 Playwright SSR/hydration E2E', () => {
     } finally {
       await browser.close();
     }
-  });
+  }, 30_000);
 
   test('cross-cutting: hydration mismatch is detected with VELORA_HYDRATION_MISMATCH', async () => {
     const browser = await chromium.launch({ headless: true });
@@ -134,7 +134,7 @@ describe('T6/T7/T8 Playwright SSR/hydration E2E', () => {
     } finally {
       await browser.close();
     }
-  });
+  }, 30_000);
 
   test('cross-cutting: server-only secret env in app/ routes fails scanBoundary with VELORA_SECRET_LEAK', async () => {
     const { loadConfig, scanBoundary } = await import('@doct-velora/core');

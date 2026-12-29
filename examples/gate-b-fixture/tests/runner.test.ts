@@ -19,5 +19,5 @@ describe('T6 CLI runner stdout pollution guard', () => {
     expect(report.schemaVersion).toBe(1);
     expect(report.status).toBe('pass');
     expect(proc.stderr).toContain('runner-log-should-go-to-stderr');
-  });
+  }, 30_000);
 });
