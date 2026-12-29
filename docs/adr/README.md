@@ -1,0 +1,31 @@
+# Architecture Decision Records (ADR) — Velora Framework
+
+- **Ngày kiểm chứng nền tảng**: `2026-12-29` (Asia/Saigon)
+- **Quy ước**: Mỗi ADR ghi rõ bối cảnh, phương án đã xét, quyết định + trạng thái, hệ quả và điều kiện xem lại. Không gộp nhiều quyết định độc lập vào một ADR.
+- **Trạng thái**:
+  - `Accepted` — đã chốt dứt khoát (ví dụ ADR-10 sau user decision ngày `2026-12-29`).
+  - `Accepted (Provisional)` — chấp nhận cho Gate A dựa trên Verified Facts; có thể đảo nếu PoC phản biện.
+  - `Deferred to Gate A` / `Deferred to Gate B` — chưa chốt, bắt buộc có PoC/benchmark trước khi quyết định.
+- **Liên kết**: `docs/research/01-feasibility-report.md` (Assumption Audit, Risk Register), `docs/research/02-decision-matrix.md` (trọng số & loại bỏ), `.specify/memory/constitution.md` (governance), `AGENTS.md` (entry point).
+- **Nguồn chính thức**: <https://elysiajs.com/>, <https://bun.sh/docs>, <https://react.dev/reference/react-dom/server>, <https://vite.dev/guide/ssr>, <https://tanstack.com/start>, <https://reactrouter.com/>, <https://github.com/github/spec-kit>, <https://agents.md/>.
+
+## Chỉ mục
+
+| ADR | Tiêu đề | Trạng thái | Gate |
+| --- | --- | --- | --- |
+| [ADR-01](ADR-01.md) | Core thuần TS + Thin Elysia Adapter với native escape hatch | Accepted (Provisional) | Gate A |
+| [ADR-02](ADR-02.md) | Vite 8 làm bundler mặc định; benchmark `Bun.build` | Accepted (Provisional) | Gate A |
+| [ADR-03](ADR-03.md) | Chiến lược Routing: thin file-based vs TanStack vs React Router v8 | Deferred to Gate A | Gate A |
+| [ADR-04](ADR-04.md) | SSR data loading & streaming serialization | Deferred to Gate A | Gate A |
+| [ADR-05](ADR-05.md) | Minimal Renderer Interface: React 19 + Zero-JS HTML validation | Accepted (Provisional) | Gate A |
+| [ADR-06](ADR-06.md) | Standard Schema/TypeBox single source of truth + bảo toàn Eden Treaty | Accepted (Provisional) | Gate A |
+| [ADR-07](ADR-07.md) | Realtime broker & process isolation | Deferred to Gate A/B | Gate A → B |
+| [ADR-08](ADR-08.md) | Context manifest: AST/compiler vs runtime registration | Deferred to Gate B | Gate B |
+| [ADR-09](ADR-09.md) | Contract CLI JSON/NDJSON deterministic + mã `VELORA_*` ổn định | Accepted (Provisional) | Gate A |
+| [ADR-10](ADR-10.md) | Chốt tên phân phối `doct-velora` (`@doct-velora/*`) | **Accepted** (`2026-12-29`) — naming blocker đóng | Ngay |
+
+## Nguyên tắc cập nhật
+
+- Không sửa ADR đã chốt để "che" kết quả PoC trái chiều; ghi rõ **Revisit Trigger** và mở ADR mới hoặc ghi chú amendment có ngày + phiên bản.
+- Mọi thay đổi ADR liên quan tới governance phải đi kèm ADR amendment + bump `constitution.md` theo `AGENTS.md`.
+- Không ghi nhận số liệu hiệu năng nếu chưa có raw output, lệnh chạy, phần cứng/HĐH và ngày đo (`NOT RUN` nếu chưa chạy).

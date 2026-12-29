@@ -1,0 +1,54 @@
+# AGENTS.md — Velora Framework Repository
+
+Entry point for coding agents working on **Velora itself** (not user apps built with Velora).
+Authoritative governance: `.specify/memory/constitution.md` (v1.0.0).
+
+## Repo Layout
+
+- `.specify/` — Spec Kit v1.4.2 config, templates, scripts, and `memory/constitution.md`.
+- `specs/###-feature-name/` — feature specs (`spec.md`), plans (`plan.md`), tasks (`tasks.md`).
+- `docs/research/` — reproducible experiments, benchmarks, spikes, and findings.
+- `docs/adr/` — architecture decision records (including constitution amendments).
+- `packages/` — future framework packages; **do not create yet** (Gate B+).
+
+## Spec-Kit Workflow
+
+Follow the full chain; never skip a stage:
+
+1. `/speckit-constitution` — consult/amend governance (requires ADR + version bump).
+2. `/speckit-specify` — write `spec.md` (what & why, scenarios, acceptance criteria).
+3. `/speckit-plan` — produce `plan.md` and design decisions.
+4. `/speckit-tasks` — generate dependency-ordered `tasks.md`.
+5. `/speckit-implement` — execute tasks, keeping tests and checks green.
+
+Read `.specify/memory/constitution.md` and the relevant `specs/*/spec.md` before editing code.
+
+## Current Phase
+
+**Phase 0 Research & Architecture — Gate A (Feasibility Spike).**
+Do **NOT** build the full framework, `packages/`, CLI surface, or reusable abstractions
+before Gate A passes. Work is limited to the spike defined in
+`specs/001-gate-a-feasibility-spike/spec.md` and its evidence in `docs/research/`.
+
+## Non-Negotiable Guardrails
+
+- **No fabricated benchmarks or performance claims.** Record exact versions, hardware/OS,
+  commands, and raw output; label anything unrun as `NOT RUN`. Separate facts from hypotheses.
+- **Never disable, skip, weaken, or delete tests or checks to make CI green.** Fix the defect.
+- **Cite exact versions and URLs** for upstream behavior, dependencies, and external claims.
+- Respect MVP bounds: Bun 1.4.x, Elysia 1.4.x, React 19.x, Vite 8.x; no custom HTTP router,
+  UI engine, bundler, LLM SDK, or distributed queue; MIT-compatible dependencies only.
+- Server/client boundary enforcement and no secret leaks (Constitution Principle VI).
+- Do not modify `docs/research/` or `docs/adr/` unless a task explicitly calls for a
+  research note or ADR.
+
+## Verification Expectations
+
+Every change MUST report:
+
+- Exact commands run and their exit status (or `NOT RUN` with reason).
+- Test/lint/typecheck results — no silent skips.
+- Compliance with the relevant principles in `.specify/memory/constitution.md`.
+- Evidence paths for any performance or compatibility claim.
+
+Gate exit requires all spec acceptance criteria verified and recorded before advancing.

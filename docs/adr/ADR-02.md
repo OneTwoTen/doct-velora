@@ -1,0 +1,32 @@
+# ADR-02: Vite 8 làm bundler mặc định; benchmark `Bun.build` trong Gate A
+
+- **Ngày**: `2026-12-29`
+- **Trạng thái**: `Accepted (Provisional)` — Gate A
+- **Liên quan**: ADR-03, ADR-05; Risk R2, R7; Hypothesis H2
+
+## Context
+
+Đã kiểm chứng `vite 8.4.6` (MIT): Rolldown Rust-based unified bundler (tuyên bố upstream 10x–30x faster builds — **chưa đo trên repo Velora**), Environment API trưởng thành (`RunnableDevEnvironment`, `ModuleRunner`) phù hợp SSR trên `bun 1.4.5`. Cùng lúc, caveat đã xác nhận: Bun preload `.env` vào `process.env` trước `loadEnv()` của Vite → **`.env` double-loading**; `bun --bun vite` có thể hỏng plugin dựa vào Node internals sâu. Môi trường có sẵn `node v22.23.1`. Nguồn: <https://vite.dev/guide/ssr>, <https://bun.sh/docs>.
+
+## Options Considered
+
+1. **Vite `8.4.6` chạy dưới `node v22.23.1`, không `bun --bun vite`** (chọn): tránh R2, giữ Environment API & hệ plugin.
+2. `Bun.build` làm bundler mặc định: native Bun, nhưng thiếu Environment API tương đương; chưa có benchmark → không đủ bằng chứng để chọn ngay.
+3. `bun --bun vite`: một runtime, nhưng rủi ro vỡ plugin đã kiểm chứng → loại.
+4. esbuild/webpack tự cấu hình: thiếu SSR environment model, tăng glue code → loại.
+
+## Decision / Status
+
+Chọn **(1)**, `Accepted (Provisional)`. Dev & build mặc định dùng Vite `8.4.6` trên Node `v22.23.1`; Bun `1.4.5` là **runtime ứng dụng**, không phải process chạy Vite. Một nguồn `.env` duy nhất (không để Bun lẫn Vite cùng inject); CI kiểm tra matrix rõ ràng. `Bun.build` được benchmark trong Gate A (H2) theo cùng fixture, ghi raw output + lệnh + phần cứng/HĐH; chỉ thay đổi nếu vượt ngưỡng và không mất khả năng SSR/Environment API.
+
+## Consequences
+
+- **Tích cực**: SSR hook trưởng thành, tương thích router Vite-native (TanStack/React Router nếu ADR-03 chọn), build nhanh theo thiết kế Rolldown.
+- **Tiêu cực**: Repo cần cả Bun và Node trong toolchain (đều đã có); developer phải tuân thủ quy tắc không dùng `bun --bun vite`.
+- **Ràng buộc**: Nếu ADR-03 chọn React Router `8.5.5`, phát sinh khóa manifest (R7) — đã nằm trong đánh giá Gate A.
+
+## Revisit Trigger
+
+- Gate A benchmark H2 cho thấy `Bun.build` vượt Vite 8 đáng kể **và** đáp ứng SSR/hot-reload/manifest;
+- Vite nâng cấp major hoặc thay đổi Environment API;
+- Bun sửa hoàn toàn `.env` double-loading và tương thích plugin Node → có thể đánh giá lại `bun --bun vite`.
