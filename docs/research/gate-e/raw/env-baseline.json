@@ -1,0 +1,14 @@
+{
+  "capturedAt": "2026-12-30T12:01:46Z",
+  "bunVersion": "1.5.0",
+  "bunPath": "~/.bun/bin/bun",
+  "node": "N/A (100% Bun per ADR-14)",
+  "os": "Linux devbox 6.18.65 #1-DevBox SMP PREEMPT_DYNAMIC @1795419406 x86_64 x86_64 x86_64 GNU/Linux",
+  "cpuCores": 4,
+  "ramTotal": "15Gi",
+  "baselineChecks": {
+    "frozenInstall": "exit 0",
+    "typecheck": "exit 0 (8 tsconfigs)",
+    "test": "exit 0 (73 pass, 0 fail, 0 skipped, 558 expect() calls, 16 files, 793 ms)"
+  }
+}

@@ -1,0 +1,92 @@
+{
+  "capturedAt": "2026-12-30T12:03:56.586Z",
+  "bunVersion": "1.5.0",
+  "nodeInvoked": false,
+  "publishAttempted": false,
+  "rootPrivate": true,
+  "allPrivate": true,
+  "sbomIncompatibleLicenses": [],
+  "packInstallMs": 865.76,
+  "consumerSmokeMs": 296.74,
+  "totalMs": 1237.14,
+  "consumerImportExit": 0,
+  "consumerImportOut": "{\"ok\":true}",
+  "consumerCliExit": 0,
+  "consumerDiagnosticCount": 17,
+  "packages": [
+    {
+      "name": "@doct-velora/core",
+      "version": "0.1.0",
+      "private": true,
+      "tarballBytes": 17825,
+      "includedFiles": [
+        "package.json",
+        "src/boundary-guard.ts",
+        "src/config.ts",
+        "src/context-manifest.ts",
+        "src/diagnostics-catalog.ts",
+        "src/errors.ts",
+        "src/index.ts",
+        "src/route-registry.ts",
+        "src/types.ts"
+      ],
+      "forbiddenMatches": [],
+      "licenseCheck": "pass"
+    },
+    {
+      "name": "@doct-velora/renderer-react",
+      "version": "0.1.0",
+      "private": true,
+      "tarballBytes": 5413,
+      "includedFiles": [
+        "package.json",
+        "src/csr-shell.tsx",
+        "src/index-constants.ts",
+        "src/index.ts",
+        "src/seo.ts",
+        "src/ssr.tsx",
+        "src/vite-environment.ts"
+      ],
+      "forbiddenMatches": [],
+      "licenseCheck": "pass"
+    },
+    {
+      "name": "@doct-velora/transport-elysia",
+      "version": "0.1.0",
+      "private": true,
+      "tarballBytes": 8467,
+      "includedFiles": [
+        "package.json",
+        "src/app.ts",
+        "src/auth-policy.ts",
+        "src/client.ts",
+        "src/index.ts",
+        "src/plugin.ts",
+        "src/realtime.ts"
+      ],
+      "forbiddenMatches": [],
+      "licenseCheck": "pass"
+    },
+    {
+      "name": "@doct-velora/cli",
+      "version": "0.1.0",
+      "private": true,
+      "tarballBytes": 6410,
+      "includedFiles": [
+        "package.json",
+        "src/commands/check.ts",
+        "src/commands/context.ts",
+        "src/commands/diagnostics.ts",
+        "src/commands/test.ts",
+        "src/commands/verify.ts",
+        "src/config-loader.ts",
+        "src/index.ts",
+        "src/ndjson.ts",
+        "src/report.ts"
+      ],
+      "forbiddenMatches": [],
+      "licenseCheck": "pass"
+    }
+  ],
+  "pass": true
+}

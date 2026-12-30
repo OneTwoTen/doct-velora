@@ -1,7 +1,7 @@
 # ADR-09: Contract CLI JSON/NDJSON deterministic + mã `VELORA_*` ổn định
 
-- **Ngày**: `2026-12-29`
-- **Trạng thái**: `Accepted (Provisional)` — Gate A
+- **Ngày**: `2026-12-29` (chốt `Accepted` ngày `2026-12-30`)
+- **Trạng thái**: **Accepted** (`2026-12-30`) — xác nhận qua Gate B (`T3`) & Gate C (`US1`–`US4`, `17` mã `VELORA_*`)
 - **Liên quan**: Spec Kit `1.4.2` / `--integration agy`; Risk R4; ADR-08
 
 ## Context
@@ -30,3 +30,7 @@ Chọn **(1)**, `Accepted (Provisional)`. Mọi command tương lai phát output
 - Spec Kit hoặc integration `agy` áp đặt format artifact khác → bổ sung adapter, không bỏ JSON/NDJSON;
 - Gate A/B cho thấy cần mã mới cho lỗi stream/isolation (R1/R4/R6);
 - Xuất hiện yêu cầu interactive TTY → định nghĩa chế độ riêng, vẫn giữ `--json` mặc định cho agent.
+
+## Acceptance Note (2026-12-30)
+
+Chốt **`Accepted`**: `doct-velora` CLI (`packages/cli`) phát JSON/NDJSON deterministic `schemaVersion: 1` trên `stdout`, human logs trên `stderr`, exit code `0`/`1`/`2` (`T3`, `docs/research/gate-b/us5-cli-contract.md`; `US3`, `docs/research/gate-c/us3-ndjson-workflow.md`), cùng catalog `17` mã `VELORA_*` ổn định (cập nhật tại commit `1e5cd8a`, PR #11). Live LLM ablation (`A1–A4 × P1–P6`) vẫn giữ trạng thái `NOT RUN` / `INCONCLUSIVE`.

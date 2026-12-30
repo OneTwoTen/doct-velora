@@ -13,15 +13,15 @@
 
 | ADR | Tiêu đề | Trạng thái | Gate |
 | --- | --- | --- | --- |
-| [ADR-01](ADR-01.md) | Core thuần TS + Thin Elysia Adapter với native escape hatch | Accepted (Provisional) | Gate A |
-| [ADR-02](ADR-02.md) | Vite 8 làm bundler mặc định; benchmark `Bun.build` | Accepted (Provisional) | Gate A |
-| [ADR-03](ADR-03.md) | Chiến lược Routing: thin file-based vs TanStack vs React Router v8 | Deferred to Gate A (cần rà soát chốt chính thức; Gate B đã triển khai thin route registry tĩnh trên Elysia) | Gate A → B |
-| [ADR-04](ADR-04.md) | SSR data loading & streaming serialization | Deferred to Gate A (cần rà soát chốt chính thức; Gate B đã triển khai pre-flight `prepareSsr` + `renderToReadableStream`) | Gate A → B |
-| [ADR-05](ADR-05.md) | Minimal Renderer Interface: React 19 + Zero-JS HTML validation | Accepted (Provisional) | Gate A |
-| [ADR-06](ADR-06.md) | Standard Schema/TypeBox single source of truth + bảo toàn Eden Treaty | Accepted (Provisional) | Gate A |
+| [ADR-01](ADR-01.md) | Core thuần TS + Thin Elysia Adapter với native escape hatch | **Accepted** (`2026-12-30`) — xác nhận qua Gate A, B, D & Linux x64 `wrk` | Gate A → D |
+| [ADR-02](ADR-02.md) | Vite 8 làm bundler mặc định; benchmark `Bun.build` | **Accepted** (`2026-12-30`) — Vite `8.4.6` mặc định; host Bun `1.5.0` theo ADR-13/14 | Gate A → B+ |
+| [ADR-03](ADR-03.md) | Chiến lược Routing: thin file-based vs TanStack vs React Router v8 | **Accepted** (`2026-12-30`) — Option (1): thin static route registry trên Elysia (PoC ngoài `NOT RUN`) | Gate A → B |
+| [ADR-04](ADR-04.md) | SSR data loading & streaming serialization | **Accepted** (`2026-12-30`) — Option (1): pre-flight `prepareSsr` + `renderToReadableStream` | Gate A → B |
+| [ADR-05](ADR-05.md) | Minimal Renderer Interface: React 19 + Zero-JS HTML validation | **Accepted** (`2026-12-30`) — xác nhận qua Gate A & B (`0B` JS mặc định) | Gate A → B |
+| [ADR-06](ADR-06.md) | Standard Schema/TypeBox single source of truth + bảo toàn Eden Treaty | **Accepted** (`2026-12-30`) — xác nhận qua Gate A, B (`T4`) & D (`T9`) | Gate A → D |
 | [ADR-07](ADR-07.md) | Realtime broker & process isolation | **Accepted** (`2026-12-30`) — giữ single-process Elysia `.ws()` + SSE cho local-only MVP | Gate D |
-| [ADR-08](ADR-08.md) | Context manifest: AST/compiler vs runtime registration | Deferred to Gate B (cần rà soát chốt chính thức; Gate B/C đã dùng AST scan compile-time + runtime registry tách biệt) | Gate B → C |
-| [ADR-09](ADR-09.md) | Contract CLI JSON/NDJSON deterministic + mã `VELORA_*` ổn định | Accepted (Provisional) | Gate A |
+| [ADR-08](ADR-08.md) | Context manifest: AST/compiler vs runtime registration | **Accepted** (`2026-12-30`) — Option (3): Hybrid (runtime truth + AST scan tĩnh) | Gate B → C |
+| [ADR-09](ADR-09.md) | Contract CLI JSON/NDJSON deterministic + mã `VELORA_*` ổn định | **Accepted** (`2026-12-30`) — `schemaVersion: 1`, `17` mã `VELORA_*` | Gate A → D |
 | [ADR-10](ADR-10.md) | Chốt tên phân phối `doct-velora` (`@doct-velora/*`) | **Accepted** (`2026-12-29`) — naming blocker đóng | Ngay |
 | [ADR-11](ADR-11.md) | Bắt buộc 4 trụ cột hoàn thiện cho mọi đầu mục tính năng (Tài liệu, Test, Benchmark, Đánh giá) | **Accepted** (`2026-12-29`) — Constitution `v1.0.0` → `v1.1.0` | Ngay |
 | [ADR-12](ADR-12.md) | Nâng cấp runtime nền tảng từ Bun 1.4.x lên Bun 1.5.x (1.5.0) | **Accepted** (`2026-12-29`) — Constitution `v1.1.0` → `v1.1.1` | Gate A → B |

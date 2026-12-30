@@ -1,7 +1,7 @@
 # ADR-08: Context manifest — AST/compiler vs runtime registration
 
-- **Ngày**: `2026-12-29`
-- **Trạng thái**: `Deferred to Gate B` (PoC bắt buộc)
+- **Ngày**: `2026-12-29` (chốt `Accepted` ngày `2026-12-30`)
+- **Trạng thái**: **Accepted** (`2026-12-30`) — chọn **Option (3): Hybrid** (runtime registration làm nguồn chân lý; AST scan chỉ phục vụ kiểm tra biên & context manifest tĩnh)
 - **Liên quan**: ADR-01, ADR-03, ADR-06, ADR-07, ADR-09; Risk R6
 
 ## Context
@@ -33,3 +33,9 @@ Nguyên tắc cứng: mặc định `scoped`, chỉ opt-in `global` (giảm R6),
 -Cli/AI workflow (ADR-09) yêu cầu manifest không execute code;
 - ADR-07 chuyển sang multi-process → manifest phải cross-process;
 - Thay đổi ADR-03 làm thay đổi cách assembly route.
+
+## Acceptance Note (2026-12-30)
+
+Chốt **`Accepted` — chọn Option (3): Hybrid**:
+- PoC Gate B (`docs/research/gate-b/raw/adr-poc.json`) xác nhận `staticSchemaFaithful: false`: AST không thể tái tạo chính xác mọi ngữ nghĩa schema/macro của Elysia, nên **runtime registration giữ vai trò nguồn chân lý** (mặc định `.as('scoped')`, chỉ opt-in `'global'`).
+- Đồng thời, Gate B US4 (boundary guardrail AST với TypeScript `7.1.2`) và Gate C US1 (`doct-velora context --scope ...`, giảm `81.82%` số file, `p50 0.444 ms` macOS / `0.668 ms` Linux x64) chứng minh quét tĩnh không execute code là bắt buộc cho CI và AI agent (`docs/research/gate-c/us1-context-manifest.md`, `docs/research/gate-c/raw/us1-context.json`). Các Revisit Trigger giữ nguyên.

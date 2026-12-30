@@ -1,7 +1,7 @@
 # Velora — Gate-based PoC Roadmap & Final Recommendation
 
-> **Trạng thái**: Phase 0 planning. Mọi ước lượng effort là **planning assumptions, không phải commitment**; mọi benchmark đều `NOT RUN` (xem `05-benchmark-plan.md`).
-> **Governance**: GitHub Spec Kit `specify` v1.4.2 + `.specify/memory/constitution.md`; tuân thủ `AGENTS.md` (Phase 0 = Gate A spike, chưa tạo `packages/` / CLI surface trước khi Gate A pass).
+> **Trạng thái (cập nhật `2026-12-30`)**: **Gates A–D đều đã triển khai và đạt `PASS`** (`specs/001`–`004`), toàn bộ **ADR-01–14 đã `Accepted`** (xem `docs/adr/README.md`). Giai đoạn tiếp theo là **Gate E — Alpha Readiness & Verification Closure** (`specs/005-gate-e-alpha-readiness`). Các ước lượng effort bên dưới là **planning assumptions lịch sử của Phase 0, không phải commitment**.
+> **Governance**: GitHub Spec Kit `specify` v1.4.2 + `.specify/memory/constitution.md` (`v1.1.1`, ADR-11, ADR-12) + 100% Bun `1.5.0` toolchain (ADR-13, ADR-14).
 
 ---
 
@@ -9,14 +9,15 @@
 
 Workflow Spec Kit áp dụng **đầy đủ, không bỏ bước** cho mỗi Gate: `/speckit-constitution` (khi cần sửa governance, kèm ADR + version bump) → `/speckit-specify` → `/speckit-plan` → `/speckit-tasks` → `/speckit-implement` → `/speckit-analyze` + `/speckit-checklist` → verify evidence → Gate review.
 
-| Gate | Spec thư mục | Mục tiêu | Entry Criteria | Exit Criteria (đo được) | Artifacts | Spec-Kit mapping |
-|---|---|---|---|---|---|---|
-| **A — Feasibility Spike** | `specs/001-gate-a-feasibility-spike` | Chứng minh thin integration chạy được: Bun 1.4.5 + Elysia 1.4.34 streaming HTML/JSON + React 19.3.1 SSR + Vite 8.4.6 Environment API + guardrail `app/` ↛ `server/`; so sánh `Bun.build` control | Constitution v1.0.0 ratified; versions pinned; `STATUS: NOT RUN` recorded trước khi chạy | R1/R3/R10 đo xong (>=5 runs, raw p50/p95/p99 + variance); JSON & SSR overhead **<= 5%**; guardrail chặn `app → server`; không secret leak; quyết định Vite 8 default vs `Bun.build` có evidence | Spike code (không tạo `packages/`), raw benchmark JSON, `docs/research/` spike note, ADR nếu đổi quyết định | `/speckit-specify` → `/plan` → `/tasks` → `/implement` → `/analyze` |
-| **B — Minimal Framework** | `specs/002-gate-b-minimal-framework` | Public API tối thiểu: app entry + Elysia escape hatch, route module (`config`, `loader`, `metadata`, `Page`), CSR Shell + opt-in hydration, SEO, CLI JSON contract `schemaVersion: 1` | Gate A pass; ADR-10 **Accepted** (`doct-velora` / `@doct-velora/*`) | T1–T8 pass; no-hydration route **0B framework JS**; Playwright SSR/SEO/CSR green; `doct-velora check/test/verify --json` exit `0`/`1`/`2` đúng contract | `packages/` khởi tạo (`@doct-velora/*`), CLI JSON schema, acceptance tests, lockfile | Đầy đủ 5 bước + `/checklist` |
-| **C — AI-DX Slice** | `specs/003-gate-c-ai-dx-slice` | Context manifest + `VELORA_*` diagnostics + agent loop tích hợp Spec Kit 1.4.2 | Gate B pass; CLI contract ổn định | T12 pass; AI-DX ablation A1/A2/A3/A4 chạy với model/prompt/budget cố định, raw traces + variance; kết luận hoặc `INCONCLUSIVE` có evidence | AI-DX benchmark artifacts, diagnostics catalog, context manifest generator | `/constitution` (nếu sửa principle, kèm ADR) → full chain |
-| **D — Realtime Hardening** | `specs/004-gate-d-realtime-hardening` | `ws`/`sse` channels: `ws.open` auth → `ws.message` schema validation → `backpressureLimit` / `getBufferedAmount()` / `drain()` / `ws.pause()` → `SIGTERM` drain | Gate B pass (có thể song song C); Auth/Policy shared service sẵn sàng | T9/T10/T11 pass; R7/R8/R9 đo xong; **WS p99 dưới mixed load SSR+API+WS** nằm trong ngưỡng đã phê duyệt hoặc có quyết định tách process bằng evidence | Realtime channel module, backpressure/drain tests, R9 report, ADR nếu tách process | Full chain + `/analyze` |
+| Gate | Spec thư mục | Trạng thái (`2026-12-30`) | Mục tiêu | Exit Criteria / Bằng chứng chính | Artifacts |
+| --- | --- | --- | --- | --- | --- |
+| **A — Feasibility Spike** | `specs/001-gate-a-feasibility-spike` | **PASS** | Chứng minh thin integration chạy được: Bun `1.5.0` + Elysia `1.4.34` + React `19.3.1` SSR + Vite `8.4.6` vs `Bun.build` control; guardrail `app/` ↛ `server/` | 23/23 unit + 3/3 E2E; 0 leak; R1/R3/R10 & 4-pillar US1–US5 hoàn tất; Linux x64 100% Bun re-run ở PR #10 | `spikes/gate-a/`, `docs/research/gate-a/evidence.md` |
+| **B — Minimal Framework** | `specs/002-gate-b-minimal-framework` | **PASS** | Public API tối thiểu: app entry + Elysia escape hatch, route module, CSR Shell + opt-in hydration, SEO, CLI JSON contract `schemaVersion: 1` | T1–T8 **122/122 pass**; `hydration: false` = `0B` framework JS; SBOM MIT-compatible; ADR-13 (100% Bun) | `packages/*`, `examples/gate-b-fixture/`, `docs/research/gate-b/evidence.md` |
+| **C — AI-DX Slice** | `specs/003-gate-c-ai-dx-slice` | **PASS** (live LLM `NOT RUN`) | Scoped context manifest (`doct-velora context`) + `VELORA_*` diagnostics + NDJSON workflow + T12 loop | **62/62 pass**; 0 LLM SDK runtime deps; live ablation `A1–A4 × P1–P6` giữ `NOT RUN` / `INCONCLUSIVE` | `packages/cli/`, `examples/gate-c-fixture/`, `docs/research/gate-c/evidence.md` |
+| **D — Realtime Hardening** | `specs/004-gate-d-realtime-hardening` | **PASS** | `ws`/`sse` channels: `ws.open` auth, `ws.message` schema, backpressure/`1013`, SSE abort exact-once, `app.shutdown()` + `503` pre-upgrade | T9/T10/T11 **73/73 pass** (sau polish #11); `17` mã `VELORA_*`; `R7`/`R8`/`R9` + TCP slow-reader soak + `nginx/1.24.0` SSE + `wrk 4.1.0` | `packages/transport-elysia/`, `docs/research/gate-d/evidence.md`, `docs/research/linux-x64-bun150/report.md` |
+| **E — Alpha Readiness** | `specs/005-gate-e-alpha-readiness` | **PASS** (`private: true`) | Đóng các khoảng trống trước public alpha: `docs:dev`/`preview` trên Bun `1.5.0`, deployment checklist + `SIGTERM`+`SIGINT`, packaging dry-run (no publish), AI-DX closure | **4/4 US `PASS`**; `docs:dev` `1.72s`/`0` dead links; double-signal drain `10.61ms`; fixed missing `typescript` dep in `@doct-velora/core`; live LLM/proxy/k8s `NOT RUN` | `scripts/verify-*.ts`, `docs/guide/deployment.md`, `docs/research/gate-e/evidence.md` |
 
-**Thứ tự đề xuất**: `A → B → (C ∥ D)`; không mở C/D trước khi B đóng contract JSON và boundary guardrail.
+**Thứ tự thực tế**: `A → B → C → D → E (next)`. Toàn bộ `ADR-01`–`ADR-14` đã chuyển sang **Accepted** ngày `2026-12-30`.
 
 ---
 
@@ -38,17 +39,17 @@ Workflow Spec Kit áp dụng **đầy đủ, không bỏ bước** cho mỗi Gat
 
 ## 3. Blocker & Risk Register
 
-| ID | Loại | Blocker / Risk | Tác động | Trạng thái | Hành động / Owner |
+| ID | Loại | Blocker / Risk | Tác động | Trạng thái (`2026-12-30`) | Hành động / Owner |
 |---|---|---|---|---|---|
-| B1 | **Naming / Legal** | `velora` đã tồn tại trên npm (`14.14.1-1.0.4`), trùng nhiều repo GitHub, và `@velora-dex/sdk` dính taint supply-chain malware | Đã xử lý bằng rename/scope riêng tại ADR-10 | **CLOSED (Accepted `2026-12-29`)** | `doct-velora` (CLI/root) + `@doct-velora/*`; `npm view` trả `E404` cho `doct-velora` & `@doct-velora/core`. Trước public alpha chỉ còn thủ tục hành chính: GitHub org/repo, trademark/typosquat, claim npm scope |
-| B2 | **Licensing** | `playwright` là **Apache-2.0**, không phải MIT (khác nhóm core MIT); cần xác nhận "MIT-compatible" theo `AGENTS.md` | Compliance audit | **OPEN** | Ghi rõ license thực tế trong SBOM; xác nhận Apache-2.0 được chấp nhận cho dev/test dependency; nếu không, thay bằng fixture E2E tương thích |
-| B3 | **Technical** | Overhead Velora > 5% vs bare Elysia/React (R1–R5) | Phá vỡ performance budget, mất lập luận "thin integration" | **OPEN (NOT RUN)** | Đo ở Gate A; tối ưu hot path hoặc thu hẹp scope trước Gate B |
-| B4 | **Technical** | Vite 8.4.6 chạy trên Node `v22.23.1` (ADR-02, không `bun --bun vite`); Environment API không tách triệt để `client`/`ssr` hoặc HMR không ổn định, `.env` double-loading | Block boundary guardrail & DX | **OPEN (NOT RUN)** | Chạy R10 với control `Bun.build`; theo H2 giữ Vite 8 nếu control không hơn > 20% hoặc thiếu Environment API; nếu thất bại → ADR đổi build strategy |
-| B5 | **Technical** | WS p99 suy giảm dưới mixed load SSR+API+WS (R9) | Block single-process realtime; có thể cần tách process | **OPEN (NOT RUN)** | Đo R9 ở Gate D **trước** khi thiết kế isolated processes; quyết định bằng evidence |
-| B6 | **Technical** | Backpressure `ws.pause()` / `drain()` không giải phóng đúng khi client chậm hoặc abort giữa chừng | OOM / leak / treo `SIGTERM` | **OPEN** | T10/T11 bắt buộc; instrument `getBufferedAmount()` + cleanup assertions |
-| B7 | **Technical** | Hydration mismatch hoặc lộ server module vào client bundle | Vi phạm Constitution Principle VI (boundary & no secret leak) | **OPEN** | T2/T8 + guardrail block build; không được skip check để xanh CI |
-| B8 | **DX / Adoption** | Không chứng minh được lợi ích AI-DX so với baseline stack | Mất lý do tồn tại của framework | **OPEN (NOT RUN)** | Ablation A1–A4 ở Gate C; nếu không có signal rõ → pivot (xem mục 4) |
-| B9 | **Upstream** | API của Elysia 1.4 / Vite 8 / React 19 thay đổi giữa các patch | Drift so với pinned versions | **OPEN** | Lock exact version + integrity hash; mọi bump đi qua benchmark tối thiểu R1/R3/R10 |
+| B1 | **Naming / Legal** | `velora` đã tồn tại trên npm (`14.14.1-1.0.4`), trùng nhiều repo GitHub, và `@velora-dex/sdk` dính taint supply-chain malware | Đã xử lý bằng rename/scope riêng tại ADR-10 | **CLOSED (`Accepted 2026-12-29`)** | `doct-velora` (CLI/root) + `@doct-velora/*`; trước public alpha hoàn tất claim npm scope & trademark (xem Gate E) |
+| B2 | **Licensing** | `playwright` là **Apache-2.0**, không phải MIT | Compliance audit | **MITIGATED (Gate B SBOM)** | `docs/research/gate-b/sbom.json` ghi rõ `9 MIT, 2 Apache-2.0`, 0 copyleft; Constitution cho phép MIT-compatible (gồm Apache-2.0) |
+| B3 | **Technical** | Overhead Velora > 5% vs bare Elysia/React (R1–R5) | Phá vỡ performance budget | **CLOSED (Gate A/B/D + `wrk`)** | `wrk 4.1.0` Linux x64: JSON API `+2.74%` RPS, SSR `+0.79%` RPS vs bare Elysia (`docs/research/linux-x64-bun150/report.md`) |
+| B4 | **Technical** | Vite `8.4.6` Environment API, `.env` double-loading, Bun host | Block boundary guardrail & DX | **CLOSED (build) / OPEN (dev HMR)** | ADR-13/14 chạy Vite build 100% trên Bun `1.5.0` với `--no-env-file`, 0 leak. `docs:dev` / Vite HMR dưới Bun `1.5.0` vẫn `NOT RUN` (đưa vào Gate E) |
+| B5 | **Technical** | WS p99 suy giảm dưới mixed load SSR+API+WS (R9) | Block single-process realtime | **MONITORED (`ADR-07 Accepted`)** | `R9` đạt `2.852 ms` / `4.4462 ms` (`≤ 5 ms`), warmed sustained `2.68–3.90 ms`. Cold/warmup jitter & CPU-bound SSR là revisit trigger đã ghi nhận |
+| B6 | **Technical** | Backpressure `ws.pause()` / `drain()` khi client chậm hoặc abort giữa chừng | OOM / leak / treo `SIGTERM` | **CLOSED (Gate D `T10`/`T11` + soak)** | `25/25` `1013` evictions, peak `68,105 B`, `0` leaks (`supplemental-ws-slow-reader.json`), `73/73` pass |
+| B7 | **Technical** | Hydration mismatch hoặc lộ server module vào client bundle | Vi phạm Constitution Principle VI | **CLOSED (Gate B `T2`/`T7`/`T8`)** | AST boundary scan + 3-layer secret scan + Playwright `0` hydration mismatch, `0B` JS khi `hydration: false` |
+| B8 | **DX / Adoption** | Không chứng minh được lợi ích AI-DX so với baseline stack | Mất lý do tồn tại của framework | **OPEN (`INCONCLUSIVE`)** | Gate C toolchain đã `PASS` (`62/62`), nhưng live LLM ablation `A1–A4 × P1–P6` vẫn `NOT RUN` (đưa vào Gate E) |
+| B9 | **Upstream** | API của Elysia 1.4 / Vite 8 / React 19 thay đổi giữa các patch | Drift so với pinned versions | **MITIGATED (ongoing)** | Lock exact pins + root `bun.lock` + CI frozen install; mọi bump đi qua benchmark tối thiểu R1/R3/R10 |
 
 ---
 

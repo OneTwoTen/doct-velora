@@ -1,7 +1,7 @@
 # ADR-03: Thin file-based router vs TanStack Router vs React Router v8
 
-- **Ngày**: `2026-12-29`
-- **Trạng thái**: `Deferred to Gate A` (PoC bắt buộc)
+- **Ngày**: `2026-12-29` (chốt `Accepted` ngày `2026-12-30`)
+- **Trạng thái**: **Accepted** (`2026-12-30`) — chọn **Option (1): Thin static route registry trên Elysia** (TanStack/React Router PoC giữ trạng thái `NOT RUN`)
 - **Liên quan**: ADR-01, ADR-02, ADR-06; Risk R3, R7; Hypothesis H3
 
 ## Context
@@ -37,3 +37,9 @@ Guardrail `AGENTS.md` cấm "custom HTTP router"; phạm vi được xét ở đ
 - PoC Gate A chứng minh (1) làm Eden rơi về `any` hoặc tốn quá nhiều type utilities;
 - Một trong hai thư viện nâng cấp major làm đổi API Vite/SSR;
 - Yêu cầu nested layout + search-param validation vượt khả năng router mỏng.
+
+## Acceptance Note (2026-12-30)
+
+Chốt **`Accepted` — chọn Option (1): Thin static route registry trên Elysia** (`packages/core` registry + `packages/transport-elysia`):
+- Đáp ứng T1/T4 trong Gate B (`docs/research/gate-b/us2-route-registry.md`, `docs/research/gate-b/raw/us2-registry.json`, startup `p50 0.047 ms` trên macOS / `0.199 ms` trên Linux x64), giữ nguyên `typeof app` / `treaty<App>` inference không dùng `as any`, và không khóa Vite manifest ngoài ADR-02.
+- **Minh bạch `NOT RUN`**: PoC so sánh trực tiếp với `@tanstack/react-router` / `@tanstack/react-start` và `react-router 8.5.5` vẫn giữ trạng thái `NOT RUN`; không tuyên bố vượt trội về tính năng so với hai router đó. Các Revisit Trigger giữ nguyên.

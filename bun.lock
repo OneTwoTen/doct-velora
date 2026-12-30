@@ -48,6 +48,9 @@
     "packages/core": {
       "name": "@doct-velora/core",
       "version": "0.1.0",
+      "dependencies": {
+        "typescript": "7.1.2",
+      },
     },
     "packages/renderer-react": {
       "name": "@doct-velora/renderer-react",

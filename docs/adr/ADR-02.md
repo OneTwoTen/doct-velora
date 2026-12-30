@@ -1,8 +1,8 @@
 # ADR-02: Vite 8 làm bundler mặc định; benchmark `Bun.build` trong Gate A
 
-- **Ngày**: `2026-12-29`
-- **Trạng thái**: `Accepted (Provisional)` — Gate A
-- **Liên quan**: ADR-03, ADR-05; Risk R2, R7; Hypothesis H2
+- **Ngày**: `2026-12-29` (chốt `Accepted` ngày `2026-12-30`)
+- **Trạng thái**: **Accepted** (`2026-12-30`) — Vite `8.4.6` làm bundler mặc định; runtime host chuyển sang Bun `1.5.0` theo ADR-13/ADR-14
+- **Liên quan**: ADR-03, ADR-05, ADR-13, ADR-14; Risk R2, R7; Hypothesis H2
 
 ## Context
 
@@ -34,3 +34,7 @@ Chọn **(1)**, `Accepted (Provisional)`. Dev & build mặc định dùng Vite `
 ## Supersession Note (2026-12-29)
 
 Clause (1) — Vite 8 chạy trên Node `v22.23.1` — chỉ còn áp dụng cho **Gate A historical artifact** (`spikes/gate-a/`). Từ **Gate B+**, [ADR-13](ADR-13.md) (**Accepted**) supersedes nó: Vite `8.4.6` chạy trực tiếp trên Bun `1.5.0` qua `bun --bun --no-env-file ./node_modules/vite/bin/vite.js build` (bỏ phụ thuộc Node; `--no-env-file` chặn `.env` double-loading; median 121.24 ms vs 198.00 ms, 0 secret leak).
+
+## Acceptance Note (2026-12-30)
+
+Chốt **`Accepted`**: Vite `8.4.6` giữ vai trò bundler mặc định vì cung cấp `.vite/manifest.json` và bundle nhỏ hơn (`228,205 B` vs `628,070 B` của `Bun.build` trên Gate A; `218,330 B` vs `613,975 B` trên Gate B Linux x64), dù `Bun.build` nhanh hơn về thời gian build (`docs/research/gate-b/raw/us6-build-overhead.json`, `docs/research/linux-x64-bun150/report.md`). Runtime host đã chuyển 100% sang Bun `1.5.0` theo [ADR-13](ADR-13.md) và [ADR-14](ADR-14.md). Vite dev/HMR dưới Bun `1.5.0` vẫn ghi nhận `NOT RUN`.

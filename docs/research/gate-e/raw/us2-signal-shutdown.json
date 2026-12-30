@@ -1,0 +1,28 @@
+{
+  "capturedAt": "2026-12-30T12:04:34.771Z",
+  "bunVersion": "1.5.0",
+  "nodeInvoked": false,
+  "exitCode": 0,
+  "totalExitMs": 10.61,
+  "wsCloseCode": 1001,
+  "drainRejectStatus": "connection_closed",
+  "shutdownReport": {
+    "drainedWs": 1,
+    "drainedSse": 1,
+    "forcedClose": false,
+    "durationMs": 0.87,
+    "sseCleanups": 1
+  },
+  "stderrBytes": 0,
+  "externalScenarios": {
+    "managedProxyCdnSse": {
+      "status": "NOT RUN",
+      "reason": "No Cloudflare/ALB/older-nginx environment configured in this sandbox."
+    },
+    "orchestratorOomSoak": {
+      "status": "NOT RUN",
+      "reason": "No Kubernetes/systemd staging cluster configured in this sandbox."
+    }
+  },
+  "pass": true
+}

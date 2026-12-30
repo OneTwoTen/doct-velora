@@ -99,7 +99,8 @@ export default defineConfig({
           items: [
             { text: 'Giới thiệu', link: '/guide/introduction' },
             { text: 'Bắt đầu nhanh', link: '/guide/quickstart' },
-            { text: 'Kiến trúc & Các gói', link: '/guide/architecture' }
+            { text: 'Kiến trúc & Các gói', link: '/guide/architecture' },
+            { text: 'Triển khai & Proxy', link: '/guide/deployment' }
           ]
         }
       ],
@@ -276,6 +277,16 @@ export default defineConfig({
               text: 'US5 — Mixed Load (R9) & ADR-07',
               link: '/research/gate-d/us5-mixed-load'
             }
+          ]
+        },
+        {
+          text: 'Gate E — Alpha Readiness',
+          items: [
+            { text: 'Bằng chứng & Báo cáo thoát Gate', link: '/research/gate-e/evidence' },
+            { text: 'US1 — Dev Server & Docs Preview', link: '/research/gate-e/us1-dev-docs' },
+            { text: 'US2 — Deployment & Signal Drain', link: '/research/gate-e/us2-deployment-shutdown' },
+            { text: 'US3 — Packaging Dry-Run', link: '/research/gate-e/us3-packaging' },
+            { text: 'US4 — AI-DX Ablation Closure', link: '/research/gate-e/us4-ablation-closure' }
           ]
         }
       ]
