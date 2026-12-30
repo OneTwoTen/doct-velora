@@ -145,7 +145,7 @@ describe('US5 — Graceful Shutdown Contract (FR-010, SC-005)', () => {
       const preload = await Bun.$`bun -e 'console.log(process.env.VELORA_SERVER_SECRET ?? "MISSING")'`.cwd(root).text();
       expect(preload.trim()).toBe('gate-a-sentinel-do-not-expose');
 
-      const viteEnv = await Bun.$`node --input-type=module -e 'import {loadEnv} from "vite"; const e=loadEnv("production", process.cwd(), "VITE_"); console.log(JSON.stringify({hasSecret: "VELORA_SERVER_SECRET" in e, keys: Object.keys(e)}));'`.cwd(root).text();
+      const viteEnv = await Bun.$`bun --bun --no-env-file -e 'import {loadEnv} from "vite"; const e=loadEnv("production", process.cwd(), "VITE_"); console.log(JSON.stringify({hasSecret: "VELORA_SERVER_SECRET" in e, keys: Object.keys(e)}));'`.cwd(root).text();
       const parsed = JSON.parse(viteEnv.trim()) as { hasSecret: boolean; keys: string[] };
       expect(parsed.hasSecret).toBe(false);
       expect(parsed.keys).toEqual([]);

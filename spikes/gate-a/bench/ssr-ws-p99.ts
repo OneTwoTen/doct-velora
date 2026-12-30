@@ -89,7 +89,7 @@ await Promise.all(ssrLoaders);
 const result = {
   feature: 'US5 — WS p99 under CPU-bound SSR load (ADR-04 R1 / ADR-07)',
   date: new Date().toISOString(),
-  environment: { bun: Bun.version, node: (await Bun.$`node --version`.text()).trim(), os: (await Bun.$`uname -a`.text()).trim() },
+  environment: { bun: Bun.version, node: 'N/A (100% Bun per ADR-14)', os: (await Bun.$`uname -a`.text()).trim() },
   command: 'bun run bench/ssr-ws-p99.ts',
   workload: { wsMessagesPerPhase: WS_MESSAGES, ssrLoadDurationMs: PHASE_MS, ssrLoaders: 8 },
   idleSsr: idle,

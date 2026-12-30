@@ -3,8 +3,9 @@ import react from '@vitejs/plugin-react';
 import { resolve } from 'node:path';
 
 /**
- * Vite 8.4.6 configuration — always executed under Node v22.23.1 via
- * `node ./node_modules/vite/bin/vite.js build` (NEVER `bun --bun vite`, ADR-02).
+ * Vite 8.4.6 configuration — executed under Bun 1.5.0 via
+ * `bun --bun --no-env-file ./node_modules/vite/bin/vite.js build` (ADR-14;
+ * NEVER bare `bun --bun vite` without `--no-env-file`).
  *
  * Environment API / RunnableDevEnvironment & ModuleRunner are exposed through
  * Vite 8's `environments` config; SSR entry `server/ssr/render.tsx` is built as

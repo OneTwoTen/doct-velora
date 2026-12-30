@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "bun run server/index.ts",
-    "build:vite": "node ./node_modules/vite/bin/vite.js build",
+    "build:vite": "bun --bun --no-env-file ./node_modules/vite/bin/vite.js build",
     "build:bun": "bun run scripts/build-bun.ts",
     "test": "bun test tests/",
     "test:e2e": "bun run tests/e2e.spec.ts",
