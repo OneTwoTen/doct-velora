@@ -1,7 +1,7 @@
 # ADR-06: Standard Schema / TypeBox single source of truth + bảo toàn Eden Treaty
 
-- **Ngày**: `2026-12-29`
-- **Trạng thái**: `Accepted (Provisional)` — Gate A
+- **Ngày**: `2026-12-29` (chốt `Accepted` ngày `2026-12-30`)
+- **Trạng thái**: **Accepted** (`2026-12-30`) — xác nhận qua Gate A, B & D (`T4`, `T9`)
 - **Liên quan**: ADR-01, ADR-03, ADR-09; Risk R3
 
 ## Context
@@ -30,3 +30,7 @@ Chọn **(1)**, `Accepted (Provisional)`. Mọi route/command tiếp xúc dữ l
 - Gate A/R3 cho thấy Eden `1.4.9` không suy được type qua thin adapter hoặc router đã chọn;
 - Elysia đổi mô hình Standard Schema/TypeBox ở major mới;
 - Xuất hiện yêu cầu client ngoài TS (ví dụ OpenAPI cho bên thứ ba) → cân nhắc ADR mới, không thay Eden.
+
+## Acceptance Note (2026-12-30)
+
+Chốt **`Accepted`**: Standard Schema / TypeBox làm nguồn chân lý duy nhất và `treaty<App>` inference được bảo toàn qua `packages/transport-elysia` (`T4`, `docs/research/gate-b/us1-app-entry.md`) cũng như `ws.message` validation trong Gate D (`T9`, `docs/research/gate-d/us1-ws-auth-schema.md`). Các Revisit Trigger giữ nguyên.

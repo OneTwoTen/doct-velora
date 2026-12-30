@@ -1,8 +1,8 @@
 # ADR-04: SSR data loading & streaming serialization
 
-- **Ngày**: `2026-12-29`
-- **Trạng thái**: `Deferred to Gate A` (PoC bắt buộc)
-- **Liên quan**: ADR-01, ADR-03, ADR-05; Risk R1, R4; Hypothesis H1, H4
+- **Ngày**: `2026-12-29` (chốt `Accepted` ngày `2026-12-30`)
+- **Trạng thái**: **Accepted** (`2026-12-30`) — chọn **Option (1): Pre-flight `prepareSsr` / `app.handle(Request)` + React 19 `renderToReadableStream`**
+- **Liên quan**: ADR-01, ADR-03, ADR-05, ADR-12; Risk R1, R4; Hypothesis H1, H4
 
 ## Context
 
@@ -36,3 +36,9 @@ Các giải pháp (pre-flight loader, defer stream tới `allReady`, dehydration
 - Gate A đo được status lock-in không giải quyết được bằng pre-flight;
 - React 19 / Bun thay đổi hành vi `renderToReadableStream` hoặc abort;
 - ADR-03 chọn hệ router có data loader riêng → phải tích hợp thay vì tự thiết kế.
+
+## Acceptance Note (2026-12-30)
+
+Chốt **`Accepted` — chọn Option (1): Pre-flight `prepareSsr` / `app.handle(Request)` + React 19 `renderToReadableStream`** (`packages/renderer-react/src/ssr.tsx`):
+- Đã kiểm chứng H4 trong Gate A & Gate B (T5/T7/T8): khóa status `404`/`500` trước khi stream, `<` → `\u003c` escape chống XSS, `0B` framework JS khi `hydration: false`, `0` hydration mismatch khi `hydration: true`, không lộ stack trace (`docs/research/gate-b/us3-rendering.md`, `docs/research/gate-b/raw/us3-rendering.json`).
+- Tối ưu SSR first pull hoàn tất tại commit `6154f8d` (PR #12). Các tác động CPU-bound lên WS p99 được xử lý và theo dõi theo Revisit Trigger của [ADR-07](ADR-07.md).

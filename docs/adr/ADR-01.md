@@ -1,8 +1,8 @@
 # ADR-01: Core thuần TS + Thin Elysia Adapter với native escape hatch
 
-- **Ngày**: `2026-12-29`
-- **Trạng thái**: `Accepted (Provisional)` — Gate A
-- **Liên quan**: ADR-06, ADR-07, ADR-09; Risk R1/R3
+- **Ngày**: `2026-12-29` (chốt `Accepted` ngày `2026-12-30`)
+- **Trạng thái**: **Accepted** (`2026-12-30`) — xác nhận qua Gate A, B, D & Linux x64 re-benchmark (ADR-12/ADR-14)
+- **Liên quan**: ADR-06, ADR-07, ADR-09, ADR-12, ADR-14; Risk R1/R3
 
 ## Context
 
@@ -32,3 +32,10 @@ Chọn **(1)**, `Accepted (Provisional)`. Core không tự triển khai HTTP rou
 - Elysia nâng cấp major làm thay đổi `.as()`, `.ws()` hoặc `app.handle(Request)`;
 - PoC Gate A cho thấy adapter bắt buộc phải dynamic-import route → làm Eden rơi về `any` (R3);
 - Xuất hiện yêu cầu multi-runtime (Node/Cloudflare) vượt MVP Bun-first.
+
+## Acceptance Note (2026-12-30)
+
+Chốt **`Accepted`** dựa trên bằng chứng đo đạc:
+- `packages/transport-elysia` (`createApp`, `app.native()`) giữ nguyên `typeof app` / `treaty<App>` inference và encapsulation `.as('scoped')` mặc định (Gate B US1/T4: `docs/research/gate-b/us1-app-entry.md`, `122/122` tests).
+- Benchmark ngoại vi `wrk 4.1.0` trên Linux x64 Bun `1.5.0`: JSON API `62,541.35 RPS` (`+2.74%` vs bare Elysia), SSR `6,870.47 RPS` (`+0.79%` vs bare Elysia) (`docs/research/linux-x64-bun150/report.md`).
+- Các Revisit Trigger giữ nguyên.

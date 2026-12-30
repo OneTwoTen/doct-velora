@@ -8,7 +8,11 @@
   "exports": {
     ".": "./src/index.ts"
   },
+  "files": ["src", "README.md", "LICENSE"],
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "typescript": "7.1.2"
   }
 }

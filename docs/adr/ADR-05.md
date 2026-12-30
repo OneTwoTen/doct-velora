@@ -1,7 +1,7 @@
 # ADR-05: Minimal Renderer Interface — React 19 + Zero-JS HTML validation
 
-- **Ngày**: `2026-12-29`
-- **Trạng thái**: `Accepted (Provisional)` — Gate A
+- **Ngày**: `2026-12-29` (chốt `Accepted` ngày `2026-12-30`)
+- **Trạng thái**: **Accepted** (`2026-12-30`) — xác nhận qua Gate A & Gate B (T5/T7/T8)
 - **Liên quan**: ADR-01, ADR-04; Risk R4
 
 ## Context
@@ -30,3 +30,7 @@ Chọn **(1)**, `Accepted (Provisional)`. Interface chỉ gồm hợp đồng re
 - React nâng cấp major làm đổi `renderToReadableStream`/`hydrateRoot`;
 - Gate A chứng minh zero-JS validation bỏ sót class lỗi hydration nghiêm trọng → phải bổ sung lớp kiểm thử;
 - Yêu cầu chính thức hỗ trợ renderer thứ hai (khi đó mới mở ADR mới).
+
+## Acceptance Note (2026-12-30)
+
+Chốt **`Accepted`**: `packages/renderer-react` thực thi minimal renderer contract trên React `19.3.1`. Đã xác nhận `0B` framework JS cho route `hydration: false` (T6/T7 với JS tắt trong Playwright) và `0` hydration mismatch cho `hydration: true` (T8) (`docs/research/gate-b/us3-rendering.md`, `docs/research/gate-b/raw/us3-rendering.json`). Các Revisit Trigger giữ nguyên.

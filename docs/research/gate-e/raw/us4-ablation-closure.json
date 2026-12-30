@@ -1,0 +1,24 @@
+{
+  "capturedAt": "2026-12-30T12:03:09.603Z",
+  "bunVersion": "1.5.0",
+  "nodeInvoked": false,
+  "manifestValid": true,
+  "arms": 4,
+  "tasks": 6,
+  "plannedCells": 24,
+  "llmRuntimeDepsFound": [],
+  "hasPinnedCredentials": false,
+  "liveStatus": "NOT RUN",
+  "conclusion": "INCONCLUSIVE",
+  "closureItems": [
+    {
+      "id": "gate-c-live-ablation",
+      "sourceGate": "C",
+      "status": "NOT RUN",
+      "evidencePath": "docs/research/gate-e/raw/us4-ablation-closure.json",
+      "reason": "No pinned LLM provider credentials (VELORA_ABLATION_API_KEY / VELORA_ABLATION_MODEL_ID) configured; comparative AI-DX hypothesis remains INCONCLUSIVE.",
+      "command": null
+    }
+  ],
+  "pass": true
+}
