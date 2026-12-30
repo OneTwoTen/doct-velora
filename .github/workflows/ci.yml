@@ -183,4 +183,7 @@ jobs:
         run: bun install --frozen-lockfile
 
       - name: Build VitePress docs
-        run: bun run docs:build
+        run: |
+          ls -la node_modules/vue node_modules/@vue || true
+          bun --bun --no-env-file -e "console.log('resolve vue:', Bun.resolveSync('vue', process.cwd())); console.log('resolve ssr:', Bun.resolveSync('vue/server-renderer', process.cwd())); console.log('import ssr:', Object.keys(await import('vue/server-renderer')).slice(0,5))" || true
+          bun run docs:build
