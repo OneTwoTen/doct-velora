@@ -100,7 +100,8 @@ export default defineConfig({
             { text: 'Giới thiệu', link: '/guide/introduction' },
             { text: 'Bắt đầu nhanh', link: '/guide/quickstart' },
             { text: 'Kiến trúc & Các gói', link: '/guide/architecture' },
-            { text: 'Triển khai & Proxy', link: '/guide/deployment' }
+            { text: 'Triển khai & Proxy', link: '/guide/deployment' },
+            { text: 'Phát hành (Alpha)', link: '/guide/releasing' }
           ]
         }
       ],

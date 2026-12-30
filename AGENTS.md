@@ -25,7 +25,7 @@ Read `.specify/memory/constitution.md` and the relevant `specs/*/spec.md` before
 
 ## Current Phase
 
-**Gates A–D implemented (`specs/001`–`004`).**
+**Gates A–F implemented (`specs/001`–`006`). All ADR-01–14 are `Accepted`.**
 Gate A (`specs/001-gate-a-feasibility-spike/`, `docs/research/gate-a/evidence.md`) **PASS**.
 Gate B (`specs/002-gate-b-minimal-framework/`, `docs/research/gate-b/evidence.md`) **PASS**.
 Gate C (`specs/003-gate-c-ai-dx-slice/`, `docs/research/gate-c/evidence.md`) **PASS**
@@ -35,11 +35,19 @@ hardened local-only WebSocket (`T9`/`T10`: `ws.open` policy, `ws.message` schema
 bounded backpressure + `drain()` + close `1013`), SSE (`R8`: pre-stream auth + exact-once
 abort cleanup), graceful shutdown drain (`T11`: `app.shutdown()`, `RealtimeRegistry`,
 `attachSignalShutdown`), and `R7`/`R8`/`R9` benchmarks on Bun `1.5.0`.
+Gate E (`specs/005-gate-e-alpha-readiness/`, `docs/research/gate-e/evidence.md`) **PASS**
+(`private: true`, no npm publish): `docs:build`/`preview`/`dev` on Bun `1.5.0`, `example-vite-hmr-bun150`
+headless browser HMR closure (`478.6 ms` startup, `54.99 ms` HMR update), double-signal
+shutdown verification (`SIGTERM`+`SIGINT`), packaging dry-run & consumer smoke, and ablation closure validator.
+Gate F (`specs/006-gate-f-starter-dx/`, `docs/research/gate-f/evidence.md`) **PASS**
+(`private: true`): deterministic `doct-velora init` scaffolder (`0.66 ms` median, `9` files),
+`NAME_PATTERN` widened in `@doct-velora/core` for user apps, `CHANGELOG.md`, and `docs/guide/releasing.md`.
 
 ### Agent CLI Workflow (`doct-velora`)
 
+- `doct-velora init [target-dir] [--name <pkg>] [--json] [--format json|ndjson]` — deterministic starter app scaffolder (refuses non-empty dirs, `private: true`, zero LLM deps; exit `0` pass, `2` invalid).
 - `doct-velora context [--scope <path>] [--json]` — deterministic scoped context manifest (excludes `.env`/secrets/lockfiles/build output; exit `0` pass, `2` invalid scope).
-- `doct-velora diagnostics [--code <code>] [--json]` — authoritative `VELORA_*` catalog (exit `0` pass, `2` unknown code).
+- `doct-velora diagnostics [--code <code>] [--json]` — authoritative `VELORA_*` catalog (`17` codes; exit `0` pass, `2` unknown code).
 - `doct-velora check|test|verify [--json] [--format json|ndjson] [--config <path>]` — Gate B/C verification (`stdout` JSON/NDJSON only, `stderr` human logs only; exit `0` pass, `1` fail, `2` invalid).
 - Zero mandatory LLM runtime or SDK inside user applications (Constitution Principle III).
 

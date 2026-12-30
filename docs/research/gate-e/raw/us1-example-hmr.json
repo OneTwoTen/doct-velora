@@ -1,0 +1,29 @@
+{
+  "capturedAt": "2026-12-30T12:13:51.961Z",
+  "bunVersion": "1.5.0",
+  "nodeInvoked": false,
+  "browserExecutable": "/usr/bin/google-chrome",
+  "fixture": "examples/gate-b-fixture",
+  "targetFile": "examples/gate-b-fixture/app/client/InteractiveBoundary.tsx",
+  "devStartupMs": 478.6,
+  "devShutdownMs": 14.52,
+  "hmrUpdateMs": 54.99,
+  "hmrRevertMs": 42.89,
+  "wsConnected": true,
+  "wsUpdateEventCount": 2,
+  "wsUpdatedPaths": [
+    "/app/client/InteractiveBoundary.tsx"
+  ],
+  "initialText": "Gate B Interactive — Opt-In Hydration",
+  "updatedTextObserved": "Gate B Interactive — HMR Verified Probe",
+  "revertedTextObserved": "Gate B Interactive — Opt-In Hydration",
+  "markerAfterEdit": "alive",
+  "noFullReload": true,
+  "countBeforeEdit": "2",
+  "countAfterEdit": "2",
+  "reactStatePreserved": true,
+  "consoleErrors": [],
+  "pageErrors": [],
+  "secretLeakCount": 0,
+  "pass": true
+}

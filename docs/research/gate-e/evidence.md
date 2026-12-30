@@ -38,7 +38,7 @@
 | `docs-preview-bun150` | ADR-14 | **PASS** | Closed by [`raw/us1-dev-docs.json`](raw/us1-dev-docs.json) (`472.30 ms` startup) |
 | `double-signal-shutdown` | Gate D | **PASS** | Closed by [`raw/us2-signal-shutdown.json`](raw/us2-signal-shutdown.json) (`10.61 ms` exit) |
 | `pack-dryrun-consumer` | Gate B | **PASS** | Closed by [`raw/us3-packaging.json`](raw/us3-packaging.json) (`private: true`, 0 leaks) |
-| `example-vite-hmr-bun150` | ADR-14 | **`NOT RUN`** | Interactive browser HMR edit/reload loop outside headless docs verifier |
+| `example-vite-hmr-bun150` | ADR-14 | **PASS** | Closed by [`raw/us1-example-hmr.json`](raw/us1-example-hmr.json) (`devStartupMs: 478.6 ms`, `hmrUpdateMs: 54.99 ms`, `hmrRevertMs: 42.89 ms`, `reactStatePreserved: true`, `0` errors/leaks) |
 | `external-managed-proxy-sse` | Gate D | **`NOT RUN`** | No `Cloudflare`/`ALB`/older-`nginx` environment in sandbox |
 | `orchestrator-oom-soak` | Gate D | **`NOT RUN`** | No `k8s`/`systemd` staging cluster in sandbox |
 | `gate-c-live-ablation` | Gate C | **`NOT RUN` / `INCONCLUSIVE`** | No pinned LLM provider credentials (`VELORA_ABLATION_API_KEY` / `VELORA_ABLATION_MODEL_ID`) |
