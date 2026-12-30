@@ -28,7 +28,7 @@ bun run typecheck
 bun run test
 ```
 
-`typecheck` chạy `tsc --noEmit` cho root và từng workspace (`core`, `transport-elysia`, `renderer-react`, `cli`, `examples/gate-b-fixture`); `test` chạy `bun test` trên bốn thư mục `packages/*/tests`.
+`typecheck` chạy `tsc --noEmit` cho root và từng workspace/fixture (`core`, `transport-elysia`, `renderer-react`, `cli`, `examples/gate-b-fixture`, `examples/gate-c-fixture`, `examples/gate-d-fixture`); `test` chạy `bun test` trên bốn thư mục `packages/*/tests` và `examples/gate-c-fixture/tests`.
 
 ## Kiểm chứng end-to-end Gate B (T1–T8)
 
@@ -49,6 +49,28 @@ bun run build:vite
 bun run build:bun
 bun run sbom:audit
 ```
+
+### Gate C — AI-DX CLI & Ablation
+
+```bash
+bun run doct-velora context --json
+bun run doct-velora diagnostics --json
+bun run doct-velora check --format ndjson
+bun test examples/gate-c-fixture/tests
+```
+
+Xem chi tiết và kết quả benchmark tại [Gate C Evidence](/research/gate-c/evidence) (live LLM ablation hiện `NOT RUN` / `INCONCLUSIVE`).
+
+### Gate D — Realtime Hardening (`T9`–`T11`, `R7`–`R9`)
+
+```bash
+bun test packages/transport-elysia/tests
+bun run examples/gate-d-fixture/bench/r7-ws.ts
+bun run examples/gate-d-fixture/bench/r8-sse.ts
+bun run examples/gate-d-fixture/bench/r9-mixed-load.ts
+```
+
+Xem chi tiết và dữ liệu thô tại [Gate D Evidence](/research/gate-d/evidence) và `docs/research/gate-d/raw/*.json`.
 
 ### Benchmark & Quality Gate ngân sách
 
@@ -75,4 +97,4 @@ Bản dựng tĩnh phục vụ GitHub Pages tại `https://onetwoten.github.io/d
 
 ## Phân phối & giới hạn
 
-`doct-velora` và `@doct-velora/*` là danh tính đã chốt ([ADR-10](/adr/ADR-10)); **chưa publish lên npm công khai** cho tới khi hoàn tất các bước hành chính claim scope. Không tạo thêm abstraction hay CLI surface ngoài phạm vi Gate B.
+`doct-velora` và `@doct-velora/*` là danh tính đã chốt ([ADR-10](/adr/ADR-10)); toàn bộ package hiện đặt `"private": true` và **chưa publish lên npm công khai** trong giai đoạn này cho tới khi có yêu cầu rõ ràng và hoàn tất các bước hành chính claim scope.

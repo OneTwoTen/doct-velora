@@ -220,6 +220,52 @@ export default defineConfig({
             },
             { text: 'US6 — Build & Đóng gói', link: '/research/gate-b/us6-packaging' }
           ]
+        },
+        {
+          text: 'Gate C — AI-DX Slice',
+          items: [
+            { text: 'Bằng chứng & Báo cáo thoát Gate', link: '/research/gate-c/evidence' },
+            { text: 'US1 — Scoped Context Manifest', link: '/research/gate-c/us1-context-manifest' },
+            {
+              text: 'US2 — VELORA_* Diagnostics Catalog',
+              link: '/research/gate-c/us2-diagnostics-catalog'
+            },
+            {
+              text: 'US3 — Deterministic NDJSON & Workflow',
+              link: '/research/gate-c/us3-ndjson-workflow'
+            },
+            { text: 'US4 — T12 Agent Repair Loop', link: '/research/gate-c/us4-t12-loop' },
+            {
+              text: 'US5 — Controlled Ablation Harness',
+              link: '/research/gate-c/us5-ablation'
+            }
+          ]
+        },
+        {
+          text: 'Gate D — Realtime Hardening',
+          items: [
+            { text: 'Bằng chứng & Báo cáo thoát Gate', link: '/research/gate-d/evidence' },
+            {
+              text: 'US1 — WS Auth & Schema (T9)',
+              link: '/research/gate-d/us1-ws-auth-schema'
+            },
+            {
+              text: 'US2 — WS Backpressure (T10)',
+              link: '/research/gate-d/us2-ws-backpressure'
+            },
+            {
+              text: 'US3 — SSE & Abort Cleanup (R8)',
+              link: '/research/gate-d/us3-sse-cancel'
+            },
+            {
+              text: 'US4 — Graceful Shutdown Drain (T11)',
+              link: '/research/gate-d/us4-shutdown-drain'
+            },
+            {
+              text: 'US5 — Mixed Load (R9) & ADR-07',
+              link: '/research/gate-d/us5-mixed-load'
+            }
+          ]
         }
       ]
     },

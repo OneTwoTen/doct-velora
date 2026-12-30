@@ -6,8 +6,10 @@ on:
       - main
       - "002-*"
       - "003-*"
+      - "004-*"
       - "feat/*"
       - "ci/*"
+      - "chore/*"
   pull_request:
     branches:
       - main
@@ -139,7 +141,7 @@ jobs:
         run: bun run test:e2e
 
   gate-b-verify:
-    name: Gate B & C Verify
+    name: Gate B, C & D Verify
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -159,7 +161,7 @@ jobs:
       - name: Typecheck all workspaces
         run: bun run typecheck
 
-      - name: Package and Gate C unit/integration tests
+      - name: Package, Gate C & Gate D unit/integration tests
         run: bun test packages/core packages/transport-elysia packages/renderer-react packages/cli examples/gate-c-fixture/tests
 
       - name: Install Playwright Chromium
@@ -167,3 +169,28 @@ jobs:
 
       - name: Full Gate B verification (T1–T8, builds, CLI JSON, SBOM, R1–R5)
         run: bash examples/gate-b-fixture/scripts/run-all.sh
+
+  docs-build:
+    name: Docs Build (VitePress)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.23.1"
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.5.0"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build VitePress docs
+        run: bun run docs:build

@@ -62,6 +62,8 @@ abort cleanup), graceful shutdown drain (`T11`: `app.shutdown()`, `RealtimeRegis
   explicit `Pass` / `Adjust` / `Defer` / `Reject` conclusion).
 - Do not modify `docs/research/` or `docs/adr/` unless a task explicitly calls for a
   research note or ADR.
+- **No npm publish**: Do NOT publish `doct-velora` or any `@doct-velora/*` package to npm
+  during this phase until the user explicitly requests it.
 
 ## Verification Expectations
 
