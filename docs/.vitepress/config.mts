@@ -79,6 +79,13 @@ export default defineConfig({
   },
   srcExclude: ['**/raw/**'],
   ignoreDeadLinks: true,
+  vite: {
+    ssr: {
+      // Bun 1.5.0 isolated linker does not hoist vue/@vue/server-renderer to root node_modules;
+      // bundling them into the VitePress SSR output keeps docs:build 100% Bun (ADR-14).
+      noExternal: ['vue', /^@vue\//]
+    }
+  },
   themeConfig: {
     nav: [
       { text: 'Hướng dẫn', link: '/guide/introduction' },
