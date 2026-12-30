@@ -1,0 +1,74 @@
+{
+  "feature": "US1 — Single-Server JSON API & CSR Route",
+  "date": "2026-12-30T05:48:55.930Z",
+  "environment": {
+    "bun": "1.5.0",
+    "node": "N/A (100% Bun per ADR-14)",
+    "bunProcessVersionShim": "v26.12.1",
+    "os": "Linux devbox 6.18.65 #1-DevBox SMP PREEMPT_DYNAMIC @1795419406 x86_64 x86_64 x86_64 GNU/Linux",
+    "packages": {
+      "elysia": "1.4.34",
+      "@elysiajs/eden": "1.4.9",
+      "react": "19.3.1",
+      "vite": "8.4.6"
+    }
+  },
+  "command": "bun run bench/us1-api-csr.ts",
+  "workload": {
+    "warmupRequests": 200,
+    "measuredRequests": 2000,
+    "concurrency": 16,
+    "note": "Sequential batched fetch from same process; loopback 127.0.0.1"
+  },
+  "baseline": {
+    "label": "bare Bun.serve JSON",
+    "url": "http://127.0.0.1:40481/api/items",
+    "warmupRequests": 200,
+    "measuredRequests": 2000,
+    "concurrency": 16,
+    "errors": 0,
+    "throughputRps": 33788.64,
+    "elapsedMs": 59.19,
+    "latencyMs": {
+      "p50": 0.279,
+      "p95": 0.584,
+      "p99": 1.113,
+      "max": 1.339
+    },
+    "totalResponseBytes": 314000,
+    "rssBytes": 56918016
+  },
+  "gateA": {
+    "label": "Gate A Elysia /api/items",
+    "url": "http://127.0.0.1:39201/api/items",
+    "warmupRequests": 200,
+    "measuredRequests": 2000,
+    "concurrency": 16,
+    "errors": 0,
+    "throughputRps": 24344.21,
+    "elapsedMs": 82.16,
+    "latencyMs": {
+      "p50": 0.411,
+      "p95": 0.939,
+      "p99": 1.638,
+      "max": 2.562
+    },
+    "totalResponseBytes": 314000,
+    "rssBytes": 59535360
+  },
+  "comparison": {
+    "rpsRatioGateAOverBaseline": 0.72,
+    "p95DeltaMs": 0.355
+  },
+  "csrBundle": {
+    "bytesByFile": {
+      "csr-DK7v3dwI.js": 8676,
+      "ssr-hydrate-kCXtXJ-D.js": 831,
+      "jsx-runtime-BaWDELkA.js": 218151
+    },
+    "csrEntryBytes": 8676,
+    "sharedJsxRuntimeBytes": 218151,
+    "totalClientJsBytes": 227658
+  },
+  "declaredBaseline": "N/A — no prior framework/router overhead reference exists before the first Gate A spike run (plan.md Per-Feature Deliverable Matrix). Bare Bun.serve JSON is used as the in-run control."
+}

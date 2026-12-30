@@ -1,0 +1,44 @@
+{
+  "scenario": "US3 single-document JSON vs NDJSON event serialization",
+  "bun": "1.5.0",
+  "node": "N/A (100% Bun per ADR-13)",
+  "platform": "linux",
+  "arch": "x64",
+  "command": "~/.bun/bin/bun run examples/gate-c-fixture/bench/us3-ndjson.ts",
+  "warmupRuns": 1,
+  "measuredRuns": 7,
+  "json": {
+    "bytes": 5776,
+    "latencyMs": {
+      "p50": 0.0106,
+      "p95": 0.0135,
+      "p99": 0.0135,
+      "runs": [
+        0.008,
+        0.0081,
+        0.0087,
+        0.0106,
+        0.0127,
+        0.0131,
+        0.0135
+      ]
+    }
+  },
+  "ndjson": {
+    "bytes": 419,
+    "latencyMs": {
+      "p50": 0.0051,
+      "p95": 0.0399,
+      "p99": 0.0399,
+      "runs": [
+        0.0044,
+        0.0044,
+        0.0046,
+        0.0051,
+        0.0096,
+        0.0176,
+        0.0399
+      ]
+    }
+  }
+}

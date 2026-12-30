@@ -1,0 +1,121 @@
+{
+  "scenario": "supplemental-sse-nginx-reverse-proxy-buffering",
+  "recordedAt": "2026-12-30T05:50:30.185Z",
+  "env": {
+    "bun": "1.5.0",
+    "node": "N/A (100% Bun per ADR-14)",
+    "nginx": "nginx version: nginx/1.24.0 (Ubuntu)",
+    "platform": "linux",
+    "arch": "x64",
+    "command": "bun run docs/research/linux-x64-bun150/scripts/sse-nginx-proxy-bench.ts"
+  },
+  "workload": {
+    "eventCount": 5,
+    "eventIntervalMs": 150,
+    "expectedStreamDurationMs": 600
+  },
+  "results": {
+    "directVelora": {
+      "status": 200,
+      "xAccelBufferingHeader": "no",
+      "cacheControlHeader": "no-cache, no-transform",
+      "eventsReceived": 5,
+      "firstEventMs": 4.16,
+      "lastEventMs": 607.1,
+      "spanMs": 602.94,
+      "totalMs": 607.12,
+      "arrivalMs": [
+        4.16,
+        154.5,
+        304.89,
+        455.22,
+        607.1
+      ],
+      "interEventGapsMs": [
+        150.34,
+        150.39,
+        150.33,
+        151.88
+      ],
+      "streamedIncrementally": true
+    },
+    "nginxControlNoHeader": {
+      "status": 200,
+      "xAccelBufferingHeader": null,
+      "cacheControlHeader": null,
+      "eventsReceived": 5,
+      "firstEventMs": 1.76,
+      "lastEventMs": 605.91,
+      "spanMs": 604.15,
+      "totalMs": 605.93,
+      "arrivalMs": [
+        1.76,
+        152.16,
+        304.95,
+        455.23,
+        605.91
+      ],
+      "interEventGapsMs": [
+        150.4,
+        152.79,
+        150.28,
+        150.68
+      ],
+      "streamedIncrementally": true
+    },
+    "nginxVeloraDefaultBufferingOn": {
+      "status": 200,
+      "xAccelBufferingHeader": null,
+      "cacheControlHeader": "no-cache, no-transform",
+      "eventsReceived": 5,
+      "firstEventMs": 2.58,
+      "lastEventMs": 607.65,
+      "spanMs": 605.07,
+      "totalMs": 607.76,
+      "arrivalMs": [
+        2.58,
+        153.1,
+        303.54,
+        454.27,
+        607.65
+      ],
+      "interEventGapsMs": [
+        150.52,
+        150.44,
+        150.73,
+        153.38
+      ],
+      "streamedIncrementally": true
+    },
+    "nginxVeloraExplicitBufferingOff": {
+      "status": 200,
+      "xAccelBufferingHeader": null,
+      "cacheControlHeader": "no-cache, no-transform",
+      "eventsReceived": 5,
+      "firstEventMs": 2.07,
+      "lastEventMs": 604.27,
+      "spanMs": 602.2,
+      "totalMs": 604.31,
+      "arrivalMs": [
+        2.07,
+        152.53,
+        303.07,
+        453.61,
+        604.27
+      ],
+      "interEventGapsMs": [
+        150.46,
+        150.54,
+        150.54,
+        150.66
+      ],
+      "streamedIncrementally": true
+    }
+  },
+  "proxyAbortCleanup": {
+    "cleanupBefore": 3,
+    "cleanupAfter": 4,
+    "cleanupTriggered": true,
+    "activeStreamsAfter": 0
+  }
+}

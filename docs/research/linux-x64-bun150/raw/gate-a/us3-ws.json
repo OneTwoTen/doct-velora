@@ -1,0 +1,56 @@
+{
+  "feature": "US3 — WebSocket Echo & Broadcast with Backpressure",
+  "date": "2026-12-30T05:48:58.580Z",
+  "environment": {
+    "bun": "1.5.0",
+    "node": "N/A (100% Bun per ADR-14)",
+    "os": "Linux devbox 6.18.65 #1-DevBox SMP PREEMPT_DYNAMIC @1795419406 x86_64 x86_64 x86_64 GNU/Linux",
+    "packages": {
+      "elysia": "1.4.34"
+    }
+  },
+  "command": "bun run bench/us3-ws.ts",
+  "workload": {
+    "echoMessages": 500,
+    "backpressureBurstMessages": 600,
+    "backpressurePayloadBytes": 2048,
+    "scope": "local-single-process"
+  },
+  "declaredPolicy": {
+    "maxPayloadBytes": 65536,
+    "backpressureLimitBytes": 65536,
+    "policy": "drop-on-buffered-over-limit; close(1013) after 8 consecutive drops; drain resets counter"
+  },
+  "baseline": {
+    "label": "bare Bun.serve WS echo",
+    "url": "ws://127.0.0.1:41537/",
+    "messages": 500,
+    "throughputMsgPerSec": 4679.01,
+    "latencyMs": {
+      "p50": 1.987,
+      "p95": 2.039,
+      "p99": 2.06
+    },
+    "rssBytes": 49741824
+  },
+  "gateA": {
+    "label": "Gate A Elysia /ws echo",
+    "url": "ws://127.0.0.1:42291/ws",
+    "messages": 500,
+    "throughputMsgPerSec": 3768.44,
+    "latencyMs": {
+      "p50": 8.462,
+      "p95": 8.643,
+      "p99": 8.674
+    },
+    "rssBytes": 57741312,
+    "peerBroadcastFramesReceived": 1100
+  },
+  "backpressure": {
+    "dropped": 0,
+    "backpressured": 0,
+    "activeAfterBurstBeforeClose": 3,
+    "rssBytes": 51011584,
+    "uncaughtExceptions": 0
+  }
+}

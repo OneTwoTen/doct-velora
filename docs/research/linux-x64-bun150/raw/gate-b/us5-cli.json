@@ -1,0 +1,40 @@
+{
+  "scenario": "R5 / T073: `doct-velora check --json` invocation latency and report size vs bare JSON-printing baseline",
+  "command": "cd examples/gate-b-fixture && bun run bench:us5-cli",
+  "recordedAt": "2026-12-30T05:49:13.587Z",
+  "versions": {
+    "bun": "1.5.0",
+    "node": "N/A (100% Bun per ADR-13)",
+    "typescript": "7.1.2",
+    "@doct-velora/cli": "0.1.0"
+  },
+  "uname": "Linux devbox 6.18.65 #1-DevBox SMP PREEMPT_DYNAMIC @1795419406 x86_64 x86_64 x86_64 GNU/Linux",
+  "workload": {
+    "warmupRuns": 2,
+    "runs": 7,
+    "command": "bun packages/cli/src/index.ts check --json",
+    "cwd": "examples/gate-b-fixture"
+  },
+  "baseline": {
+    "samples": 7,
+    "p50Ms": 28.983781999999792,
+    "p95Ms": 36.58777800000007,
+    "p99Ms": 36.58777800000007,
+    "meanMs": 27.686826428571408,
+    "reportBytes": 151
+  },
+  "veloraCli": {
+    "samples": 7,
+    "p50Ms": 260.0791260000001,
+    "p95Ms": 284.35349099999985,
+    "p99Ms": 284.35349099999985,
+    "meanMs": 259.87676671428574,
+    "reportBytes": 175
+  },
+  "overheadPercent": {
+    "p50": 797.3263944643317,
+    "p95": 677.181634260488,
+    "p99": 677.181634260488
+  },
+  "note": "Includes Bun process startup + config validation + registry + AST boundary guard; zero recursion (VELORA_CLI_SUBTEST guard)."
+}

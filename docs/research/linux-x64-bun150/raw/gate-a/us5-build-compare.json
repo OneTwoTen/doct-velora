@@ -1,0 +1,98 @@
+{
+  "feature": "US5 — Vite 8.4.6 vs Bun.build (ADR-02 / ADR-14)",
+  "date": "2026-12-30T05:48:55.580Z",
+  "environment": {
+    "bun": "1.5.0",
+    "node": "N/A (100% Bun per ADR-14)",
+    "os": "Linux devbox 6.18.65 #1-DevBox SMP PREEMPT_DYNAMIC @1795419406 x86_64 x86_64 x86_64 GNU/Linux",
+    "packages": {
+      "vite": "8.4.6",
+      "@vitejs/plugin-react": "6.4.0",
+      "react": "19.3.1",
+      "react-dom": "19.3.1"
+    }
+  },
+  "commands": {
+    "vite": "bun run build:vite   # bun --bun --no-env-file ./node_modules/vite/bin/vite.js build",
+    "bun": "bun run build:bun     # bun run scripts/build-bun.ts"
+  },
+  "entrypoints": [
+    "client/entry-csr.tsx",
+    "client/entry-ssr-hydrate.tsx"
+  ],
+  "runs": 3,
+  "vite": {
+    "timesMs": [
+      963.03,
+      541.08,
+      497.71
+    ],
+    "medianMs": 541.08,
+    "totalBytes": 228205,
+    "files": [
+      {
+        "name": "csr-DK7v3dwI.js",
+        "bytes": 8676
+      },
+      {
+        "name": "jsx-runtime-BaWDELkA.js",
+        "bytes": 218151
+      },
+      {
+        "name": "manifest.json",
+        "bytes": 547
+      },
+      {
+        "name": "ssr-hydrate-kCXtXJ-D.js",
+        "bytes": 831
+      }
+    ],
+    "manifestPresent": true,
+    "manifestEntries": [
+      "_jsx-runtime-BaWDELkA.js",
+      "client/entry-csr.tsx",
+      "client/entry-ssr-hydrate.tsx"
+    ],
+    "ssrCompatibility": "Provides .vite/manifest.json consumed by /csr and /ssr; Environment API declared for client+ssr; Bun 1.5.0 with --bun --no-env-file (ADR-14); React JSX via @vitejs/plugin-react 6.4.0."
+  },
+  "bunBuild": {
+    "timesMs": [
+      37.24,
+      30.41,
+      30.52
+    ],
+    "medianMs": 30.52,
+    "totalBytes": 628070,
+    "files": [
+      {
+        "name": "entry-csr.js",
+        "bytes": 13890
+      },
+      {
+        "name": "chunk-a96zr1sc.js",
+        "bytes": 612296
+      },
+      {
+        "name": "entry-ssr-hydrate.js",
+        "bytes": 1884
+      }
+    ],
+    "manifestPresent": false,
+    "ssrCompatibility": "No manifest emitted; /csr and /ssr asset resolution depends on Vite manifest. Bun.build artifacts can be emitted for browser but do not currently replace the Vite SSR/Environment API pipeline."
+  },
+  "comparison": {
+    "medianTimeRatioViteOverBun": 17.731,
+    "totalBytesRatioViteOverBun": 0.363
+  },
+  "envPitfall": {
+    "singleEnvContract": "spikes/gate-a/.env (gitignored), documented in .env.example",
+    "bunPreloadValue": "gate-a-sentinel-do-not-expose",
+    "viteLoadEnvResult": {
+      "hasSecret": false,
+      "keys": []
+    },
+    "neverUseBunBunVite": true,
+    "finding": "Bun preloads VELORA_SERVER_SECRET from .env into process.env; Vite loadEnv(prefix=\"VITE_\") excludes it. Two independent loaders exist — single .env source required (ADR-02)."
+  },
+  "declaredBaseline": "Vite 8.4.6 build is the provisional baseline for Bun.build; no prior framework build comparison exists. oha/autocannon/k6: NOT RUN (absent on host; Bun native harness used)."
+}

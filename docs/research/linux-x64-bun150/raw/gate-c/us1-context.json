@@ -1,0 +1,45 @@
+{
+  "scenario": "US1 context manifest scoped vs full scan",
+  "bun": "1.5.0",
+  "node": "N/A (100% Bun per ADR-13)",
+  "platform": "linux",
+  "arch": "x64",
+  "command": "~/.bun/bin/bun run examples/gate-c-fixture/bench/us1-context.ts",
+  "warmupRuns": 1,
+  "measuredRuns": 7,
+  "scoped": {
+    "includedFiles": 2,
+    "reductionRatio": 0.818182,
+    "latencyMs": {
+      "p50": 0.6678,
+      "p95": 0.9,
+      "p99": 0.9,
+      "runs": [
+        0.5671,
+        0.6454,
+        0.6615,
+        0.6678,
+        0.8543,
+        0.862,
+        0.9
+      ]
+    }
+  },
+  "full": {
+    "includedFiles": 12,
+    "latencyMs": {
+      "p50": 4.6186,
+      "p95": 7.0938,
+      "p99": 7.0938,
+      "runs": [
+        4.0425,
+        4.1899,
+        4.239,
+        4.6186,
+        5.5894,
+        6.2198,
+        7.0938
+      ]
+    }
+  }
+}

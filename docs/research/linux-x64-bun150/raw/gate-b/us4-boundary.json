@@ -1,0 +1,39 @@
+{
+  "scenario": "R4 / T061: TypeScript 7.1.2 AST token graph + secret source scan on fixture tree vs regex-scan baseline",
+  "command": "cd examples/gate-b-fixture && bun run bench:us4-boundary",
+  "recordedAt": "2026-12-30T05:49:10.867Z",
+  "versions": {
+    "bun": "1.5.0",
+    "node": "N/A (100% Bun per ADR-13)",
+    "typescript": "7.1.2",
+    "@doct-velora/core": "0.1.0"
+  },
+  "uname": "Linux devbox 6.18.65 #1-DevBox SMP PREEMPT_DYNAMIC @1795419406 x86_64 x86_64 x86_64 GNU/Linux",
+  "workload": {
+    "warmupRuns": 2,
+    "runs": 7,
+    "filesScanned": 6,
+    "boundaryDiagnostics": 0,
+    "secretLeakDiagnostics": 0
+  },
+  "baselineRegex": {
+    "samples": 7,
+    "p50Ms": 0.17235900000000015,
+    "p95Ms": 0.2362280000000112,
+    "p99Ms": 0.2362280000000112,
+    "meanMs": 0.18348800000000307
+  },
+  "veloraAst": {
+    "samples": 7,
+    "p50Ms": 3.001716000000002,
+    "p95Ms": 5.724897000000013,
+    "p99Ms": 5.724897000000013,
+    "meanMs": 3.340144571428571
+  },
+  "overheadPercent": {
+    "p50": 1641.5487441909033,
+    "p95": 2323.4625023281496,
+    "p99": 2323.4625023281496
+  },
+  "note": "Compile-time-first check/build scan only; zero per-request boundary work (Principle V)."
+}

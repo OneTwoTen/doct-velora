@@ -1,0 +1,21 @@
+{
+  "command": "cd examples/gate-b-fixture && bun run build:bun",
+  "versions": {
+    "bun": "1.5.0",
+    "node": "N/A (100% Bun per ADR-13)"
+  },
+  "uname": "Linux devbox 6.18.65 #1-DevBox SMP PREEMPT_DYNAMIC @1795419406 x86_64 x86_64 x86_64 GNU/Linux",
+  "bunVersion": "1.5.0",
+  "nodeVersion": "N/A (100% Bun per ADR-13)",
+  "platform": "linux",
+  "arch": "x64",
+  "durationMs": 38.203545000000005,
+  "outputs": [
+    {
+      "path": "/home/antigravity/OneTwoTen/doct-velora/examples/gate-b-fixture/dist/bun-client/entry.js",
+      "size": 613975
+    }
+  ],
+  "totalBytes": 613975,
+  "manifest": null
+}

@@ -1,0 +1,57 @@
+{
+  "feature": "US4 — SSE Stream with Client Abort Cancellation",
+  "date": "2026-12-30T05:48:59.950Z",
+  "environment": {
+    "bun": "1.5.0",
+    "node": "N/A (100% Bun per ADR-14)",
+    "os": "Linux devbox 6.18.65 #1-DevBox SMP PREEMPT_DYNAMIC @1795419406 x86_64 x86_64 x86_64 GNU/Linux",
+    "packages": {
+      "elysia": "1.4.34"
+    }
+  },
+  "command": "bun run bench/us4-sse.ts",
+  "workload": {
+    "eventsPerStream": 60,
+    "producerIntervalMs": 10,
+    "scope": "local-single-process"
+  },
+  "baseline": {
+    "label": "bare Bun.serve SSE",
+    "events": 60,
+    "outOfOrder": 0,
+    "contentType": "text/event-stream",
+    "ttfeMs": 5.819,
+    "eventThroughputPerSec": 98.47,
+    "interEventMs": {
+      "p50": 10.223,
+      "p95": 10.716,
+      "p99": 12.994
+    },
+    "rssBytes": 43814912
+  },
+  "gateA": {
+    "label": "Gate A Elysia /sse",
+    "events": 60,
+    "outOfOrder": 0,
+    "contentType": "text/event-stream; charset=utf-8",
+    "ttfeMs": 9.059,
+    "eventThroughputPerSec": 96.59,
+    "interEventMs": {
+      "p50": 10.284,
+      "p95": 10.604,
+      "p99": 14.94
+    },
+    "rssBytes": 46661632
+  },
+  "abortCleanup": {
+    "activeBeforeAbort": 1,
+    "activeAfterAbort": 0,
+    "abortedCount": 1,
+    "cleanupCount": 1,
+    "abortCleanupMs": 3.08,
+    "exactlyOnce": true
+  },
+  "notRun": {
+    "unboundedNoAbortProducer": "NOT RUN — unbounded producer work without cancellation is unsafe by design (plan.md Per-Feature Deliverable Matrix)."
+  }
+}

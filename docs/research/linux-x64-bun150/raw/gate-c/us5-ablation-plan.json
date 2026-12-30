@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "experiment": "gate-c-ai-dx-ablation",
+  "status": "NOT RUN",
+  "conclusion": "INCONCLUSIVE",
+  "reason": "Live LLM provider credentials and pinned model snapshot are not configured in this environment.",
+  "arms": ["A1", "A2", "A3", "A4"],
+  "tasks": ["P1", "P2", "P3", "P4", "P5", "P6"],
+  "totalPlannedCells": 24,
+  "completedCells": 0
+}

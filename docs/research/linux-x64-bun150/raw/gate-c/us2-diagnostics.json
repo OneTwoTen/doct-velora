@@ -1,0 +1,25 @@
+{
+  "scenario": "US2 diagnostics catalog query",
+  "bun": "1.5.0",
+  "node": "N/A (100% Bun per ADR-13)",
+  "platform": "linux",
+  "arch": "x64",
+  "command": "~/.bun/bin/bun run examples/gate-c-fixture/bench/us2-diagnostics.ts",
+  "warmupRuns": 1,
+  "measuredRuns": 7,
+  "totalCodes": 16,
+  "latencyMs": {
+    "p50": 0.0055,
+    "p95": 0.2989,
+    "p99": 0.2989,
+    "runs": [
+      0.0046,
+      0.0048,
+      0.005,
+      0.0055,
+      0.0089,
+      0.0185,
+      0.2989
+    ]
+  }
+}

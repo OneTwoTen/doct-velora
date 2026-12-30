@@ -1,0 +1,150 @@
+{
+  "scenario": "supplemental-external-wrk-load",
+  "recordedAt": "2026-12-30T05:50:26.134Z",
+  "env": {
+    "bun": "1.5.0",
+    "node": "N/A (100% Bun per ADR-14)",
+    "wrk": "wrk debian/4.1.0-4build2 [epoll] Copyright (C) 2012 Will Glozer",
+    "platform": "linux",
+    "arch": "x64",
+    "command": "bun run docs/research/linux-x64-bun150/scripts/external-wrk-bench.ts"
+  },
+  "workload": {
+    "threads": 2,
+    "connections": 64,
+    "duration": "5s",
+    "warmup": "1s at -c16"
+  },
+  "jsonApi": {
+    "bareBunServe": {
+      "requestsPerSec": 53266.3,
+      "totalRequests": 268555,
+      "transferPerSec": "11.18MB",
+      "latencyAvgMs": 1.22,
+      "latencyStdevMs": 0.6382,
+      "latencyMaxMs": 8.23,
+      "p50Ms": 1.02,
+      "p75Ms": 1.39,
+      "p90Ms": 1.95,
+      "p99Ms": 3.67,
+      "socketErrors": {
+        "connect": 0,
+        "read": 0,
+        "write": 0,
+        "timeout": 0
+      },
+      "non2xx": 0,
+      "rawStdout": "Running 5s test @ http://127.0.0.1:42881/api/items\n  2 threads and 64 connections\n  Thread Stats   Avg      Stdev     Max   +/- Stdev\n    Latency     1.22ms  638.16us   8.23ms   84.08%\n    Req/Sec    27.01k     5.94k   47.56k    73.00%\n  Latency Distribution\n     50%    1.02ms\n     75%    1.39ms\n     90%    1.95ms\n     99%    3.67ms\n  268555 requests in 5.04s, 56.35MB read\nRequests/sec:  53266.30\nTransfer/sec:     11.18MB"
+    },
+    "bareElysia": {
+      "requestsPerSec": 60871,
+      "totalRequests": 305417,
+      "transferPerSec": "12.77MB",
+      "latencyAvgMs": 1.08,
+      "latencyStdevMs": 0.6079,
+      "latencyMaxMs": 9.21,
+      "p50Ms": 0.91,
+      "p75Ms": 1.24,
+      "p90Ms": 1.67,
+      "p99Ms": 3.67,
+      "socketErrors": {
+        "connect": 0,
+        "read": 0,
+        "write": 0,
+        "timeout": 0
+      },
+      "non2xx": 0,
+      "rawStdout": "Running 5s test @ http://127.0.0.1:44991/api/items\n  2 threads and 64 connections\n  Thread Stats   Avg      Stdev     Max   +/- Stdev\n    Latency     1.08ms  607.85us   9.21ms   85.39%\n    Req/Sec    30.71k     5.89k   44.24k    71.00%\n  Latency Distribution\n     50%    0.91ms\n     75%    1.24ms\n     90%    1.67ms\n     99%    3.67ms\n  305417 requests in 5.02s, 64.08MB read\nRequests/sec:  60871.00\nTransfer/sec:     12.77MB"
+    },
+    "veloraCreateApp": {
+      "requestsPerSec": 62541.35,
+      "totalRequests": 314384,
+      "transferPerSec": "13.12MB",
+      "latencyAvgMs": 1.04,
+      "latencyStdevMs": 0.5601,
+      "latencyMaxMs": 7.35,
+      "p50Ms": 0.88,
+      "p75Ms": 1.2,
+      "p90Ms": 1.64,
+      "p99Ms": 3.4,
+      "socketErrors": {
+        "connect": 0,
+        "read": 0,
+        "write": 0,
+        "timeout": 0
+      },
+      "non2xx": 0,
+      "rawStdout": "Running 5s test @ http://127.0.0.1:37939/api/items\n  2 threads and 64 connections\n  Thread Stats   Avg      Stdev     Max   +/- Stdev\n    Latency     1.04ms  560.06us   7.35ms   84.28%\n    Req/Sec    31.59k     5.40k   45.64k    68.00%\n  Latency Distribution\n     50%    0.88ms\n     75%    1.20ms\n     90%    1.64ms\n     99%    3.40ms\n  314384 requests in 5.03s, 65.96MB read\nRequests/sec:  62541.35\nTransfer/sec:     13.12MB"
+    }
+  },
+  "ssrStreaming": {
+    "bareBunServeReact": {
+      "requestsPerSec": 6563.58,
+      "totalRequests": 32912,
+      "transferPerSec": "3.47MB",
+      "latencyAvgMs": 9.72,
+      "latencyStdevMs": 1.96,
+      "latencyMaxMs": 24.68,
+      "p50Ms": 9.01,
+      "p75Ms": 10.59,
+      "p90Ms": 11.94,
+      "p99Ms": 18.16,
+      "socketErrors": {
+        "connect": 0,
+        "read": 0,
+        "write": 0,
+        "timeout": 0
+      },
+      "non2xx": 0,
+      "rawStdout": "Running 5s test @ http://127.0.0.1:42881/ssr\n  2 threads and 64 connections\n  Thread Stats   Avg      Stdev     Max   +/- Stdev\n    Latency     9.72ms    1.96ms  24.68ms   86.68%\n    Req/Sec     3.30k   323.13     3.83k    85.00%\n  Latency Distribution\n     50%    9.01ms\n     75%   10.59ms\n     90%   11.94ms\n     99%   18.16ms\n  32912 requests in 5.01s, 17.42MB read\nRequests/sec:   6563.58\nTransfer/sec:      3.47MB"
+    },
+    "bareElysiaReact": {
+      "requestsPerSec": 6816.4,
+      "totalRequests": 34173,
+      "transferPerSec": "3.61MB",
+      "latencyAvgMs": 9.36,
+      "latencyStdevMs": 1.89,
+      "latencyMaxMs": 21.05,
+      "p50Ms": 8.68,
+      "p75Ms": 10.24,
+      "p90Ms": 11.28,
+      "p99Ms": 17.26,
+      "socketErrors": {
+        "connect": 0,
+        "read": 0,
+        "write": 0,
+        "timeout": 0
+      },
+      "non2xx": 0,
+      "rawStdout": "Running 5s test @ http://127.0.0.1:44991/ssr\n  2 threads and 64 connections\n  Thread Stats   Avg      Stdev     Max   +/- Stdev\n    Latency     9.36ms    1.89ms  21.05ms   88.92%\n    Req/Sec     3.43k   343.22     3.91k    89.00%\n  Latency Distribution\n     50%    8.68ms\n     75%   10.24ms\n     90%   11.28ms\n     99%   17.26ms\n  34173 requests in 5.01s, 18.09MB read\nRequests/sec:   6816.40\nTransfer/sec:      3.61MB"
+    },
+    "veloraCreateAppReact": {
+      "requestsPerSec": 6870.47,
+      "totalRequests": 34509,
+      "transferPerSec": "3.64MB",
+      "latencyAvgMs": 9.27,
+      "latencyStdevMs": 1.91,
+      "latencyMaxMs": 25.87,
+      "p50Ms": 8.46,
+      "p75Ms": 10.2,
+      "p90Ms": 11.43,
+      "p99Ms": 16.43,
+      "socketErrors": {
+        "connect": 0,
+        "read": 0,
+        "write": 0,
+        "timeout": 0
+      },
+      "non2xx": 0,
+      "rawStdout": "Running 5s test @ http://127.0.0.1:37939/ssr\n  2 threads and 64 connections\n  Thread Stats   Avg      Stdev     Max   +/- Stdev\n    Latency     9.27ms    1.91ms  25.87ms   87.15%\n    Req/Sec     3.47k   350.40     4.25k    81.00%\n  Latency Distribution\n     50%    8.46ms\n     75%   10.20ms\n     90%   11.43ms\n     99%   16.43ms\n  34509 requests in 5.02s, 18.27MB read\nRequests/sec:   6870.47\nTransfer/sec:      3.64MB"
+    }
+  },
+  "comparisons": {
+    "jsonApiVeloraVsBareElysiaRpsPct": 2.74,
+    "jsonApiVeloraVsBareElysiaP99Pct": -7.36,
+    "jsonApiVeloraVsBareBunRpsPct": 17.41,
+    "ssrVeloraVsBareElysiaRpsPct": 0.79,
+    "ssrVeloraVsBareElysiaP99Pct": -4.81,
+    "ssrVeloraVsBareBunRpsPct": 4.68
+  }
+}

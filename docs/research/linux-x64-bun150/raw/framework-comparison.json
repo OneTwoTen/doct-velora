@@ -1,0 +1,413 @@
+{
+  "scenario": "cross-framework-isolated-process-comparison",
+  "recordedAt": "2026-12-30T05:59:17.870Z",
+  "env": {
+    "bun": "1.5.0",
+    "node": "N/A (100% Bun per ADR-14)",
+    "wrk": "wrk debian/4.1.0-4build2 [epoll] Copyright (C) 2012 Will Glozer",
+    "platform": "linux",
+    "arch": "x64",
+    "command": "bun run docs/research/linux-x64-bun150/scripts/compare-frameworks.ts"
+  },
+  "workload": {
+    "http": {
+      "threads": 2,
+      "connections": 64,
+      "duration": "5s",
+      "warmup": "1s at -c16"
+    },
+    "ws": {
+      "runs": 5,
+      "messagesPerRun": 500,
+      "warmup": 100
+    },
+    "isolation": "Each framework runs in its own fresh Bun 1.5.0 process (NODE_ENV=production)"
+  },
+  "frameworks": {
+    "bare-bun": {
+      "label": "Bare Bun.serve",
+      "version": "1.5.0",
+      "category": "runtime-baseline",
+      "startupMs": 69.94,
+      "rssIdleMiB": 32.98,
+      "rssAfterLoadMiB": 56.64,
+      "responseBytes": {
+        "apiBytes": 98,
+        "ssrBytes": 425
+      },
+      "api": {
+        "requestsPerSec": 54183.71,
+        "totalRequests": 276336,
+        "transferPerSec": "11.37MB",
+        "latencyAvgMs": 1.18,
+        "latencyMaxMs": 7.59,
+        "p50Ms": 1.01,
+        "p75Ms": 1.37,
+        "p90Ms": 1.77,
+        "p99Ms": 2.88,
+        "socketErrors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "timeout": 0
+        },
+        "non2xx": 0,
+        "rawStdout": "Running 5s test @ http://127.0.0.1:33783/api/items\n  2 threads and 64 connections\n  Thread Stats   Avg      Stdev     Max   +/- Stdev\n    Latency     1.18ms  504.72us   7.59ms   82.08%\n    Req/Sec    27.51k     6.54k   55.68k    76.24%\n  Latency Distribution\n     50%    1.01ms\n     75%    1.37ms\n     90%    1.77ms\n     99%    2.88ms\n  276336 requests in 5.10s, 57.98MB read\nRequests/sec:  54183.71\nTransfer/sec:     11.37MB"
+      },
+      "ssr": {
+        "requestsPerSec": 9560.73,
+        "totalRequests": 47931,
+        "transferPerSec": "5.12MB",
+        "latencyAvgMs": 6.67,
+        "latencyMaxMs": 22.74,
+        "p50Ms": 6.05,
+        "p75Ms": 7.26,
+        "p90Ms": 8.59,
+        "p99Ms": 12.36,
+        "socketErrors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "timeout": 0
+        },
+        "non2xx": 0,
+        "rawStdout": "Running 5s test @ http://127.0.0.1:33783/ssr\n  2 threads and 64 connections\n  Thread Stats   Avg      Stdev     Max   +/- Stdev\n    Latency     6.67ms    1.49ms  22.74ms   85.71%\n    Req/Sec     4.82k   467.04     5.46k    81.00%\n  Latency Distribution\n     50%    6.05ms\n     75%    7.26ms\n     90%    8.59ms\n     99%   12.36ms\n  47931 requests in 5.01s, 25.64MB read\nRequests/sec:   9560.73\nTransfer/sec:      5.12MB"
+      },
+      "ws": {
+        "runs": 5,
+        "messagesPerRun": 500,
+        "medianMsgPerSec": 11743.78,
+        "p50Ms": 0.0671,
+        "p95Ms": 0.1469,
+        "p99Ms": 0.3114,
+        "maxMs": 6.7968
+      }
+    },
+    "elysia": {
+      "label": "Elysia",
+      "version": "1.4.34",
+      "category": "http-ws-framework",
+      "startupMs": 111.63,
+      "rssIdleMiB": 39.24,
+      "rssAfterLoadMiB": 67.17,
+      "responseBytes": {
+        "apiBytes": 98,
+        "ssrBytes": 425
+      },
+      "api": {
+        "requestsPerSec": 60932.11,
+        "totalRequests": 305789,
+        "transferPerSec": "12.78MB",
+        "latencyAvgMs": 1.06,
+        "latencyMaxMs": 7.8,
+        "p50Ms": 0.93,
+        "p75Ms": 1.19,
+        "p90Ms": 1.6,
+        "p99Ms": 3.03,
+        "socketErrors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "timeout": 0
+        },
+        "non2xx": 0,
+        "rawStdout": "Running 5s test @ http://127.0.0.1:41321/api/items\n  2 threads and 64 connections\n  Thread Stats   Avg      Stdev     Max   +/- Stdev\n    Latency     1.06ms  491.43us   7.80ms   86.36%\n    Req/Sec    30.75k     5.43k   43.58k    72.00%\n  Latency Distribution\n     50%    0.93ms\n     75%    1.19ms\n     90%    1.60ms\n     99%    3.03ms\n  305789 requests in 5.02s, 64.16MB read\nRequests/sec:  60932.11\nTransfer/sec:     12.78MB"
+      },
+      "ssr": {
+        "requestsPerSec": 10285.85,
+        "totalRequests": 51642,
+        "transferPerSec": "5.50MB",
+        "latencyAvgMs": 6.19,
+        "latencyMaxMs": 16.42,
+        "p50Ms": 5.66,
+        "p75Ms": 6.91,
+        "p90Ms": 7.87,
+        "p99Ms": 10.83,
+        "socketErrors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "timeout": 0
+        },
+        "non2xx": 0,
+        "rawStdout": "Running 5s test @ http://127.0.0.1:41321/ssr\n  2 threads and 64 connections\n  Thread Stats   Avg      Stdev     Max   +/- Stdev\n    Latency     6.19ms    1.23ms  16.42ms   82.08%\n    Req/Sec     5.19k   400.70     5.71k    85.00%\n  Latency Distribution\n     50%    5.66ms\n     75%    6.91ms\n     90%    7.87ms\n     99%   10.83ms\n  51642 requests in 5.02s, 27.63MB read\nRequests/sec:  10285.85\nTransfer/sec:      5.50MB"
+      },
+      "ws": {
+        "runs": 5,
+        "messagesPerRun": 500,
+        "medianMsgPerSec": 11262.67,
+        "p50Ms": 0.0713,
+        "p95Ms": 0.1277,
+        "p99Ms": 0.2034,
+        "maxMs": 5.2143
+      }
+    },
+    "velora": {
+      "label": "Velora (doct-velora)",
+      "version": "0.1.0",
+      "category": "thin-fullstack-framework",
+      "startupMs": 148.04,
+      "rssIdleMiB": 45.03,
+      "rssAfterLoadMiB": 73.04,
+      "responseBytes": {
+        "apiBytes": 98,
+        "ssrBytes": 425
+      },
+      "api": {
+        "requestsPerSec": 49868.59,
+        "totalRequests": 249787,
+        "transferPerSec": "10.46MB",
+        "latencyAvgMs": 1.29,
+        "latencyMaxMs": 9.59,
+        "p50Ms": 1.16,
+        "p75Ms": 1.6,
+        "p90Ms": 2.05,
+        "p99Ms": 3.47,
+        "socketErrors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "timeout": 0
+        },
+        "non2xx": 0,
+        "rawStdout": "Running 5s test @ http://127.0.0.1:44891/api/items\n  2 threads and 64 connections\n  Thread Stats   Avg      Stdev     Max   +/- Stdev\n    Latency     1.29ms  629.63us   9.59ms   77.41%\n    Req/Sec    25.12k     5.87k   41.74k    66.00%\n  Latency Distribution\n     50%    1.16ms\n     75%    1.60ms\n     90%    2.05ms\n     99%    3.47ms\n  249787 requests in 5.01s, 52.41MB read\nRequests/sec:  49868.59\nTransfer/sec:     10.46MB"
+      },
+      "ssr": {
+        "requestsPerSec": 9986.22,
+        "totalRequests": 50074,
+        "transferPerSec": "5.34MB",
+        "latencyAvgMs": 6.39,
+        "latencyMaxMs": 20.02,
+        "p50Ms": 5.77,
+        "p75Ms": 7.18,
+        "p90Ms": 8.35,
+        "p99Ms": 11.01,
+        "socketErrors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "timeout": 0
+        },
+        "non2xx": 0,
+        "rawStdout": "Running 5s test @ http://127.0.0.1:44891/ssr\n  2 threads and 64 connections\n  Thread Stats   Avg      Stdev     Max   +/- Stdev\n    Latency     6.39ms    1.35ms  20.02ms   82.24%\n    Req/Sec     5.03k   517.41     5.81k    84.00%\n  Latency Distribution\n     50%    5.77ms\n     75%    7.18ms\n     90%    8.35ms\n     99%   11.01ms\n  50074 requests in 5.01s, 26.79MB read\nRequests/sec:   9986.22\nTransfer/sec:      5.34MB"
+      },
+      "ws": {
+        "runs": 5,
+        "messagesPerRun": 500,
+        "medianMsgPerSec": 11655.73,
+        "p50Ms": 0.0738,
+        "p95Ms": 0.1504,
+        "p99Ms": 0.2188,
+        "maxMs": 2.2034
+      }
+    },
+    "hono": {
+      "label": "Hono",
+      "version": "5.0.6",
+      "category": "http-framework",
+      "startupMs": 55.85,
+      "rssIdleMiB": 32.48,
+      "rssAfterLoadMiB": 74.23,
+      "responseBytes": {
+        "apiBytes": 98,
+        "ssrBytes": 425
+      },
+      "api": {
+        "requestsPerSec": 55354.65,
+        "totalRequests": 282317,
+        "transferPerSec": "10.87MB",
+        "latencyAvgMs": 1.14,
+        "latencyMaxMs": 7.14,
+        "p50Ms": 1.06,
+        "p75Ms": 1.24,
+        "p90Ms": 1.59,
+        "p99Ms": 2.58,
+        "socketErrors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "timeout": 0
+        },
+        "non2xx": 0,
+        "rawStdout": "Running 5s test @ http://127.0.0.1:44009/api/items\n  2 threads and 64 connections\n  Thread Stats   Avg      Stdev     Max   +/- Stdev\n    Latency     1.14ms  397.93us   7.14ms   82.94%\n    Req/Sec    28.11k     4.14k   47.24k    83.17%\n  Latency Distribution\n     50%    1.06ms\n     75%    1.24ms\n     90%    1.59ms\n     99%    2.58ms\n  282317 requests in 5.10s, 55.46MB read\nRequests/sec:  55354.65\nTransfer/sec:     10.87MB"
+      },
+      "ssr": {
+        "requestsPerSec": 9854.87,
+        "totalRequests": 49389,
+        "transferPerSec": "5.27MB",
+        "latencyAvgMs": 6.5,
+        "latencyMaxMs": 24.75,
+        "p50Ms": 5.92,
+        "p75Ms": 7.08,
+        "p90Ms": 8.2,
+        "p99Ms": 12.17,
+        "socketErrors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "timeout": 0
+        },
+        "non2xx": 0,
+        "rawStdout": "Running 5s test @ http://127.0.0.1:44009/ssr\n  2 threads and 64 connections\n  Thread Stats   Avg      Stdev     Max   +/- Stdev\n    Latency     6.50ms    1.54ms  24.75ms   87.31%\n    Req/Sec     4.96k   360.51     5.45k    69.00%\n  Latency Distribution\n     50%    5.92ms\n     75%    7.08ms\n     90%    8.20ms\n     99%   12.17ms\n  49389 requests in 5.01s, 26.42MB read\nRequests/sec:   9854.87\nTransfer/sec:      5.27MB"
+      },
+      "ws": "N/A (no built-in WS adapter)",
+      "notes": "Hono 5.0.6 dropped built-in ./bun WS adapter; HTTP/SSR measured via Bun.serve({ fetch: app.fetch })."
+    },
+    "fastify": {
+      "label": "Fastify",
+      "version": "5.12.10",
+      "category": "http-framework-node-compat",
+      "startupMs": 267.5,
+      "rssIdleMiB": 50.68,
+      "rssAfterLoadMiB": 107.06,
+      "responseBytes": {
+        "apiBytes": 98,
+        "ssrBytes": 425
+      },
+      "api": {
+        "requestsPerSec": 21169,
+        "totalRequests": 106386,
+        "transferPerSec": "5.43MB",
+        "latencyAvgMs": 3.06,
+        "latencyMaxMs": 17.37,
+        "p50Ms": 2.54,
+        "p75Ms": 4.22,
+        "p90Ms": 4.87,
+        "p99Ms": 8.12,
+        "socketErrors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "timeout": 0
+        },
+        "non2xx": 0,
+        "rawStdout": "Running 5s test @ http://127.0.0.1:34253/api/items\n  2 threads and 64 connections\n  Thread Stats   Avg      Stdev     Max   +/- Stdev\n    Latency     3.06ms    1.59ms  17.37ms   79.31%\n    Req/Sec    10.69k     4.64k   20.28k    73.00%\n  Latency Distribution\n     50%    2.54ms\n     75%    4.22ms\n     90%    4.87ms\n     99%    8.12ms\n  106386 requests in 5.03s, 27.29MB read\nRequests/sec:  21169.00\nTransfer/sec:      5.43MB"
+      },
+      "ssr": {
+        "requestsPerSec": 8582.72,
+        "totalRequests": 43084,
+        "transferPerSec": "4.83MB",
+        "latencyAvgMs": 7.42,
+        "latencyMaxMs": 18.49,
+        "p50Ms": 6.85,
+        "p75Ms": 7.67,
+        "p90Ms": 9.7,
+        "p99Ms": 12.26,
+        "socketErrors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "timeout": 0
+        },
+        "non2xx": 0,
+        "rawStdout": "Running 5s test @ http://127.0.0.1:34253/ssr\n  2 threads and 64 connections\n  Thread Stats   Avg      Stdev     Max   +/- Stdev\n    Latency     7.42ms    1.42ms  18.49ms   80.87%\n    Req/Sec     4.33k   242.11     5.15k    82.00%\n  Latency Distribution\n     50%    6.85ms\n     75%    7.67ms\n     90%    9.70ms\n     99%   12.26ms\n  43084 requests in 5.02s, 24.24MB read\nRequests/sec:   8582.72\nTransfer/sec:      4.83MB"
+      },
+      "ws": "N/A (no built-in WS adapter)",
+      "notes": "Runs on Bun Node-compat http.Server; SSR stream materialized to HTML string before reply.send()."
+    },
+    "express": {
+      "label": "Express",
+      "version": "5.3.0",
+      "category": "http-framework-node-compat",
+      "startupMs": 169.88,
+      "rssIdleMiB": 48.59,
+      "rssAfterLoadMiB": 104.89,
+      "responseBytes": {
+        "apiBytes": 98,
+        "ssrBytes": 425
+      },
+      "api": {
+        "requestsPerSec": 19088.7,
+        "totalRequests": 95780,
+        "transferPerSec": "5.64MB",
+        "latencyAvgMs": 3.35,
+        "latencyMaxMs": 19.39,
+        "p50Ms": 3.11,
+        "p75Ms": 3.44,
+        "p90Ms": 4.59,
+        "p99Ms": 6.77,
+        "socketErrors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "timeout": 0
+        },
+        "non2xx": 0,
+        "rawStdout": "Running 5s test @ http://127.0.0.1:39733/api/items\n  2 threads and 64 connections\n  Thread Stats   Avg      Stdev     Max   +/- Stdev\n    Latency     3.35ms    0.98ms  19.39ms   83.70%\n    Req/Sec     9.62k     0.93k   11.82k    75.00%\n  Latency Distribution\n     50%    3.11ms\n     75%    3.44ms\n     90%    4.59ms\n     99%    6.77ms\n  95780 requests in 5.02s, 28.32MB read\nRequests/sec:  19088.70\nTransfer/sec:      5.64MB"
+      },
+      "ssr": {
+        "requestsPerSec": 6899.23,
+        "totalRequests": 34596,
+        "transferPerSec": "4.16MB",
+        "latencyAvgMs": 9.25,
+        "latencyMaxMs": 26.75,
+        "p50Ms": 8.57,
+        "p75Ms": 10.26,
+        "p90Ms": 11.43,
+        "p99Ms": 15.54,
+        "socketErrors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "timeout": 0
+        },
+        "non2xx": 0,
+        "rawStdout": "Running 5s test @ http://127.0.0.1:39733/ssr\n  2 threads and 64 connections\n  Thread Stats   Avg      Stdev     Max   +/- Stdev\n    Latency     9.25ms    1.83ms  26.75ms   84.30%\n    Req/Sec     3.47k   298.02     3.98k    62.00%\n  Latency Distribution\n     50%    8.57ms\n     75%   10.26ms\n     90%   11.43ms\n     99%   15.54ms\n  34596 requests in 5.01s, 20.85MB read\nRequests/sec:   6899.23\nTransfer/sec:      4.16MB"
+      },
+      "ws": "N/A (no built-in WS adapter)",
+      "notes": "Runs on Bun Node-compat http.Server; SSR stream materialized to HTML string before res.send()."
+    },
+    "nextjs": {
+      "label": "Next.js (App Router, force-dynamic)",
+      "version": "16.5.3",
+      "category": "fullstack-rsc-framework",
+      "startupMs": 624.61,
+      "rssIdleMiB": 90.22,
+      "rssAfterLoadMiB": 230.74,
+      "responseBytes": {
+        "apiBytes": 98,
+        "ssrBytes": 6472
+      },
+      "api": {
+        "requestsPerSec": 2063.99,
+        "totalRequests": 10349,
+        "transferPerSec": "786.09KB",
+        "latencyAvgMs": 30.85,
+        "latencyMaxMs": 69.09,
+        "p50Ms": 29.64,
+        "p75Ms": 32.65,
+        "p90Ms": 36.24,
+        "p99Ms": 47.96,
+        "socketErrors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "timeout": 0
+        },
+        "non2xx": 0,
+        "rawStdout": "Running 5s test @ http://127.0.0.1:36095/api/items\n  2 threads and 64 connections\n  Thread Stats   Avg      Stdev     Max   +/- Stdev\n    Latency    30.85ms    4.74ms  69.09ms   83.71%\n    Req/Sec     1.04k   138.95     1.28k    70.00%\n  Latency Distribution\n     50%   29.64ms\n     75%   32.65ms\n     90%   36.24ms\n     99%   47.96ms\n  10349 requests in 5.01s, 3.85MB read\nRequests/sec:   2063.99\nTransfer/sec:    786.09KB"
+      },
+      "ssr": {
+        "requestsPerSec": 496.9,
+        "totalRequests": 2496,
+        "transferPerSec": "3.26MB",
+        "latencyAvgMs": 126.13,
+        "latencyMaxMs": 219.88,
+        "p50Ms": 122.65,
+        "p75Ms": 131.87,
+        "p90Ms": 143.7,
+        "p99Ms": 161.92,
+        "socketErrors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "timeout": 0
+        },
+        "non2xx": 0,
+        "rawStdout": "Running 5s test @ http://127.0.0.1:36095/ssr\n  2 threads and 64 connections\n  Thread Stats   Avg      Stdev     Max   +/- Stdev\n    Latency   126.13ms   13.22ms 219.88ms   75.32%\n    Req/Sec   258.98     91.17   323.00     75.82%\n  Latency Distribution\n     50%  122.65ms\n     75%  131.87ms\n     90%  143.70ms\n     99%  161.92ms\n  2496 requests in 5.02s, 16.36MB read\nRequests/sec:    496.90\nTransfer/sec:      3.26MB"
+      },
+      "ws": "N/A (no built-in WS adapter)",
+      "notes": "Production build with export const dynamic = \"force-dynamic\" on both routes; includes RSC flight payload & Next.js runtime."
+    }
+  }
+}
