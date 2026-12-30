@@ -113,4 +113,62 @@ describe('Gate D — US3 SSE Channel & Abort Cancellation', () => {
     expect(sse.metrics.cleanupCalls).toBe(1);
     expect(sse.metrics.activeStreams).toBe(0);
   });
+
+  test('waits for late async userCleanup when shutdown aborts before onSubscribe resolves', async () => {
+    const app = createApp({ config: testConfig });
+    let userCleanups = 0;
+    let userCleanupFinished = false;
+    let releaseSubscribe!: () => void;
+    let releaseCleanup!: () => void;
+
+    const subscribeGate = new Promise<void>((resolve) => {
+      releaseSubscribe = resolve;
+    });
+    const cleanupGate = new Promise<void>((resolve) => {
+      releaseCleanup = resolve;
+    });
+
+    const sse = registerSseChannel(app, {
+      path: '/sse/slow-subscribe',
+      delivery: 'local',
+      async onSubscribe() {
+        await subscribeGate;
+        return async () => {
+          userCleanups += 1;
+          await cleanupGate;
+          userCleanupFinished = true;
+        };
+      },
+    });
+
+    const res = await app.handle(new Request('http://localhost/sse/slow-subscribe'));
+    expect(res.status).toBe(200);
+    // Wait a tick so ReadableStream.start() tracks the SSE stream and enters onSubscribe.
+    await new Promise((r) => setTimeout(r, 15));
+    expect(app.realtime.activeCounts()).toEqual({ ws: 0, sse: 1 });
+
+    // Start shutdown while onSubscribe is still pending.
+    let shutdownSettled = false;
+    const shutdownPromise = app.shutdown({ timeoutMs: 2_000 }).then((report) => {
+      shutdownSettled = true;
+      return report;
+    });
+
+    // Release onSubscribe so it returns the async cleanup callback.
+    releaseSubscribe();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(userCleanups).toBe(1);
+    expect(userCleanupFinished).toBe(false);
+    expect(shutdownSettled).toBe(false);
+
+    // Release async cleanup; shutdown must now resolve with forcedClose: false.
+    releaseCleanup();
+    const report = await shutdownPromise;
+    expect(userCleanupFinished).toBe(true);
+    expect(userCleanups).toBe(1);
+    expect(sse.metrics.cleanupCalls).toBe(1);
+    expect(sse.metrics.activeStreams).toBe(0);
+    expect(report.drainedSse).toBe(1);
+    expect(report.forcedClose).toBe(false);
+  });
 });

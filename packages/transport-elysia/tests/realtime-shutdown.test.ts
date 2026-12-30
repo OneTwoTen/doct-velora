@@ -93,4 +93,80 @@ describe('Gate D — US4 Graceful Shutdown & Drain (T11)', () => {
     expect(report.forcedClose).toBe(true);
     expect(report.durationMs).toBeGreaterThanOrEqual(20);
   });
+
+  test('rejects new WS upgrade with HTTP 503 while draining and prevents post-drain registration', async () => {
+    const app = createApp({ config: testConfig });
+    let wsOnOpenCalls = 0;
+    let sseOnSubscribeCalls = 0;
+    let releaseAuth!: () => void;
+    const authGate = new Promise<void>((resolve) => {
+      releaseAuth = resolve;
+    });
+
+    registerWsChannel(app, {
+      path: '/ws/race',
+      delivery: 'local',
+      async resolvePrincipal() {
+        await authGate;
+        return { id: 'late-user', roles: ['user'] };
+      },
+      onOpen() {
+        wsOnOpenCalls += 1;
+      },
+      onMessage() {},
+    });
+
+    const sse = registerSseChannel(app, {
+      path: '/sse/race',
+      delivery: 'local',
+      async resolvePrincipal() {
+        await authGate;
+        return { id: 'late-user', roles: ['user'] };
+      },
+      onSubscribe() {
+        sseOnSubscribeCalls += 1;
+      },
+    });
+
+    const server = await app.listen({ port: 0, hostname: '127.0.0.1' });
+    try {
+      // Start WS and SSE requests before draining begins; both wait inside resolvePrincipal.
+      const pendingWs = new WebSocket(`ws://127.0.0.1:${server.port}/ws/race`);
+      const pendingWsClose = new Promise<{ code: number }>((resolve) =>
+        pendingWs.addEventListener('close', (ev) => resolve({ code: ev.code }), { once: true }),
+      );
+      const pendingSse = fetch(`http://127.0.0.1:${server.port}/sse/race`);
+
+      // Wait briefly so both enter resolvePrincipal, then begin draining before auth completes.
+      await new Promise((r) => setTimeout(r, 25));
+      app.realtime.markDraining();
+
+      // New WS upgrade while draining is rejected pre-upgrade with HTTP 503 + retry-after: 1.
+      const ws503 = await fetch(`http://127.0.0.1:${server.port}/ws/race`, {
+        headers: {
+          upgrade: 'websocket',
+          connection: 'Upgrade',
+          'sec-websocket-key': 'dGhlIHNhbXBsZSBub25jZQ==',
+          'sec-websocket-version': '13',
+        },
+      });
+      expect(ws503.status).toBe(503);
+      expect(ws503.headers.get('retry-after')).toBe('1');
+      expect((await ws503.json() as { code: string }).code).toBe('VELORA_SERVICE_UNAVAILABLE');
+
+      // Release in-flight auth; neither WS nor SSE should register or invoke open/subscribe.
+      releaseAuth();
+      const [wsClose, sseRes] = await Promise.all([pendingWsClose, pendingSse]);
+      expect(wsClose.code).toBe(1001);
+      expect(wsOnOpenCalls).toBe(0);
+      expect(sseRes.status).toBe(503);
+      expect(sseRes.headers.get('retry-after')).toBe('1');
+      expect(sseOnSubscribeCalls).toBe(0);
+      expect(sse.metrics.drainingRejections).toBe(1);
+      expect(app.realtime.activeCounts()).toEqual({ ws: 0, sse: 0 });
+    } finally {
+      releaseAuth();
+      await server.stop();
+    }
+  });
 });

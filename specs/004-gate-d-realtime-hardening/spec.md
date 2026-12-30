@@ -27,11 +27,11 @@ A developer builds a bidirectional realtime channel on top of Elysia's native `.
 
 A server sending bursts to slow WebSocket clients enforces an explicit, bounded backpressure policy using `getBufferedAmount()`, `pause()`/`resume()`, `drain()`, and `close(1013)` so memory stays bounded and one slow consumer never crashes the server.
 
-**Independent Test (`T10`)**: Trigger a burst against a slow WS consumer and assert that buffered bytes stay bounded, drops/backpressure counters increment accurately, `drain()` resets consecutive drops, `close(1013)` fires when `maxConsecutiveDrops` is exceeded, and healthy concurrent clients continue receiving frames with zero uncaught exceptions.
+**Independent Test (`T10`)**: Trigger a burst against a slow WS consumer and assert that buffered bytes stay bounded, drops/backpressure counters increment accurately, `drain()` resets consecutive drops, `close(1013)` fires when `maxConsecutiveDrops` is reached, and healthy concurrent clients continue receiving frames with zero uncaught exceptions.
 
 **Acceptance Scenarios**:
 1. **Given** a channel configured with `backpressureLimit` and `maxConsecutiveDrops`, **When** `getBufferedAmount() > backpressureLimit` or `send()` returns `<= 0`, **Then** the frame is dropped (counted in `metrics.dropped` and `metrics.backpressured`), `pause()` is invoked, and `drain()` resets the consecutive-drop counter.
-2. **Given** consecutive drops exceed `maxConsecutiveDrops`, **When** another send is attempted, **Then** the slow socket is closed with code `1013` and `VELORA_BACKPRESSURE_TIMEOUT` is recorded without crashing the process.
+2. **Given** consecutive drops reach `maxConsecutiveDrops`, **When** another send is attempted, **Then** the slow socket is closed with code `1013` and `VELORA_BACKPRESSURE_TIMEOUT` is recorded without crashing the process.
 
 ---
 

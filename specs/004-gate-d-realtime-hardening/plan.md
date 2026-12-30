@@ -11,7 +11,7 @@
    - WS schema error: JSON `{ type: 'error', code: 'VELORA_SCHEMA_INVALID', message, hint? }` without closing healthy connection.
    - WS backpressure timeout: close code `1013` + metric increment + optional `onBackpressureTimeout` callback reporting `VELORA_BACKPRESSURE_TIMEOUT`.
    - SSE auth denial: pre-stream HTTP `401`/`403` using existing `policyDenial()`.
-   - Draining upgrade rejection: HTTP `503` JSON `{ code: 'VELORA_POLICY_DENIED' | 'SERVICE_UNAVAILABLE', ... }` — clean `503` with `retry-after: 1`.
+   - Draining upgrade rejection: HTTP `503` JSON `{ code: 'VELORA_SERVICE_UNAVAILABLE', message }` — clean `503` with `retry-after: 1`.
 4. **Per-app `RealtimeRegistry`**: Instantiated inside `createApp()` (zero global mutable state per Constitution Principle VI). Tracks active WS sockets and SSE abort controllers for deterministic `shutdown({ timeoutMs })` draining.
 5. **Reproducible `R7`/`R8`/`R9` benchmark suite**: Self-contained Bun scripts under `examples/gate-d-fixture/bench/` running on pinned Bun `1.5.0`, comparing Velora channels against bare Elysia `.ws()` / SSE and measuring WS latency under concurrent SSR load (`R9`).
 

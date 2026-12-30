@@ -16,6 +16,6 @@
   - **ADR-07 threshold**: `5 ms` → `withinSingleProcessBudget: true`.
 
 ## Evaluation
-- **ADR-07 Decision Input**: Single-process Elysia `.ws()` + SSE + SSR meets the `<= 5 ms` WS p99 budget under concurrent SSR load (`2.852 ms`), with `0` errors. **Keep single-process default** for local-only MVP; isolated-process broker remains deferred until higher SSR concurrency or sustained p99 > `5 ms` is measured in production-like soak tests.
-- **Risks**: Single sample run shows `max: 5.9965 ms` (tail spike under GC/SSR burst); sustained multi-minute soak is `NOT RUN`.
+- **ADR-07 Decision (`Accepted`, `2026-12-30`)**: Single-process Elysia `.ws()` + SSE + SSR meets the `<= 5 ms` WS p99 budget under `R9` concurrent SSR load (`2.852 ms` initial, `4.4462 ms` Linux x64 re-run, `0` errors). **Keep single-process default** for local-only MVP; isolated-process broker remains deferred behind [`ADR-07`](../../adr/ADR-07.md) revisit triggers.
+- **Risks**: Single sample run shows `max: 5.9965 ms`; subsequent sustained multi-round `R9` (`2026-12-30`, [`supplemental-r9-sustained.json`](../linux-x64-bun150/raw/supplemental-r9-sustained.json)) measured tier 1 `4 SSR + 2 API` aggregate p99 `5.4395 ms` (cold/warmup rounds 1–3; settled `2.68–2.70 ms` in rounds 4–5) and warmed tier 2 `8 SSR + 2 API` p99 `3.9028 ms` (`0` errors). Isolated-process comparison (H6) remains `NOT RUN`.
 - **Verdict**: **Pass**
