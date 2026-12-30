@@ -1,0 +1,258 @@
+{
+  "scenario": "supplemental-r9-sustained-mixed-load",
+  "recordedAt": "2026-12-30T05:50:35.078Z",
+  "env": {
+    "bun": "1.5.0",
+    "node": "N/A (100% Bun per ADR-14)",
+    "platform": "linux",
+    "arch": "x64",
+    "command": "bun run docs/research/linux-x64-bun150/scripts/r9-sustained-mixed-load.ts"
+  },
+  "workload": {
+    "roundsPerTier": 5,
+    "wsSamplesPerRound": 300,
+    "totalWsSamplesPerTier": 1500,
+    "ssrTiers": [
+      4,
+      8
+    ],
+    "apiConcurrency": 2
+  },
+  "wsIdle": {
+    "samples": 1500,
+    "p50Ms": 0.0558,
+    "p95Ms": 0.1953,
+    "p99Ms": 0.3529,
+    "minMs": 0.0208,
+    "maxMs": 2.6315,
+    "meanMs": 0.0785,
+    "stdevMs": 0.1064
+  },
+  "tiers": {
+    "ssrConcurrency_4": {
+      "ssrConcurrency": 4,
+      "apiConcurrency": 2,
+      "rounds": [
+        {
+          "round": 1,
+          "ssrCompleted": 539,
+          "ssrRps": 1192.9,
+          "apiCompleted": 269,
+          "apiRps": 595.4,
+          "errors": 0,
+          "ws": {
+            "samples": 300,
+            "p50Ms": 0.0683,
+            "p95Ms": 3.6244,
+            "p99Ms": 9.3842,
+            "minMs": 0.02,
+            "maxMs": 54.8992,
+            "meanMs": 1.2371,
+            "stdevMs": 3.5772
+          }
+        },
+        {
+          "round": 2,
+          "ssrCompleted": 566,
+          "ssrRps": 2028.4,
+          "apiCompleted": 277,
+          "apiRps": 992.7,
+          "errors": 0,
+          "ws": {
+            "samples": 300,
+            "p50Ms": 0.054,
+            "p95Ms": 2.3035,
+            "p99Ms": 5.6766,
+            "minMs": 0.0198,
+            "maxMs": 19.7366,
+            "meanMs": 0.807,
+            "stdevMs": 1.5133
+          }
+        },
+        {
+          "round": 3,
+          "ssrCompleted": 1311,
+          "ssrRps": 2067.9,
+          "apiCompleted": 658,
+          "apiRps": 1037.9,
+          "errors": 0,
+          "ws": {
+            "samples": 300,
+            "p50Ms": 1.8326,
+            "p95Ms": 2.603,
+            "p99Ms": 5.1689,
+            "minMs": 0.0581,
+            "maxMs": 9.3826,
+            "meanMs": 1.9611,
+            "stdevMs": 0.75
+          }
+        },
+        {
+          "round": 4,
+          "ssrCompleted": 1205,
+          "ssrRps": 3490.2,
+          "apiCompleted": 663,
+          "apiRps": 1920.4,
+          "errors": 0,
+          "ws": {
+            "samples": 300,
+            "p50Ms": 0.9685,
+            "p95Ms": 1.8994,
+            "p99Ms": 2.6957,
+            "minMs": 0.0204,
+            "maxMs": 5.4395,
+            "meanMs": 0.9909,
+            "stdevMs": 0.5529
+          }
+        },
+        {
+          "round": 5,
+          "ssrCompleted": 1074,
+          "ssrRps": 4202.7,
+          "apiCompleted": 485,
+          "apiRps": 1897.8,
+          "errors": 0,
+          "ws": {
+            "samples": 300,
+            "p50Ms": 1.0113,
+            "p95Ms": 1.2662,
+            "p99Ms": 2.6827,
+            "minMs": 0.0199,
+            "maxMs": 2.9005,
+            "meanMs": 0.7766,
+            "stdevMs": 0.5539
+          }
+        }
+      ],
+      "aggregateWs": {
+        "samples": 1500,
+        "p50Ms": 1.0504,
+        "p95Ms": 2.5647,
+        "p99Ms": 5.4395,
+        "minMs": 0.0198,
+        "maxMs": 54.8992,
+        "meanMs": 1.1545,
+        "stdevMs": 1.8552
+      },
+      "deltaP99Ms": 5.0866,
+      "totalSsrCompleted": 4695,
+      "totalApiCompleted": 2352,
+      "totalErrors": 0,
+      "rssDeltaMb": 29.06,
+      "withinAdr07Budget5ms": false
+    },
+    "ssrConcurrency_8": {
+      "ssrConcurrency": 8,
+      "apiConcurrency": 2,
+      "rounds": [
+        {
+          "round": 1,
+          "ssrCompleted": 1960,
+          "ssrRps": 4740.7,
+          "apiCompleted": 542,
+          "apiRps": 1310.9,
+          "errors": 0,
+          "ws": {
+            "samples": 300,
+            "p50Ms": 1.5984,
+            "p95Ms": 2.3169,
+            "p99Ms": 3.6675,
+            "minMs": 0.0202,
+            "maxMs": 4.1835,
+            "meanMs": 1.2402,
+            "stdevMs": 0.9437
+          }
+        },
+        {
+          "round": 2,
+          "ssrCompleted": 2440,
+          "ssrRps": 4617,
+          "apiCompleted": 641,
+          "apiRps": 1212.9,
+          "errors": 0,
+          "ws": {
+            "samples": 300,
+            "p50Ms": 1.7769,
+            "p95Ms": 3.2565,
+            "p99Ms": 3.9115,
+            "minMs": 0.0197,
+            "maxMs": 4.1328,
+            "meanMs": 1.6075,
+            "stdevMs": 0.875
+          }
+        },
+        {
+          "round": 3,
+          "ssrCompleted": 1372,
+          "ssrRps": 4601.5,
+          "apiCompleted": 340,
+          "apiRps": 1140.3,
+          "errors": 0,
+          "ws": {
+            "samples": 300,
+            "p50Ms": 0.0696,
+            "p95Ms": 2.0515,
+            "p99Ms": 3.7733,
+            "minMs": 0.0198,
+            "maxMs": 4.519,
+            "meanMs": 0.9261,
+            "stdevMs": 1.0204
+          }
+        },
+        {
+          "round": 4,
+          "ssrCompleted": 2907,
+          "ssrRps": 4648.3,
+          "apiCompleted": 745,
+          "apiRps": 1191.3,
+          "errors": 0,
+          "ws": {
+            "samples": 300,
+            "p50Ms": 1.7629,
+            "p95Ms": 3.4096,
+            "p99Ms": 4.0226,
+            "minMs": 0.9035,
+            "maxMs": 4.578,
+            "meanMs": 1.9291,
+            "stdevMs": 0.5386
+          }
+        },
+        {
+          "round": 5,
+          "ssrCompleted": 2845,
+          "ssrRps": 4752.1,
+          "apiCompleted": 757,
+          "apiRps": 1264.4,
+          "errors": 0,
+          "ws": {
+            "samples": 300,
+            "p50Ms": 1.7532,
+            "p95Ms": 3.2587,
+            "p99Ms": 4.0686,
+            "minMs": 0.0252,
+            "maxMs": 5.8677,
+            "meanMs": 1.8545,
+            "stdevMs": 0.6076
+          }
+        }
+      ],
+      "aggregateWs": {
+        "samples": 1500,
+        "p50Ms": 1.7196,
+        "p95Ms": 3.2321,
+        "p99Ms": 3.9028,
+        "minMs": 0.0197,
+        "maxMs": 5.8677,
+        "meanMs": 1.5115,
+        "stdevMs": 0.9027
+      },
+      "deltaP99Ms": 3.5499,
+      "totalSsrCompleted": 11524,
+      "totalApiCompleted": 3025,
+      "totalErrors": 0,
+      "rssDeltaMb": 2.37,
+      "withinAdr07Budget5ms": true
+    }
+  },
+  "adr07ThresholdMs": 5
+}

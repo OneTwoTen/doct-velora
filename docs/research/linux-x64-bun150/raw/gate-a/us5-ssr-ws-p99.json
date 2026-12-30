@@ -1,0 +1,31 @@
+{
+  "feature": "US5 — WS p99 under CPU-bound SSR load (ADR-04 R1 / ADR-07)",
+  "date": "2026-12-30T05:49:06.802Z",
+  "environment": {
+    "bun": "1.5.0",
+    "node": "N/A (100% Bun per ADR-14)",
+    "os": "Linux devbox 6.18.65 #1-DevBox SMP PREEMPT_DYNAMIC @1795419406 x86_64 x86_64 x86_64 GNU/Linux"
+  },
+  "command": "bun run bench/ssr-ws-p99.ts",
+  "workload": {
+    "wsMessagesPerPhase": 200,
+    "ssrLoadDurationMs": 2500,
+    "ssrLoaders": 8
+  },
+  "idleSsr": {
+    "messages": 200,
+    "p50": 0.572,
+    "p95": 2.568,
+    "p99": 2.591
+  },
+  "heavySsr": {
+    "messages": 200,
+    "p50": 6.606,
+    "p95": 20.448,
+    "p99": 20.892,
+    "ssrRequests": 7180,
+    "ssrErrors": 0
+  },
+  "p99DeltaMs": 18.301,
+  "rssBytes": 81178624
+}

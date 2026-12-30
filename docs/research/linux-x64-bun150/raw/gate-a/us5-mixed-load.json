@@ -1,0 +1,97 @@
+{
+  "feature": "US5 — Mixed-Load Baseline (HTTP JSON + SSR + WS + SSE)",
+  "date": "2026-12-30T05:49:04.093Z",
+  "environment": {
+    "bun": "1.5.0",
+    "node": "N/A (100% Bun per ADR-14)",
+    "os": "Linux devbox 6.18.65 #1-DevBox SMP PREEMPT_DYNAMIC @1795419406 x86_64 x86_64 x86_64 GNU/Linux",
+    "packages": {
+      "elysia": "1.4.34",
+      "react": "19.3.1",
+      "vite": "8.4.6"
+    }
+  },
+  "command": "bun run bench/mixed-load.ts",
+  "workload": {
+    "durationMs": 4000,
+    "actualElapsedMs": 4000.09,
+    "httpConcurrency": 8,
+    "ssrConcurrency": 4,
+    "wsClients": 4,
+    "wsMessagesPerClient": 100,
+    "sseClients": 4,
+    "sseEventsPerClient": 40,
+    "note": "Single Bun/Elysia process on loopback 127.0.0.1; Bun native fetch/WebSocket harness."
+  },
+  "results": {
+    "httpJson": {
+      "requests": 24379,
+      "errors": 0,
+      "errorRate": 0,
+      "throughputPerSec": 6094.75,
+      "latencyMs": {
+        "p50": 1.101,
+        "p95": 3.285,
+        "p99": 5.73,
+        "max": 38.412
+      }
+    },
+    "ssr": {
+      "requests": 7363,
+      "errors": 0,
+      "errorRate": 0,
+      "throughputPerSec": 1840.75,
+      "latencyMs": {
+        "p50": 1.777,
+        "p95": 4.529,
+        "p99": 7.128,
+        "max": 39.63
+      }
+    },
+    "wsEcho": {
+      "requests": 101,
+      "errors": 0,
+      "errorRate": 0,
+      "throughputPerSec": 25.25,
+      "latencyMs": {
+        "p50": 11.352,
+        "p95": 11.46,
+        "p99": 11.506,
+        "max": 11.507
+      }
+    },
+    "sseInterEvent": {
+      "requests": 156,
+      "errors": 0,
+      "errorRate": 0,
+      "throughputPerSec": 39,
+      "latencyMs": {
+        "p50": 10.77,
+        "p95": 13.127,
+        "p99": 15.17,
+        "max": 15.316
+      }
+    }
+  },
+  "realtimeStatsAfter": {
+    "ws": {
+      "active": 0,
+      "dropped": 0,
+      "backpressured": 0,
+      "rejected": 0,
+      "maxPayloadBytes": 65536,
+      "backpressureLimitBytes": 65536,
+      "scope": "local-single-process"
+    },
+    "sse": {
+      "active": 0,
+      "aborted": 4,
+      "closed": 0,
+      "cleanupCount": 4,
+      "scope": "local-single-process"
+    }
+  },
+  "rssBytes": 84615168,
+  "externalLoadTools": "oha/autocannon/k6: NOT RUN (absent on host; Bun native harness used)",
+  "declaredBaseline": "N/A — first Gate A mixed-load baseline; no optimization performed before measurement."
+}

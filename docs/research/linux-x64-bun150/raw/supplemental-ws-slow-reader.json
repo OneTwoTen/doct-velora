@@ -1,0 +1,88 @@
+{
+  "scenario": "supplemental-ws-real-tcp-slow-reader-soak",
+  "recordedAt": "2026-12-30T05:50:27.302Z",
+  "env": {
+    "bun": "1.5.0",
+    "node": "N/A (100% Bun per ADR-14)",
+    "platform": "linux",
+    "arch": "x64",
+    "command": "bun run docs/research/linux-x64-bun150/scripts/ws-slow-reader-soak.ts"
+  },
+  "policy": {
+    "maxPayloadLength": 65536,
+    "backpressureLimit": 65536,
+    "maxConsecutiveDrops": 8,
+    "drainTimeoutMs": 2000
+  },
+  "workload": {
+    "payloadBytes": 16384,
+    "burstFramesPerCycle": 512,
+    "soakCycles": 25,
+    "mechanism": "raw TCP node:net socket paused immediately after RFC 6455 handshake"
+  },
+  "firstCycle": {
+    "sent": 173,
+    "dropped": 7,
+    "closedTimeout": 1,
+    "maxBufferedObserved": 68105,
+    "healthyRttMs": 1.996
+  },
+  "totals": {
+    "sent": 4325,
+    "dropped": 175,
+    "closedTimeoutEvictions": 25,
+    "backpressureTimeoutEvents": 25,
+    "peakBufferedBytes": 68105,
+    "activeConnectionsAfterSoak": 0,
+    "realtimeRegistryAfterSoak": {
+      "ws": 0,
+      "sse": 0
+    },
+    "channelMetrics": {
+      "sent": 4326,
+      "dropped": 200,
+      "backpressured": 200,
+      "drainCount": 0,
+      "maxBufferedBytes": 68105,
+      "pausedCount": 25,
+      "schemaErrors": 0,
+      "policyDenials": 0,
+      "backpressureTimeouts": 25,
+      "activeConnections": 0
+    }
+  },
+  "memory": {
+    "rssStartBytes": 44597248,
+    "rssAfterFirstBytes": 52350976,
+    "rssEndBytes": 53551104,
+    "rssDeltaMb": 8.54
+  },
+  "sampleTimeoutEvents": [
+    {
+      "bufferedBytes": 68105,
+      "consecutiveDrops": 8,
+      "limitBytes": 65536
+    },
+    {
+      "bufferedBytes": 68105,
+      "consecutiveDrops": 8,
+      "limitBytes": 65536
+    },
+    {
+      "bufferedBytes": 68105,
+      "consecutiveDrops": 8,
+      "limitBytes": 65536
+    },
+    {
+      "bufferedBytes": 68105,
+      "consecutiveDrops": 8,
+      "limitBytes": 65536
+    },
+    {
+      "bufferedBytes": 68105,
+      "consecutiveDrops": 8,
+      "limitBytes": 65536
+    }
+  ],
+  "healthyClientUnaffected": true
+}

@@ -1,0 +1,51 @@
+{
+  "scenario": "R8-sse-ttfe-and-abort-cleanup",
+  "env": {
+    "bun": "1.5.0",
+    "platform": "linux",
+    "arch": "x64",
+    "command": "bun run examples/gate-d-fixture/bench/r8-sse.ts"
+  },
+  "workload": {
+    "runs": 5,
+    "iterationsPerRun": 30,
+    "warmup": 10,
+    "totalSessions": 160
+  },
+  "bareElysia": {
+    "ttfe": {
+      "p50Ms": 0.2218,
+      "p95Ms": 0.5152,
+      "p99Ms": 1.1004,
+      "minMs": 0.1754,
+      "maxMs": 1.4605
+    },
+    "abortCleanup": {
+      "p50Ms": 0.0284,
+      "p95Ms": 0.0877,
+      "p99Ms": 0.1857,
+      "minMs": 0.0109,
+      "maxMs": 0.2272
+    },
+    "cleanupCount": 160
+  },
+  "veloraChannel": {
+    "ttfe": {
+      "p50Ms": 0.2502,
+      "p95Ms": 0.6077,
+      "p99Ms": 2.4042,
+      "minMs": 0.196,
+      "maxMs": 2.7309
+    },
+    "abortCleanup": {
+      "p50Ms": 0.0282,
+      "p95Ms": 0.0589,
+      "p99Ms": 0.0868,
+      "minMs": 0.0109,
+      "maxMs": 0.1624
+    },
+    "cleanupCount": 160,
+    "activeStreamsAfterRun": 0,
+    "exactOnceParity": true
+  }
+}

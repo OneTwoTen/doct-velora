@@ -1,0 +1,91 @@
+{
+  "feature": "US2 — React 19 SSR Route with Data & Hydration",
+  "date": "2026-12-30T05:48:57.806Z",
+  "environment": {
+    "bun": "1.5.0",
+    "node": "N/A (100% Bun per ADR-14)",
+    "bunProcessVersionShim": "v26.12.1",
+    "os": "Linux devbox 6.18.65 #1-DevBox SMP PREEMPT_DYNAMIC @1795419406 x86_64 x86_64 x86_64 GNU/Linux",
+    "packages": {
+      "elysia": "1.4.34",
+      "react": "19.3.1",
+      "react-dom": "19.3.1",
+      "vite": "8.4.6",
+      "playwright": "1.66.1"
+    }
+  },
+  "command": "bun run bench/us2-ssr.ts",
+  "workload": {
+    "warmupRequests": 50,
+    "measuredRequests": 400,
+    "concurrency": 8,
+    "note": "Sequential batched fetch from same process; loopback 127.0.0.1"
+  },
+  "baseline": {
+    "label": "bare Bun.serve + React 19 renderToReadableStream",
+    "url": "http://127.0.0.1:35819/ssr",
+    "warmupRequests": 50,
+    "measuredRequests": 400,
+    "concurrency": 8,
+    "errors": 0,
+    "throughputRps": 3137.84,
+    "elapsedMs": 127.48,
+    "ttfbMs": {
+      "p50": 1.788,
+      "p95": 3.844,
+      "p99": 11.421
+    },
+    "fullResponseMs": {
+      "p50": 1.789,
+      "p95": 3.845,
+      "p99": 11.421,
+      "max": 11.517
+    },
+    "totalResponseBytes": 203600,
+    "rssBytes": 135991296
+  },
+  "gateA": {
+    "label": "Gate A Elysia /ssr",
+    "url": "http://127.0.0.1:33873/ssr",
+    "warmupRequests": 50,
+    "measuredRequests": 400,
+    "concurrency": 8,
+    "errors": 0,
+    "throughputRps": 2499.33,
+    "elapsedMs": 160.04,
+    "ttfbMs": {
+      "p50": 2.618,
+      "p95": 5.075,
+      "p99": 12.492
+    },
+    "fullResponseMs": {
+      "p50": 2.618,
+      "p95": 5.076,
+      "p99": 12.492,
+      "max": 12.512
+    },
+    "totalResponseBytes": 381600,
+    "rssBytes": 147472384
+  },
+  "comparison": {
+    "rpsRatioGateAOverBaseline": 0.797,
+    "fullP95DeltaMs": 1.231
+  },
+  "hydration": {
+    "warnings": [],
+    "navigationDurationMs": 69.2,
+    "clickAtPerformanceNowMs": 668.4,
+    "interactionProvesNoReload": true,
+    "duplicateApiItemsFetches": 0
+  },
+  "ssrBundle": {
+    "bytesByFile": {
+      "csr-DK7v3dwI.js": 8676,
+      "ssr-hydrate-kCXtXJ-D.js": 831,
+      "jsx-runtime-BaWDELkA.js": 218151
+    },
+    "hydrateEntryBytes": 831,
+    "sharedJsxRuntimeBytes": 218151
+  },
+  "declaredBaseline": "Vite 8.4.6 CSR build size/time from US5 is not yet measured (NOT RUN); bare Bun.serve + React 19 renderToReadableStream is used as the in-run control."
+}

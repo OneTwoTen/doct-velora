@@ -1,0 +1,10 @@
+{
+  "capturedAt": "2026-12-29T18:50:46.712Z",
+  "bun": "1.5.0",
+  "node": "N/A (100% Bun per ADR-13)",
+  "platform": "linux",
+  "arch": "x64",
+  "uname": "Linux devbox 6.18.65 #1-DevBox SMP PREEMPT_DYNAMIC @1795419406 x86_64 x86_64 x86_64 GNU/Linux",
+  "typescript": "7.1.2",
+  "cpus": 4
+}

@@ -1,0 +1,187 @@
+{
+  "scenario": "R3 / T050 + T6 loopback: React 19.3.1 streaming SSR (TTFB, stream time, framework JS bytes, hydration metrics) vs equalized bare React 19.3.1",
+  "command": "cd examples/gate-b-fixture && bun run bench:us3-rendering",
+  "recordedAt": "2026-12-30T05:49:10.737Z",
+  "versions": {
+    "bun": "1.5.0",
+    "node": "N/A (100% Bun per ADR-13)",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "playwright": "1.66.1"
+  },
+  "uname": "Linux devbox 6.18.65 #1-DevBox SMP PREEMPT_DYNAMIC @1795419406 x86_64 x86_64 x86_64 GNU/Linux",
+  "workload": {
+    "warmupRuns": 5,
+    "runs": 100,
+    "httpWarmupRuns": 10,
+    "httpRuns": 200,
+    "httpSampling": "interleaved-alternating",
+    "route": "/home",
+    "equalizedBaseline": "same fixture Page, SEO head/tail shell, loader work; prepareSsr included in Velora timing",
+    "hydrationFalseJsBytes": 0,
+    "hydrationTrueManifestEntry": "assets/entry-Bw1XgvBX.js"
+  },
+  "bareReact": {
+    "ttfb": {
+      "samples": 100,
+      "p50Ms": 0.08354299999996329,
+      "p95Ms": 0.44294400000001133,
+      "p99Ms": 1.0743120000000772,
+      "meanMs": 0.15821929999999157
+    },
+    "stream": {
+      "samples": 100,
+      "p50Ms": 0.085446999999931,
+      "p95Ms": 0.46828400000003967,
+      "p99Ms": 1.0775670000000446,
+      "meanMs": 0.16087694999999486
+    },
+    "htmlBytes": {
+      "samples": 100,
+      "p50Ms": 394,
+      "p95Ms": 394,
+      "p99Ms": 394,
+      "meanMs": 394
+    }
+  },
+  "velora": {
+    "ttfb": {
+      "samples": 100,
+      "p50Ms": 0.031319000000053165,
+      "p95Ms": 0.13622799999996005,
+      "p99Ms": 0.5773300000000745,
+      "meanMs": 0.0596206899999936
+    },
+    "stream": {
+      "samples": 100,
+      "p50Ms": 0.15383799999995063,
+      "p95Ms": 0.6397299999999859,
+      "p99Ms": 0.8700759999999264,
+      "meanMs": 0.21741059000000063
+    },
+    "htmlBytes": {
+      "samples": 100,
+      "p50Ms": 394,
+      "p95Ms": 394,
+      "p99Ms": 394,
+      "meanMs": 394
+    }
+  },
+  "realServerLoopback": {
+    "bareElysiaReact": {
+      "ttfb": {
+        "samples": 200,
+        "p50Ms": 0.7313229999999749,
+        "p95Ms": 3.32483000000002,
+        "p99Ms": 6.23797599999989,
+        "meanMs": 1.130304170000003
+      },
+      "stream": {
+        "samples": 200,
+        "p50Ms": 0.7335569999997915,
+        "p95Ms": 3.3280099999999493,
+        "p99Ms": 6.241790000000037,
+        "meanMs": 1.134105005000007
+      },
+      "htmlBytes": {
+        "samples": 200,
+        "p50Ms": 394,
+        "p95Ms": 394,
+        "p99Ms": 394,
+        "meanMs": 394
+      }
+    },
+    "bareBunServeReact": {
+      "ttfb": {
+        "samples": 100,
+        "p50Ms": 0.65443300000004,
+        "p95Ms": 1.9147459999999228,
+        "p99Ms": 10.521833000000015,
+        "meanMs": 1.0191387199999917
+      },
+      "stream": {
+        "samples": 100,
+        "p50Ms": 0.665393999999992,
+        "p95Ms": 1.916516999999999,
+        "p99Ms": 10.526209999999992,
+        "meanMs": 1.0338468199999944
+      },
+      "htmlBytes": {
+        "samples": 100,
+        "p50Ms": 394,
+        "p95Ms": 394,
+        "p99Ms": 394,
+        "meanMs": 394
+      }
+    },
+    "veloraCreateAppListen": {
+      "ttfb": {
+        "samples": 200,
+        "p50Ms": 0.8228209999999763,
+        "p95Ms": 3.331335000000081,
+        "p99Ms": 4.618405000000166,
+        "meanMs": 1.1821167049999985
+      },
+      "stream": {
+        "samples": 200,
+        "p50Ms": 0.8245640000000094,
+        "p95Ms": 3.333430000000135,
+        "p99Ms": 4.621469000000161,
+        "meanMs": 1.1850250450000146
+      },
+      "htmlBytes": {
+        "samples": 200,
+        "p50Ms": 394,
+        "p95Ms": 394,
+        "p99Ms": 394,
+        "meanMs": 394
+      }
+    }
+  },
+  "overheadPercent": {
+    "inProcess": {
+      "ttfbP50": -62.51152101305085,
+      "ttfbP95": -69.24487068343706,
+      "ttfbP99": -46.26049043480543,
+      "streamP50": 80.03908855790708,
+      "streamP95": 36.611543422353044,
+      "streamP99": -19.25550801018495
+    },
+    "realServerLoopbackVsBareElysiaReact": {
+      "ttfbP50": 12.511298017429311,
+      "ttfbP95": 0.19564910085811926,
+      "ttfbP99": -25.963084821098253,
+      "streamP50": 12.406261544807528,
+      "streamP95": 0.16286008756541273,
+      "streamP99": -25.9592360524764
+    },
+    "realServerLoopbackVsBareBunServeReact": {
+      "ttfbP50": 25.730365064097615,
+      "ttfbP95": 73.98312883276505,
+      "ttfbP99": -56.10645977749162,
+      "streamP50": 23.92116550495184,
+      "streamP95": 73.9316687511844,
+      "streamP99": -56.09560326081121
+    }
+  },
+  "browser": {
+    "chromium": "Playwright 1.66.1 Chromium v1260",
+    "hydrationFalseFrameworkJsBytes": 0,
+    "hydrationTrueClientJsBytes": 218179,
+    "hydrationMismatchWarnings": 0,
+    "interactiveUpdatedWithoutReload": true
+  },
+  "budget": {
+    "maxOverheadPercent": 5,
+    "maxFrameworkJsBytesWhenHydrationFalse": 0,
+    "maxHydrationMismatches": 0
+  },
+  "budgetCheck": {
+    "zeroJsInvariant": true,
+    "zeroHydrationMismatches": true,
+    "interactiveUpdated": true,
+    "loopbackStreamP50WithinBudget": false,
+    "enforceTimingBudget": false,
+    "passed": true
+  }
+}

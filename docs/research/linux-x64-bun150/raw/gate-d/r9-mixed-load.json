@@ -1,0 +1,33 @@
+{
+  "scenario": "R9-mixed-load-ssr-api-ws",
+  "env": {
+    "bun": "1.5.0",
+    "platform": "linux",
+    "arch": "x64",
+    "command": "bun run examples/gate-d-fixture/bench/r9-mixed-load.ts"
+  },
+  "workload": {
+    "wsSamples": 400,
+    "ssrConcurrency": 4,
+    "ssrCompleted": 274,
+    "apiCompleted": 66,
+    "errors": 0
+  },
+  "wsIdle": {
+    "p50Ms": 0.0279,
+    "p95Ms": 0.086,
+    "p99Ms": 0.2399,
+    "minMs": 0.0231,
+    "maxMs": 1.2223
+  },
+  "wsUnderMixedLoad": {
+    "p50Ms": 0.0241,
+    "p95Ms": 1.6163,
+    "p99Ms": 4.4462,
+    "minMs": 0.0203,
+    "maxMs": 6.7199
+  },
+  "deltaP99Ms": 4.2063,
+  "adr07ThresholdMs": 5,
+  "withinSingleProcessBudget": true
+}

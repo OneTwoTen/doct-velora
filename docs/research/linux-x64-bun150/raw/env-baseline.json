@@ -1,0 +1,11 @@
+{
+  "recordedAt": "2026-12-30T05:50:54Z",
+  "bun": "1.5.0",
+  "node": "N/A (100% Bun per ADR-14)",
+  "wrk": "wrk debian/4.1.0-4build2 [epoll] Copyright (C) 2012 Will Glozer",
+  "nginx": "nginx version: nginx/1.24.0 (Ubuntu)",
+  "uname": "Linux devbox 6.18.65 #1-DevBox SMP PREEMPT_DYNAMIC @1795419406 x86_64 x86_64 x86_64 GNU/Linux",
+  "cpuModel": "Intel(R) Xeon(R) CPU @ 2.30GHz",
+  "cpuCores": 4,
+  "memoryTotal": "15Gi"
+}

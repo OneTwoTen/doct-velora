@@ -1,0 +1,52 @@
+{
+  "scenario": "ADR-08 (AST vs runtime manifest) & ADR-07 (single-process isolation) non-blocking PoC",
+  "command": "cd examples/gate-b-fixture && bun run bench:adr-poc",
+  "recordedAt": "2026-12-29T11:40:06.165Z",
+  "versions": {
+    "bun": "1.5.0",
+    "node": "N/A (100% Bun per ADR-13)",
+    "typescript": "7.1.2",
+    "elysia": "1.4.34",
+    "react": "19.3.1",
+    "uname": "Darwin DoCT-MAC 27.2.0 Darwin Kernel Version 27.2.0: Wed Oct 14 23:47:07 PDT 2026; root:xnu-13432.41.4~25/RELEASE_ARM64_T8132 arm64"
+  },
+  "uname": "Darwin DoCT-MAC 27.2.0 Darwin Kernel Version 27.2.0: Wed Oct 14 23:47:07 PDT 2026; root:xnu-13432.41.4~25/RELEASE_ARM64_T8132 arm64",
+  "adr08": {
+    "nestedRoutes": true,
+    "standardSchemaValidation": true,
+    "defaultScope": "scoped",
+    "globalScopeExplicitOptIn": true,
+    "edenTreatyInference": true,
+    "astRouteKeys": [
+      "GET:/home",
+      "GET:/interactive",
+      "GET:/placeholder"
+    ],
+    "runtimeRouteKeys": [
+      "GET:/api/health",
+      "POST:/echo"
+    ],
+    "staticSchemaFaithful": false,
+    "astRanWithoutExecutingAppCode": true,
+    "conclusion": "Runtime registration remains source of truth; AST manifest accurate for file-based paths but does not reproduce Standard Schema/TypeBox or .as(\"scoped\") semantics.",
+    "verdict": "Defer"
+  },
+  "adr07": {
+    "model": "single-process local-only (Gate B)",
+    "gateABaseline": {
+      "wsP99UnderCpuSsrMs": 0.488,
+      "mixedHttpP99Ms": 0.257,
+      "ssrP99Ms": 0.497,
+      "sseInterEventP99Ms": 10.195,
+      "source": "docs/research/gate-a/evidence.md §4"
+    },
+    "pivotThresholds": {
+      "wsOrSseP99OverloadMs": 5,
+      "isolationDeltaBeyondNoiseMs": 1,
+      "source": "R-06 / research.md §R-06 and Gate A raw/us5-ssr-ws-p99.json"
+    },
+    "gateBPivotObserved": false,
+    "recommendedAction": "No isolation pivot; record criteria and re-measure on Gate B streaming SSR load in Gate D.",
+    "verdict": "Defer"
+  }
+}
