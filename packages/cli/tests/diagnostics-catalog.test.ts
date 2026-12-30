@@ -19,11 +19,12 @@ const ALL_EXPECTED_CODES: VeloraErrorCode[] = [
   'VELORA_SCHEMA_INVALID',
   'VELORA_SECRET_LEAK',
   'VELORA_SEO_MISSING',
+  'VELORA_SERVICE_UNAVAILABLE',
   'VELORA_TEST_FAILED',
 ];
 
 describe('Gate C US2 — Diagnostics Catalog', () => {
-  it('registers all 16 VeloraErrorCode values with complete metadata', () => {
+  it('registers all 17 VeloraErrorCode values with complete metadata', () => {
     const entries = listDiagnosticCatalog();
     expect(entries.length).toBe(ALL_EXPECTED_CODES.length);
     expect(entries.map((e) => e.code)).toEqual(ALL_EXPECTED_CODES);
@@ -45,11 +46,12 @@ describe('Gate C US2 — Diagnostics Catalog', () => {
     expect(full.command).toBe('diagnostics');
     expect(full.status).toBe('pass');
     expect(full.exitCode).toBe(0);
-    expect(full.summary.totalCodes).toBe(16);
+    expect(full.summary.totalCodes).toBe(17);
 
     const single = await runCli({ command: 'diagnostics', json: true, code: 'VELORA_BOUNDARY_VIOLATION' });
     expect(single.exitCode).toBe(0);
     expect(getDiagnosticCatalogEntry('VELORA_BOUNDARY_VIOLATION')?.sinceGate).toBe('B');
+    expect(getDiagnosticCatalogEntry('VELORA_SERVICE_UNAVAILABLE')?.sinceGate).toBe('D');
   });
 
   it('exits with code 2 for unknown diagnostic code', () => {

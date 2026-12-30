@@ -167,6 +167,15 @@ export const DIAGNOSTIC_CATALOG: Readonly<Record<VeloraErrorCode, DiagnosticCata
     hint: 'Populate config.seo with non-empty title, description, and canonical values.',
     sinceGate: 'C',
   },
+  VELORA_SERVICE_UNAVAILABLE: {
+    code: 'VELORA_SERVICE_UNAVAILABLE',
+    severity: 'error',
+    category: 'realtime',
+    summary: 'Realtime upgrade or stream rejected because the server is draining for shutdown.',
+    cause: 'A new WebSocket upgrade or SSE request arrived after shutdown draining began.',
+    hint: 'Retry with backoff against a healthy instance after respecting the Retry-After header.',
+    sinceGate: 'D',
+  },
   VELORA_TEST_FAILED: {
     code: 'VELORA_TEST_FAILED',
     severity: 'error',

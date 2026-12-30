@@ -15,5 +15,5 @@
 ## Evaluation
 - **Trade-offs**: Dropping frames on slow consumers trades guaranteed delivery for bounded memory and process stability.
 - **Criteria & Budget**: T10 passes; zero uncaught exceptions.
-- **Risks**: Synthetic unit test covers slow-consumer burst deterministically; real TCP slow-reader soak under kernel buffer saturation is `NOT RUN` (deferred to post-MVP production soak).
+- **Risks**: Unit test covers slow-consumer burst deterministically; real TCP slow-reader soak under kernel buffer saturation was subsequently run on `2026-12-30` ([`supplemental-ws-slow-reader.json`](../linux-x64-bun150/raw/supplemental-ws-slow-reader.json): `25/25` `1013` evictions, peak `68,105 B`, healthy RTT `1.996 ms`, `0` leaks).
 - **Verdict**: **Pass**

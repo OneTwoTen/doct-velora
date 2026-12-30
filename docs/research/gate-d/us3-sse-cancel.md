@@ -2,12 +2,12 @@
 
 ## Documentation
 - **API**: `defineSseChannel`, `registerSseChannel`, `formatSseEvent` in [`packages/transport-elysia/src/realtime.ts`](../../../packages/transport-elysia/src/realtime.ts).
-- **Flow**: Validates `delivery: 'local'` → rejects with `503` when draining → evaluates `PolicyHook` **before** streaming starts (returns `401`/`403` JSON `policyDenial`) → sets `content-type: text/event-stream; charset=utf-8`, `cache-control: no-cache, no-transform`, `x-accel-buffering: no` → runs cleanup **exactly once** on abort, cancel, close, or error.
-- **Limits**: Direct loopback only; reverse-proxy buffering behavior is `NOT RUN`.
+- **Flow**: Validates `delivery: 'local'` → rejects with `503` when draining (both pre-auth and post-auth) → evaluates `PolicyHook` **before** streaming starts (returns `401`/`403` JSON `policyDenial`) → sets `content-type: text/event-stream; charset=utf-8`, `cache-control: no-cache, no-transform`, `x-accel-buffering: no` → runs cleanup **exactly once** on abort, cancel, close, or error, deferring `cleanupPromise` resolution until async `onSubscribe` settles and any late cleanup callback completes (`2026-12-30`).
+- **Limits**: Loopback `nginx/1.24.0` verified in PR #10; external managed proxies/CDNs (Cloudflare, ALB, older nginx) remain `NOT RUN`.
 - **Repro**: `PATH="$HOME/.bun/bin:$PATH" bun test packages/transport-elysia/tests/realtime-sse.test.ts`
 
 ## Tests
-- `packages/transport-elysia/tests/realtime-sse.test.ts`: non-local delivery rejection, CRLF injection stripping in `formatSseEvent`, pre-stream `401`/`403` JSON denial, ordered SSE stream delivery, exact-once cleanup on abort with `clearInterval`.
+- `packages/transport-elysia/tests/realtime-sse.test.ts`: non-local delivery rejection, CRLF injection stripping in `formatSseEvent`, pre-stream `401`/`403` JSON denial, ordered SSE stream delivery, exact-once cleanup on abort with `clearInterval`, and waiting for late async `userCleanup` when shutdown aborts before `onSubscribe` resolves.
 
 ## Benchmarks
 - [`raw/r8-sse.json`](raw/r8-sse.json) (Bun `1.5.0`, Linux x64, `160` sessions incl. `10` warm-up):
@@ -17,5 +17,5 @@
 ## Evaluation
 - **Trade-offs**: `+0.039 ms` p50 TTFE overhead for pre-stream auth, draining check, and exact-once abort lifecycle guarantees.
 - **Criteria & Budget**: Exact-once cleanup parity holds (`160/160`, `0` leaked streams).
-- **Risks**: Reverse-proxy buffering (`nginx`/`Cloudflare`) is `NOT RUN`; header `x-accel-buffering: no` is set proactively.
+- **Risks**: Loopback `nginx/1.24.0` incremental streaming + abort cleanup verified ([`supplemental-sse-nginx.json`](../linux-x64-bun150/raw/supplemental-sse-nginx.json)); external managed proxies/CDNs remain `NOT RUN`. Header `x-accel-buffering: no` is set proactively.
 - **Verdict**: **Pass**

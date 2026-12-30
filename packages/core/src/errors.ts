@@ -18,7 +18,8 @@ export type VeloraErrorCode =
   | 'VELORA_SCHEMA_INVALID'
   | 'VELORA_BACKPRESSURE_TIMEOUT'
   | 'VELORA_PERF_BUDGET_EXCEEDED'
-  | 'VELORA_CONTEXT_SCOPE_INVALID';
+  | 'VELORA_CONTEXT_SCOPE_INVALID'
+  | 'VELORA_SERVICE_UNAVAILABLE';
 
 export interface StructuredRouteError {
   readonly code:
@@ -68,7 +69,8 @@ export interface GenericDiagnostic {
     | 'VELORA_SCHEMA_INVALID'
     | 'VELORA_BACKPRESSURE_TIMEOUT'
     | 'VELORA_PERF_BUDGET_EXCEEDED'
-    | 'VELORA_CONTEXT_SCOPE_INVALID';
+    | 'VELORA_CONTEXT_SCOPE_INVALID'
+    | 'VELORA_SERVICE_UNAVAILABLE';
   readonly severity: 'error' | 'warning';
   readonly file: string | null;
   readonly line: number | null;

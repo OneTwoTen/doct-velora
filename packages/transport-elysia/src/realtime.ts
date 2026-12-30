@@ -351,10 +351,26 @@ function adaptBackpressureSocket(ws: ElysiaWsLike): BackpressureSocket {
   };
 }
 
+function drainingResponse(): Response {
+  return new Response(
+    JSON.stringify({
+      code: 'VELORA_SERVICE_UNAVAILABLE',
+      message: 'Server is draining for shutdown.',
+    }),
+    {
+      status: 503,
+      headers: {
+        'content-type': 'application/json; charset=utf-8',
+        'retry-after': '1',
+      },
+    },
+  );
+}
+
 /**
  * Register a hardened WebSocket channel on a VeloraApp using Elysia native `.ws()`.
- * Enforces explicit local delivery, ws.open policy check, message schema validation,
- * bounded backpressure, and graceful shutdown tracking.
+ * Enforces explicit local delivery, draining 503 rejection, ws.open policy check,
+ * message schema validation, bounded backpressure, and graceful shutdown tracking.
  */
 export function registerWsChannel<TMessage = unknown>(
   app: VeloraApp,
@@ -382,6 +398,18 @@ export function registerWsChannel<TMessage = unknown>(
   const connections = new WeakMap<object, ConnRecord>();
   const getSocketKey = (ws: ElysiaWsLike): object => (ws.raw as object | undefined) ?? (ws as object);
 
+  const rejectDrainingOpen = (socket: BackpressureSocket, state: SocketBackpressureState): void => {
+    state.closed = true;
+    socket.send(
+      JSON.stringify({
+        type: 'error',
+        code: 'VELORA_SERVICE_UNAVAILABLE',
+        message: 'Server is draining for shutdown.',
+      }),
+    );
+    socket.close(1001, 'Server shutting down');
+  };
+
   const finalize = (ws: ElysiaWsLike, code: number, reason: string): void => {
     const rec = connections.get(getSocketKey(ws));
     if (rec === undefined || rec.closedOnce) {
@@ -401,6 +429,11 @@ export function registerWsChannel<TMessage = unknown>(
     maxPayloadLength: policy.maxPayloadLength,
     backpressureLimit: policy.backpressureLimit,
     closeOnBackpressureLimit: false,
+    beforeHandle() {
+      if (app.realtime.isDraining()) {
+        return drainingResponse();
+      }
+    },
     async open(rawWs) {
       const ws = rawWs as unknown as ElysiaWsLike;
       const socket = adaptBackpressureSocket(ws);
@@ -411,14 +444,7 @@ export function registerWsChannel<TMessage = unknown>(
       };
 
       if (app.realtime.isDraining()) {
-        socket.send(
-          JSON.stringify({
-            type: 'error',
-            code: 'VELORA_SERVICE_UNAVAILABLE',
-            message: 'Server is draining for shutdown.',
-          }),
-        );
-        socket.close(1001, 'Server shutting down');
+        rejectDrainingOpen(socket, state);
         return;
       }
 
@@ -471,6 +497,13 @@ export function registerWsChannel<TMessage = unknown>(
           resolveClosed();
           return;
         }
+      }
+
+      // Re-check draining after async principal/policy resolution to avoid registering post-drain.
+      if (app.realtime.isDraining()) {
+        rejectDrainingOpen(socket, state);
+        resolveClosed();
+        return;
       }
 
       const unregister = app.realtime.trackWs({
@@ -632,19 +665,7 @@ export function registerSseChannel(
   app.elysia.get(definition.path, async ({ request }) => {
     if (app.realtime.isDraining()) {
       metrics.drainingRejections += 1;
-      return new Response(
-        JSON.stringify({
-          code: 'VELORA_SERVICE_UNAVAILABLE',
-          message: 'Server is draining for shutdown.',
-        }),
-        {
-          status: 503,
-          headers: {
-            'content-type': 'application/json; charset=utf-8',
-            'retry-after': '1',
-          },
-        },
-      );
+      return drainingResponse();
     }
 
     const principal = definition.resolvePrincipal
@@ -668,18 +689,43 @@ export function registerSseChannel(
       }
     }
 
+    // Re-check draining after async principal/policy resolution to avoid registering post-drain.
+    if (app.realtime.isDraining()) {
+      metrics.drainingRejections += 1;
+      return drainingResponse();
+    }
+
     const abortController = new AbortController();
     let cleanedUp = false;
     let streamClosed = false;
+    let subscribeSettled = false;
     let userCleanup: (() => void | Promise<void>) | undefined;
+    let userCleanupPromise: Promise<void> | undefined;
     let unregister: (() => void) | undefined;
     let resolveCleanup!: () => void;
     const cleanupPromise = new Promise<void>((resolve) => {
       resolveCleanup = resolve;
     });
 
+    const finalizeUserCleanup = (): Promise<void> => {
+      if (userCleanupPromise !== undefined) {
+        return userCleanupPromise;
+      }
+      userCleanupPromise = (async () => {
+        try {
+          await userCleanup?.();
+        } finally {
+          resolveCleanup();
+        }
+      })();
+      return userCleanupPromise;
+    };
+
     const runCleanup = async (): Promise<void> => {
       if (cleanedUp) {
+        if (subscribeSettled) {
+          await finalizeUserCleanup();
+        }
         return;
       }
       cleanedUp = true;
@@ -687,10 +733,8 @@ export function registerSseChannel(
       metrics.activeStreams = Math.max(0, metrics.activeStreams - 1);
       unregister?.();
       request.signal.removeEventListener('abort', onRequestAbort);
-      try {
-        await userCleanup?.();
-      } finally {
-        resolveCleanup();
+      if (subscribeSettled) {
+        await finalizeUserCleanup();
       }
     };
 
@@ -705,6 +749,18 @@ export function registerSseChannel(
 
     const stream = new ReadableStream<Uint8Array>({
       async start(controller) {
+        if (cleanedUp || request.signal.aborted || abortController.signal.aborted) {
+          streamClosed = true;
+          subscribeSettled = true;
+          try {
+            controller.close();
+          } catch {
+            // Already closed.
+          }
+          await runCleanup();
+          return;
+        }
+
         metrics.activeStreams += 1;
         unregister = app.realtime.trackSse({
           abort() {
@@ -760,10 +816,6 @@ export function registerSseChannel(
           const maybeCleanup = await definition.onSubscribe(ctx);
           if (typeof maybeCleanup === 'function') {
             userCleanup = maybeCleanup;
-            if (cleanedUp) {
-              // Abort arrived before onSubscribe resolved; invoke cleanup immediately once.
-              await userCleanup();
-            }
           }
         } catch {
           streamClosed = true;
@@ -772,7 +824,16 @@ export function registerSseChannel(
           } catch {
             // Ignore.
           }
-          await runCleanup();
+          if (!cleanedUp) {
+            subscribeSettled = true;
+            await runCleanup();
+            return;
+          }
+        } finally {
+          subscribeSettled = true;
+          if (cleanedUp) {
+            await finalizeUserCleanup();
+          }
         }
       },
       async cancel() {
