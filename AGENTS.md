@@ -62,6 +62,11 @@ abort cleanup), graceful shutdown drain (`T11`: `app.shutdown()`, `RealtimeRegis
   explicit `Pass` / `Adjust` / `Defer` / `Reject` conclusion).
 - Do not modify `docs/research/` or `docs/adr/` unless a task explicitly calls for a
   research note or ADR.
+- **No npm publish**: Do NOT publish `doct-velora` or any `@doct-velora/*` package to npm
+  during this phase until the user explicitly requests it.
+- **100% Bun toolchain (ADR-13 / ADR-14)**: Do NOT add `actions/setup-node` or invoke the
+  `node` binary anywhere in scripts, tests, docs, or CI; run Vite/VitePress via
+  `bun --bun --no-env-file ./node_modules/...`. (`node:*` imports are Bun built-in APIs.)
 
 ## Verification Expectations
 

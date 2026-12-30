@@ -6,12 +6,12 @@ Trang này tổng hợp các lệnh thiết lập và kiểm chứng từ `packa
 
 | Thành phần | Phiên bản | Cách kiểm tra |
 | --- | --- | --- |
-| Bun | `1.5.0` (ADR-12, ADR-13, Hiến pháp `v1.1.1`) | `bun --version` |
-| Vite | `8.4.6` (chạy trực tiếp bằng Bun qua `--no-env-file`) | pin trong `bun.lock` / fixture |
+| Bun | `1.5.0` (ADR-12, ADR-13, ADR-14, Hiến pháp `v1.1.1`) | `bun --version` |
+| Vite | `8.4.6` (chạy trực tiếp bằng Bun qua `--bun --no-env-file`) | pin trong `bun.lock` / fixture |
 | TypeScript | `7.1.2` | `bunx tsc --version` |
 | Playwright Chromium | `1.66.1`, Chromium `v1260` | `bunx playwright install chromium` |
 
-> **Lưu ý ADR-13**: Velora hiện dùng toolchain **100% Bun**. Lệnh build Vite chạy qua `bun --bun --no-env-file ./node_modules/vite/bin/vite.js build` để tránh Bun tự nạp `.env` trùng lặp với Vite. Lưu ý: Vite dev server và HMR trên Bun `1.5.0` vẫn đang chờ kiểm chứng riêng.
+> **Lưu ý ADR-13 / ADR-14**: Velora dùng toolchain **100% Bun** — không yêu cầu cài đặt Node.js (kể cả VitePress docs và `spikes/gate-a/`). Lệnh build Vite/VitePress chạy qua `bun --bun --no-env-file ./node_modules/...` để tránh Bun tự nạp `.env` trùng lặp. Lưu ý: các import `node:*` (`node:fs`, `node:path`, ...) là API chuẩn tích hợp sẵn trong Bun. Vite dev server và HMR trên Bun `1.5.0` vẫn đang chờ kiểm chứng riêng.
 
 ## Cài đặt
 
@@ -28,7 +28,7 @@ bun run typecheck
 bun run test
 ```
 
-`typecheck` chạy `tsc --noEmit` cho root và từng workspace (`core`, `transport-elysia`, `renderer-react`, `cli`, `examples/gate-b-fixture`); `test` chạy `bun test` trên bốn thư mục `packages/*/tests`.
+`typecheck` chạy `tsc --noEmit` cho root và từng workspace/fixture (`core`, `transport-elysia`, `renderer-react`, `cli`, `examples/gate-b-fixture`, `examples/gate-c-fixture`, `examples/gate-d-fixture`); `test` chạy `bun test` trên bốn thư mục `packages/*/tests` và `examples/gate-c-fixture/tests`.
 
 ## Kiểm chứng end-to-end Gate B (T1–T8)
 
@@ -49,6 +49,28 @@ bun run build:vite
 bun run build:bun
 bun run sbom:audit
 ```
+
+### Gate C — AI-DX CLI & Ablation
+
+```bash
+bun run doct-velora context --json
+bun run doct-velora diagnostics --json
+bun run doct-velora check --format ndjson
+bun test examples/gate-c-fixture/tests
+```
+
+Xem chi tiết và kết quả benchmark tại [Gate C Evidence](/research/gate-c/evidence) (live LLM ablation hiện `NOT RUN` / `INCONCLUSIVE`).
+
+### Gate D — Realtime Hardening (`T9`–`T11`, `R7`–`R9`)
+
+```bash
+bun test packages/transport-elysia/tests
+bun run examples/gate-d-fixture/bench/r7-ws.ts
+bun run examples/gate-d-fixture/bench/r8-sse.ts
+bun run examples/gate-d-fixture/bench/r9-mixed-load.ts
+```
+
+Xem chi tiết và dữ liệu thô tại [Gate D Evidence](/research/gate-d/evidence) và `docs/research/gate-d/raw/*.json`.
 
 ### Benchmark & Quality Gate ngân sách
 
@@ -75,4 +97,4 @@ Bản dựng tĩnh phục vụ GitHub Pages tại `https://onetwoten.github.io/d
 
 ## Phân phối & giới hạn
 
-`doct-velora` và `@doct-velora/*` là danh tính đã chốt ([ADR-10](/adr/ADR-10)); **chưa publish lên npm công khai** cho tới khi hoàn tất các bước hành chính claim scope. Không tạo thêm abstraction hay CLI surface ngoài phạm vi Gate B.
+`doct-velora` và `@doct-velora/*` là danh tính đã chốt ([ADR-10](/adr/ADR-10)); toàn bộ package hiện đặt `"private": true` và **chưa publish lên npm công khai** trong giai đoạn này cho tới khi có yêu cầu rõ ràng và hoàn tất các bước hành chính claim scope.

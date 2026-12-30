@@ -22,7 +22,7 @@ Dưới Bun workspaces (`packages/*`, `examples/gate-b-fixture`), danh tính ph�
 | `@doct-velora/core` | Registry route module, renderer interface, quét ranh giới server/client (`scanBoundary`), contract lõi — không phụ thuộc gói nội bộ nào khác. |
 | `@doct-velora/transport-elysia` | Thin adapter bao `elysia@1.4.34`, giữ nguyên escape hatch native của Bun/Elysia. |
 | `@doct-velora/renderer-react` | `VeloraRenderer` trên `react@19.3.1` / `react-dom@19.3.1` với `renderToReadableStream`, SSR streaming & Zero-JS shell. |
-| `@doct-velora/cli` | Bin `doct-velora` với `check`, `test`, `verify` theo contract JSON `schemaVersion: 1`. |
+| `@doct-velora/cli` | Bin `doct-velora` với `context`, `diagnostics`, `check`, `test`, `verify` theo contract JSON/NDJSON `schemaVersion: 1`. |
 
 Chi tiết xem [Kiến trúc & Các gói](/guide/architecture) và [Gate B US6 — Build & Đóng gói](/research/gate-b/us6-packaging).
 
@@ -31,5 +31,7 @@ Chi tiết xem [Kiến trúc & Các gói](/guide/architecture) và [Gate B US6 �
 - **Phase 0 — Nghiên cứu & Kiến trúc**: khảo sát tính khả thi, ma trận quyết định, sơ đồ kiến trúc, kế hoạch benchmark (`docs/research/01-*` … `06-*`).
 - **Gate A — Feasibility Spike**: đã `PASS` sau khi chạy lại trên Bun `1.5.0` (T001–T060); 5 user story US1–US5 có đủ 4 trụ cột, xem [Gate A Evidence](/research/gate-a/evidence).
 - **Gate B — Minimal Framework**: `PASS` (đã tối ưu SSR hot path, chuyển sang toolchain 100% Bun theo [ADR-13](/adr/ADR-13) và hardening P0/P1: `PolicyHook`, hard loader timeout, streaming backpressure/cancel, `Bun.env`/`import.meta.env`/`tsconfig.json` boundary guard, CLI `test`/`verify` tổng quát hóa, benchmark budget gate); xem [Gate B Evidence](/research/gate-b/evidence).
+- **Gate C — AI-DX Slice**: `PASS` (scoped `context` manifest, catalog `VELORA_*` đầy đủ 16 mã, `--format json|ndjson`, T12 loop, ablation scorer; live LLM ablation `NOT RUN` / `INCONCLUSIVE`); xem [Gate C Evidence](/research/gate-c/evidence).
+- **Gate D — Realtime Hardening**: `PASS` (WS `T9`/`T10`: `ws.open` policy, `ws.message` schema validation, bounded backpressure + `drain()` + close `1013`; SSE `R8`: pre-stream auth + exact-once abort cleanup; `T11`: `app.shutdown()`, `RealtimeRegistry`, `attachSignalShutdown`; benchmark `R7`/`R8`/`R9`); xem [Gate D Evidence](/research/gate-d/evidence).
 
 Các quyết định còn mở (ví dụ [ADR-07](/adr/ADR-07), [ADR-08](/adr/ADR-08)) chỉ được chốt khi có PoC/đo lường thực tế. Xem [Bắt đầu nhanh](/guide/quickstart) để chạy bộ kiểm chứng tại local.

@@ -1,9 +1,18 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { join } from 'node:path';
-import React from '../../../packages/renderer-react/node_modules/react';
-import { renderToReadableStream } from '../../../packages/renderer-react/node_modules/react-dom/server';
+import type { createElement as CreateElement } from 'react';
+import type { renderToReadableStream as RenderToReadableStream } from 'react-dom/server';
 import { loadConfig } from '../../../packages/core/src/index';
 import { createApp, registerWsChannel } from '../../../packages/transport-elysia/src/index';
+
+const requireFromRenderer = createRequire(
+  new URL('../../../packages/renderer-react/package.json', import.meta.url),
+);
+const { createElement } = requireFromRenderer('react') as { createElement: typeof CreateElement };
+const { renderToReadableStream } = requireFromRenderer('react-dom/server') as {
+  renderToReadableStream: typeof RenderToReadableStream;
+};
 
 const WS_SAMPLES = 400;
 const SSR_CONCURRENCY = 4;
@@ -25,8 +34,8 @@ function summarize(samples: number[]) {
 }
 
 function SsrPage() {
-  const items = Array.from({ length: 40 }, (_, i) => React.createElement('li', { key: i }, `Item ${i}`));
-  return React.createElement('html', null, React.createElement('body', null, React.createElement('ul', null, items)));
+  const items = Array.from({ length: 40 }, (_, i) => createElement('li', { key: i }, `Item ${i}`));
+  return createElement('html', null, createElement('body', null, createElement('ul', null, items)));
 }
 
 async function sampleWs(url: string, count: number): Promise<number[]> {
@@ -60,7 +69,7 @@ const app = createApp({ config });
 app.native()
   .get('/api/items', () => ({ ok: true, items: [1, 2, 3, 4, 5] }))
   .get('/ssr', async () => {
-    const stream = await renderToReadableStream(React.createElement(SsrPage));
+    const stream = await renderToReadableStream(createElement(SsrPage));
     return new Response(stream, { headers: { 'content-type': 'text/html; charset=utf-8' } });
   });
 

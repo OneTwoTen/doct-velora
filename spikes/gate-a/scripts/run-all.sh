@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Reproducible Gate A end-to-end verification pipeline (Phase 8 / T052–T053).
-# Runs: install, typecheck, Vite build (Node v22.23.1), Bun.build, bun test,
+# Runs: install, typecheck, Vite build (Bun 1.5.0, ADR-14), Bun.build, bun test,
 # Playwright E2E, boundary check (built client assets + live /ssr HTML),
-# and all benchmarks with raw JSON capture. Never invokes `bun --bun vite`.
+# and all benchmarks with raw JSON capture. Uses `--no-env-file` (never bare `bun --bun vite`).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -14,7 +14,7 @@ bun install --frozen-lockfile
 echo "==> 02 typecheck (tsc --noEmit)"
 bun run typecheck
 
-echo "==> 03 vite build (Node v22.23.1)"
+echo "==> 03 vite build (Bun 1.5.0, ADR-14)"
 bun run build:vite
 
 echo "==> 04 bun.build"

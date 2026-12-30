@@ -65,7 +65,7 @@ let bunPreload = '';
 let viteLoadEnv = '';
 try {
   bunPreload = (await Bun.$`bun -e 'console.log(process.env.VELORA_SERVER_SECRET ?? "MISSING")'`.cwd(ROOT).text()).trim();
-  viteLoadEnv = (await Bun.$`node --input-type=module -e 'import {loadEnv} from "vite"; const e=loadEnv("production", process.cwd(), "VITE_"); console.log(JSON.stringify({hasSecret: "VELORA_SERVER_SECRET" in e, keys: Object.keys(e)}));'`.cwd(ROOT).text()).trim();
+  viteLoadEnv = (await Bun.$`bun --bun --no-env-file -e 'import {loadEnv} from "vite"; const e=loadEnv("production", process.cwd(), "VITE_"); console.log(JSON.stringify({hasSecret: "VELORA_SERVER_SECRET" in e, keys: Object.keys(e)}));'`.cwd(ROOT).text()).trim();
 } finally {
   await unlink(envPath);
 }
@@ -74,11 +74,11 @@ const viteTotal = viteFiles.reduce((a, f) => a + f.bytes, 0);
 const bunTotal = bunOutputs.reduce((a, f) => a + f.bytes, 0);
 
 const result = {
-  feature: 'US5 — Vite 8.4.6 vs Bun.build (ADR-02)',
+  feature: 'US5 — Vite 8.4.6 vs Bun.build (ADR-02 / ADR-14)',
   date: new Date().toISOString(),
   environment: {
     bun: Bun.version,
-    node: (await Bun.$`node --version`.text()).trim(),
+    node: 'N/A (100% Bun per ADR-14)',
     os: (await Bun.$`uname -a`.text()).trim(),
     packages: {
       vite: (await Bun.file(resolve(ROOT, 'node_modules/vite/package.json')).json()).version,
@@ -88,7 +88,7 @@ const result = {
     },
   },
   commands: {
-    vite: 'bun run build:vite   # node ./node_modules/vite/bin/vite.js build',
+    vite: 'bun run build:vite   # bun --bun --no-env-file ./node_modules/vite/bin/vite.js build',
     bun: 'bun run build:bun     # bun run scripts/build-bun.ts',
   },
   entrypoints: ['client/entry-csr.tsx', 'client/entry-ssr-hydrate.tsx'],
@@ -100,7 +100,7 @@ const result = {
     files: viteFiles,
     manifestPresent: Object.keys(viteManifest).length > 0,
     manifestEntries: Object.keys(viteManifest),
-    ssrCompatibility: 'Provides .vite/manifest.json consumed by /csr and /ssr; Environment API declared for client+ssr; Node v22.23.1 required; React JSX via @vitejs/plugin-react 6.4.0.',
+    ssrCompatibility: 'Provides .vite/manifest.json consumed by /csr and /ssr; Environment API declared for client+ssr; Bun 1.5.0 with --bun --no-env-file (ADR-14); React JSX via @vitejs/plugin-react 6.4.0.',
   },
   bunBuild: {
     timesMs: bunTimes.map((t) => Number(t.toFixed(2))),

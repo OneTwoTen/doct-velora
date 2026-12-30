@@ -1,0 +1,11 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "paths": {
+      "react": ["../../packages/renderer-react/node_modules/@types/react/index.d.ts"],
+      "react-dom/server": ["../../packages/renderer-react/node_modules/@types/react-dom/server.d.ts"]
+    }
+  },
+  "include": ["bench/**/*"],
+  "exclude": ["dist", "node_modules"]
+}

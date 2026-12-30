@@ -185,7 +185,7 @@ const result = {
   date: new Date().toISOString(),
   environment: {
     bun: Bun.version,
-    node: (await Bun.$`node --version`.text()).trim(),
+    node: 'N/A (100% Bun per ADR-14)',
     os: (await Bun.$`uname -a`.text()).trim(),
     packages: {
       elysia: (await Bun.file(resolve(ROOT, 'node_modules/elysia/package.json')).json()).version,

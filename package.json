@@ -8,12 +8,12 @@
     "doct-velora": "./packages/cli/src/index.ts"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p packages/core/tsconfig.json && tsc --noEmit -p packages/transport-elysia/tsconfig.json && tsc --noEmit -p packages/renderer-react/tsconfig.json && tsc --noEmit -p packages/cli/tsconfig.json && tsc --noEmit -p examples/gate-b-fixture/tsconfig.json && tsc --noEmit -p examples/gate-c-fixture/tsconfig.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p packages/core/tsconfig.json && tsc --noEmit -p packages/transport-elysia/tsconfig.json && tsc --noEmit -p packages/renderer-react/tsconfig.json && tsc --noEmit -p packages/cli/tsconfig.json && tsc --noEmit -p examples/gate-b-fixture/tsconfig.json && tsc --noEmit -p examples/gate-c-fixture/tsconfig.json && tsc --noEmit -p examples/gate-d-fixture/tsconfig.json",
     "test": "bun test packages/core/tests packages/transport-elysia/tests packages/renderer-react/tests packages/cli/tests examples/gate-c-fixture/tests",
     "doct-velora": "bun run ./packages/cli/src/index.ts",
-    "docs:dev": "vitepress dev docs",
-    "docs:build": "vitepress build docs",
-    "docs:preview": "vitepress preview docs"
+    "docs:dev": "bun --bun --no-env-file ./node_modules/vitepress/bin/vitepress.js dev docs",
+    "docs:build": "bun --bun --no-env-file ./node_modules/vitepress/bin/vitepress.js build docs",
+    "docs:preview": "bun --bun --no-env-file ./node_modules/vitepress/bin/vitepress.js preview docs"
   },
   "devDependencies": {
     "@types/bun": "1.5.0",

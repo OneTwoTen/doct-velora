@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 /**
  * ADR-02 comparison: Bun.build on the exact same React 19 client entrypoints
- * as Vite 8.4.6 (`node ./node_modules/vite/bin/vite.js build`).
+ * as Vite 8.4.6 (`bun --bun --no-env-file ./node_modules/vite/bin/vite.js build`, ADR-14).
  * Outputs to dist/bun-client/ for direct wall-time + artifact-size comparison.
  */
 import { mkdir, rm } from 'node:fs/promises';
