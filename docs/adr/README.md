@@ -15,12 +15,12 @@
 | --- | --- | --- | --- |
 | [ADR-01](ADR-01.md) | Core thuần TS + Thin Elysia Adapter với native escape hatch | Accepted (Provisional) | Gate A |
 | [ADR-02](ADR-02.md) | Vite 8 làm bundler mặc định; benchmark `Bun.build` | Accepted (Provisional) | Gate A |
-| [ADR-03](ADR-03.md) | Chiến lược Routing: thin file-based vs TanStack vs React Router v8 | Deferred to Gate A | Gate A |
-| [ADR-04](ADR-04.md) | SSR data loading & streaming serialization | Deferred to Gate A | Gate A |
+| [ADR-03](ADR-03.md) | Chiến lược Routing: thin file-based vs TanStack vs React Router v8 | Deferred to Gate A (cần rà soát chốt chính thức; Gate B đã triển khai thin route registry tĩnh trên Elysia) | Gate A → B |
+| [ADR-04](ADR-04.md) | SSR data loading & streaming serialization | Deferred to Gate A (cần rà soát chốt chính thức; Gate B đã triển khai pre-flight `prepareSsr` + `renderToReadableStream`) | Gate A → B |
 | [ADR-05](ADR-05.md) | Minimal Renderer Interface: React 19 + Zero-JS HTML validation | Accepted (Provisional) | Gate A |
 | [ADR-06](ADR-06.md) | Standard Schema/TypeBox single source of truth + bảo toàn Eden Treaty | Accepted (Provisional) | Gate A |
-| [ADR-07](ADR-07.md) | Realtime broker & process isolation | Deferred to Gate A/B | Gate A → B |
-| [ADR-08](ADR-08.md) | Context manifest: AST/compiler vs runtime registration | Deferred to Gate B | Gate B |
+| [ADR-07](ADR-07.md) | Realtime broker & process isolation | **Accepted** (`2026-12-30`) — giữ single-process Elysia `.ws()` + SSE cho local-only MVP | Gate D |
+| [ADR-08](ADR-08.md) | Context manifest: AST/compiler vs runtime registration | Deferred to Gate B (cần rà soát chốt chính thức; Gate B/C đã dùng AST scan compile-time + runtime registry tách biệt) | Gate B → C |
 | [ADR-09](ADR-09.md) | Contract CLI JSON/NDJSON deterministic + mã `VELORA_*` ổn định | Accepted (Provisional) | Gate A |
 | [ADR-10](ADR-10.md) | Chốt tên phân phối `doct-velora` (`@doct-velora/*`) | **Accepted** (`2026-12-29`) — naming blocker đóng | Ngay |
 | [ADR-11](ADR-11.md) | Bắt buộc 4 trụ cột hoàn thiện cho mọi đầu mục tính năng (Tài liệu, Test, Benchmark, Đánh giá) | **Accepted** (`2026-12-29`) — Constitution `v1.0.0` → `v1.1.0` | Ngay |

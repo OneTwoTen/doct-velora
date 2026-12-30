@@ -16,6 +16,8 @@ const textEncoder = new TextEncoder();
 const htmlHeaders = { 'content-type': 'text/html; charset=utf-8' } as const;
 const jsonHeaders = { 'content-type': 'application/json; charset=utf-8' } as const;
 const ssrErrorComment = '<!-- VELORA_SSR_ERROR -->';
+const ssrErrorBytes = textEncoder.encode(ssrErrorComment);
+const timeoutSentinel = Symbol('velora-loader-timeout');
 
 interface ShellFragments {
   readonly opening: Uint8Array;
@@ -112,7 +114,6 @@ export async function prepareSsr(
 
   const timeoutMs = route.config.loaderTimeoutMs ?? ctx.config.loaderTimeoutMs ?? 5000;
   const controller = new AbortController();
-  const timeoutSentinel = Symbol('velora-loader-timeout');
   let timedOut = false;
   const onRequestAbort = () => controller.abort(request.signal.reason ?? 'velora-request-aborted');
   if (request.signal.aborted) {
@@ -230,7 +231,7 @@ export function createReactRenderer(options: {
       const finalize = (controller: ReadableStreamDefaultController<Uint8Array>) => {
         request.signal.removeEventListener('abort', onRequestAbort);
         if (cancelled) return;
-        if (failed) controller.enqueue(textEncoder.encode(ssrErrorComment));
+        if (failed) controller.enqueue(ssrErrorBytes);
         if (payloadClosing !== undefined) controller.enqueue(payloadClosing);
         controller.enqueue(fragments.closing);
         controller.close();
@@ -246,7 +247,6 @@ export function createReactRenderer(options: {
           if (!openingSent) {
             openingSent = true;
             controller.enqueue(fragments.opening);
-            return;
           }
           if (reader === null && !streamFinished) {
             try {

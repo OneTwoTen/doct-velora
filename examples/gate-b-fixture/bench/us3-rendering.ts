@@ -34,7 +34,6 @@ const request = new Request('http://127.0.0.1/home');
 const prepared = await prepareSsr(request, home, { config, principal: null });
 if (!prepared.ok) throw new Error('prepareSsr failed');
 const bareShell = createBareReactShell(home);
-const bareElement = createBareReactElement(home, prepared.context.data);
 
 async function veloraSsr(): Promise<Sample> {
   const started = performance.now();
@@ -55,8 +54,9 @@ async function veloraSsr(): Promise<Sample> {
 
 async function bareReact(): Promise<Sample> {
   const started = performance.now();
-  await home.loader({ request, params: {}, principal: null, signal: new AbortController().signal });
-  const reactStream = await renderToReadableStream(bareElement as Parameters<typeof renderToReadableStream>[0]);
+  const data = await home.loader({ request, params: {}, principal: null, signal: new AbortController().signal });
+  const element = createBareReactElement(home, data);
+  const reactStream = await renderToReadableStream(element as Parameters<typeof renderToReadableStream>[0]);
   const body = new ReadableStream<Uint8Array>({
     async start(controller) {
       controller.enqueue(bareShell.opening);
@@ -105,8 +105,10 @@ const summarizeGroup = (items: readonly Sample[]) => ({
 const { startFixtureServer } = await import('../server/app');
 const veloraHttp = await startFixtureServer({ port: 0, hostname: '127.0.0.1' });
 const bareReactHttpSummary = await runBareReactHttpBaseline(home, prepared.context.data, httpWarmupRuns, httpRuns);
-const bareElysiaApp = new Elysia().get('/home', async () => {
-  const reactStream = await renderToReadableStream(bareElement as Parameters<typeof renderToReadableStream>[0]);
+const bareElysiaApp = new Elysia().get('/home', async ({ request: req }) => {
+  const data = await home.loader({ request: req, params: {}, principal: null, signal: req.signal });
+  const element = createBareReactElement(home, data);
+  const reactStream = await renderToReadableStream(element as Parameters<typeof renderToReadableStream>[0]);
   const body = new ReadableStream<Uint8Array>({
     async start(controller) {
       controller.enqueue(bareShell.opening);
@@ -267,7 +269,10 @@ const report = {
   budgetCheck,
 };
 
-const outputPath = resolve(repoRoot, 'docs/research/gate-b/raw/us3-rendering.json');
+const outFlagIndex = process.argv.indexOf('--out');
+const outputPath = outFlagIndex >= 0 && process.argv[outFlagIndex + 1]
+  ? resolve(process.cwd(), process.argv[outFlagIndex + 1]!)
+  : resolve(repoRoot, 'docs/research/gate-b/raw/us3-rendering.json');
 writeFileSync(outputPath, `${JSON.stringify(report, null, 2)}\n`, 'utf8');
 console.log(`R3 raw → ${outputPath}`);
 console.log(`in-process bare React TTFB p50/p95/p99: ${baselineSummary.ttfb.p50Ms.toFixed(4)} / ${baselineSummary.ttfb.p95Ms.toFixed(4)} / ${baselineSummary.ttfb.p99Ms.toFixed(4)} ms`);

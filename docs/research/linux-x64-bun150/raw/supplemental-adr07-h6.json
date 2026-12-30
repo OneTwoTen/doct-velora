@@ -1,0 +1,147 @@
+{
+  "scenario": "ADR-07 H6: single-process vs isolated-ws process A/B benchmark",
+  "recordedAt": "2026-12-30T11:36:28.497Z",
+  "env": {
+    "bun": "1.5.0",
+    "platform": "linux",
+    "arch": "x64",
+    "command": "PATH=\"$HOME/.bun/bin:$PATH\" bun run docs/research/linux-x64-bun150/scripts/adr07-h6-isolation-ab.ts"
+  },
+  "adr07ThresholdMs": 5,
+  "singleProcess": {
+    "topology": "single-process (SSR + API + WS in 1 Bun process)",
+    "processes": 1,
+    "rssIdleMb": 47.05,
+    "rssLoadMb": 93.98,
+    "wsIdle": {
+      "samples": 600,
+      "p50Ms": 0.0746,
+      "p95Ms": 0.1404,
+      "p99Ms": 0.2771,
+      "minMs": 0.026,
+      "maxMs": 1.8816
+    },
+    "wsAuthHandshake": {
+      "samples": 50,
+      "p50Ms": 0.2623,
+      "p95Ms": 0.7833,
+      "p99Ms": 1.7379,
+      "minMs": 0.1814,
+      "maxMs": 1.7379
+    },
+    "tiers": [
+      {
+        "tier": "light_4ssr_2api_40items",
+        "ssrConcurrency": 4,
+        "apiConcurrency": 2,
+        "itemsCount": 40,
+        "durationSec": 0.471,
+        "ssrCompleted": 1403,
+        "ssrRps": 2980.35,
+        "apiCompleted": 738,
+        "errors": 0,
+        "wsUnderLoad": {
+          "samples": 600,
+          "p50Ms": 0.6407,
+          "p95Ms": 1.9976,
+          "p99Ms": 3.9331,
+          "minMs": 0.0253,
+          "maxMs": 6.4583
+        },
+        "withinAdr07Budget": true
+      },
+      {
+        "tier": "heavy_8ssr_2api_400items",
+        "ssrConcurrency": 8,
+        "apiConcurrency": 2,
+        "itemsCount": 400,
+        "durationSec": 4.673,
+        "ssrCompleted": 4219,
+        "ssrRps": 902.75,
+        "apiCompleted": 612,
+        "errors": 0,
+        "wsUnderLoad": {
+          "samples": 600,
+          "p50Ms": 7.7129,
+          "p95Ms": 11.0677,
+          "p99Ms": 12.5224,
+          "minMs": 4.32,
+          "maxMs": 19.7164
+        },
+        "withinAdr07Budget": false
+      }
+    ]
+  },
+  "isolatedWs": {
+    "topology": "isolated-ws (SSR+API process + separate WS process with shared-token auth)",
+    "processes": 2,
+    "rssIdleMb": 92.68,
+    "rssIdleBreakdownMb": {
+      "ssr": 46.09,
+      "ws": 46.59
+    },
+    "rssLoadMb": 136.79,
+    "rssLoadBreakdownMb": {
+      "ssr": 81.53,
+      "ws": 55.26
+    },
+    "wsIdle": {
+      "samples": 600,
+      "p50Ms": 0.105,
+      "p95Ms": 0.2025,
+      "p99Ms": 0.3047,
+      "minMs": 0.0414,
+      "maxMs": 1.6839
+    },
+    "wsAuthHandshake": {
+      "samples": 50,
+      "p50Ms": 0.4011,
+      "p95Ms": 0.5879,
+      "p99Ms": 1.2401,
+      "minMs": 0.2726,
+      "maxMs": 1.2401
+    },
+    "tiers": [
+      {
+        "tier": "light_4ssr_2api_40items",
+        "ssrConcurrency": 4,
+        "apiConcurrency": 2,
+        "itemsCount": 40,
+        "durationSec": 0.037,
+        "ssrCompleted": 49,
+        "ssrRps": 1320.88,
+        "apiCompleted": 22,
+        "errors": 0,
+        "wsUnderLoad": {
+          "samples": 600,
+          "p50Ms": 0.0369,
+          "p95Ms": 0.1299,
+          "p99Ms": 0.2664,
+          "minMs": 0.0253,
+          "maxMs": 2.6356
+        },
+        "withinAdr07Budget": true
+      },
+      {
+        "tier": "heavy_8ssr_2api_400items",
+        "ssrConcurrency": 8,
+        "apiConcurrency": 2,
+        "itemsCount": 400,
+        "durationSec": 0.027,
+        "ssrCompleted": 16,
+        "ssrRps": 595.81,
+        "apiCompleted": 4,
+        "errors": 0,
+        "wsUnderLoad": {
+          "samples": 600,
+          "p50Ms": 0.0284,
+          "p95Ms": 0.1247,
+          "p99Ms": 0.2898,
+          "minMs": 0.0248,
+          "maxMs": 0.3705
+        },
+        "withinAdr07Budget": true
+      }
+    ]
+  }
+}

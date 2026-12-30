@@ -78,16 +78,17 @@ export async function runBareReactBaseline(route: Readonly<RegisteredRoute>, dat
 /** Loopback HTTP bare React baseline using Bun.serve (R3/R5 T6 real-server workload). */
 export async function runBareReactHttpBaseline(
   route: Readonly<RegisteredRoute>,
-  data: unknown,
+  _data: unknown,
   warmup = 5,
   runs = 40,
 ) {
-  const element = createBareReactElement(route, data);
   const shell = createBareReactShell(route);
   const server = Bun.serve({
     port: 0,
     hostname: '127.0.0.1',
-    async fetch() {
+    async fetch(req) {
+      const data = await route.loader({ request: req, params: {}, principal: null, signal: req.signal });
+      const element = createBareReactElement(route, data);
       const reactStream = await renderToReadableStream(element as Parameters<typeof renderToReadableStream>[0]);
       const body = new ReadableStream<Uint8Array>({
         async start(controller) {
