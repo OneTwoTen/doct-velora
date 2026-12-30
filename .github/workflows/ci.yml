@@ -26,6 +26,7 @@ jobs:
   spec-and-contracts:
     name: Spec and Contracts
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -96,6 +97,7 @@ jobs:
   gate-a-verify:
     name: Gate A Verify
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: spikes/gate-a
@@ -138,6 +140,7 @@ jobs:
   gate-b-verify:
     name: Gate B, C & D Verify
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -168,6 +171,7 @@ jobs:
   docs-build:
     name: Docs Build (VitePress)
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Checkout
         uses: actions/checkout@v4

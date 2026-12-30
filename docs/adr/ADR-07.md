@@ -33,7 +33,7 @@
 **Accepted — giữ Option (1) làm mặc định cho local-only MVP (`delivery: 'local'`).**
 
 - `R9` đạt ngưỡng `≤ 5 ms` trên cả hai lần đo (`2.852 ms` và `4.4462 ms`), và sustained `R9` sau warmup ổn định `2.68–3.90 ms` với `0` lỗi.
-- Tuy nhiên, số liệu Linux x64 Xeon `2.30 GHz` cho thấy **cold/warmup jitter** (`5.4395 ms` aggregate tier 1) và **tải SSR thuần CPU cao** (`20.892 ms` trong Gate A `us5-ssr-ws-p99`) gây spike rõ rệt lên WS p99. Chưa chuyển sang Option (2) vì H6 chưa được đo so sánh trực tiếp, nhưng đã ghi rõ Revisit Trigger cho production mật độ cao.
+- Tuy nhiên, số liệu Linux x64 Xeon `2.30 GHz` cho thấy **cold/warmup jitter** (`5.4395 ms` aggregate tier 1) và **tải SSR thuần CPU cao** (`20.892 ms` trong Gate A `us5-ssr-ws-p99`; `12.5224 ms` vs `0.2898 ms` khi tách process ở H6) gây spike rõ rệt lên WS p99. Chưa chuyển mặc định sang Option (2) cho MVP để tránh nhân đôi RSS (`+45.63 MiB` idle) và độ phức tạp vận hành 2 process; đã xác nhận **Revisit Trigger** bằng số liệu H6 thực tế cho production trộn SSR CPU-bound mật độ cao.
 
 ## Consequences
 
