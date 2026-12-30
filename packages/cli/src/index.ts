@@ -6,6 +6,7 @@ import { runTest } from './commands/test';
 import { runVerify } from './commands/verify';
 import { runContext } from './commands/context';
 import { runDiagnostics } from './commands/diagnostics';
+import { runInit } from './commands/init';
 import { buildNdjsonStream, serializeCliEvent } from './ndjson';
 import type { CliOutputFormat } from './ndjson';
 
@@ -16,6 +17,8 @@ export interface CliInvocation {
   readonly configPath?: string;
   readonly scope?: string;
   readonly code?: string;
+  readonly targetDir?: string;
+  readonly packageName?: string;
   readonly invalidFlag?: boolean;
 }
 
@@ -40,7 +43,7 @@ export async function runCli(invocation: CliInvocation, cwd = process.cwd()): Pr
       file: null,
       line: null,
       message: 'Invalid CLI flag or invocation.',
-      hint: 'Use: doct-velora check|test|verify|context|diagnostics [--json] [--format json|ndjson] [--config <path>] [--scope <path>] [--code <code>]',
+      hint: 'Use: doct-velora check|test|verify|context|diagnostics|init [target-dir] [--name <pkg>] [--json] [--format json|ndjson] [--config <path>] [--scope <path>] [--code <code>]',
     };
     const report = buildReport({
       command: invocation.command,
@@ -51,6 +54,22 @@ export async function runCli(invocation: CliInvocation, cwd = process.cwd()): Pr
       durationMs: performance.now() - started,
     });
     return { report, exitCode: 2, stderrLogs };
+  }
+
+  if (invocation.command === 'init') {
+    const initReport = runInit({
+      cwd,
+      targetDir: invocation.targetDir,
+      name: invocation.packageName,
+    });
+    if (initReport.status === 'invalid') {
+      writeHuman(`doct-velora init: ${initReport.diagnostics[0]?.message ?? 'invalid target'}`);
+    }
+    return {
+      report: initReport as unknown as CliVerificationReport,
+      exitCode: initReport.exitCode,
+      stderrLogs,
+    };
   }
 
   if (invocation.command === 'context') {
@@ -108,7 +127,7 @@ export async function runCli(invocation: CliInvocation, cwd = process.cwd()): Pr
 }
 
 function isKnownCommand(raw: string | undefined): raw is CliCommand {
-  return raw === 'check' || raw === 'test' || raw === 'verify' || raw === 'context' || raw === 'diagnostics';
+  return raw === 'check' || raw === 'test' || raw === 'verify' || raw === 'context' || raw === 'diagnostics' || raw === 'init';
 }
 
 /** Binary entry point: schema v1 JSON by default, or opt-in --format ndjson; human logs on stderr. */
@@ -119,6 +138,8 @@ async function main(argv: readonly string[]): Promise<void> {
   let configPath: string | undefined;
   let scope: string | undefined;
   let code: string | undefined;
+  let targetDir: string | undefined;
+  let packageName: string | undefined;
   let format: CliOutputFormat = 'json';
 
   for (let i = 0; i < rest.length; i += 1) {
@@ -147,6 +168,22 @@ async function main(argv: readonly string[]): Promise<void> {
         code = next;
         i += 1;
       }
+    } else if (flag === '--dir') {
+      const next = rest[i + 1];
+      if (next === undefined || next.startsWith('--')) {
+        invalidFlag = true;
+      } else {
+        targetDir = next;
+        i += 1;
+      }
+    } else if (flag === '--name') {
+      const next = rest[i + 1];
+      if (next === undefined || next.startsWith('--')) {
+        invalidFlag = true;
+      } else {
+        packageName = next;
+        i += 1;
+      }
     } else if (flag === '--format') {
       const next = rest[i + 1];
       if (next === 'json' || next === 'ndjson') {
@@ -158,12 +195,14 @@ async function main(argv: readonly string[]): Promise<void> {
       }
     } else if (flag === '--json') {
       format = 'json';
+    } else if (command === 'init' && flag !== undefined && !flag.startsWith('-') && targetDir === undefined) {
+      targetDir = flag;
     } else {
       invalidFlag = true;
     }
   }
 
-  const result = await runCli({ command, json: true, format, configPath, scope, code, invalidFlag });
+  const result = await runCli({ command, json: true, format, configPath, scope, code, targetDir, packageName, invalidFlag });
   if (format === 'ndjson') {
     const events = buildNdjsonStream({
       command: result.report.command,
@@ -191,5 +230,7 @@ export { runTest } from './commands/test';
 export { runVerify } from './commands/verify';
 export { runContext } from './commands/context';
 export { runDiagnostics } from './commands/diagnostics';
+export { runInit } from './commands/init';
+export type { InitOptions, InitReport } from './commands/init';
 export { buildNdjsonStream, createNdjsonEmitter, serializeCliEvent } from './ndjson';
 export type { CliEvent, CliEventType, CliOutputFormat, NdjsonEmitter } from './ndjson';

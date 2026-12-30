@@ -1,12 +1,12 @@
 {
-  "capturedAt": "2026-12-30T12:04:12.889Z",
+  "capturedAt": "2026-12-30T12:17:01.856Z",
   "bunVersion": "1.5.0",
   "nodeInvoked": false,
-  "docsBuildMs": 11013.34,
-  "docsPreviewStartupMs": 472.3,
-  "docsPreviewShutdownMs": 6.88,
-  "docsDevStartupMs": 1720.08,
-  "docsDevShutdownMs": 63.95,
+  "docsBuildMs": 11550.2,
+  "docsPreviewStartupMs": 321.59,
+  "docsPreviewShutdownMs": 4.22,
+  "docsDevStartupMs": 1580.71,
+  "docsDevShutdownMs": 1009.91,
   "brokenInternalLinks": [],
   "secretLeakCount": 0,
   "exampleViteHmr": {

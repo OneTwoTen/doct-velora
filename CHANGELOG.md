@@ -1,0 +1,31 @@
+# Changelog
+
+All notable changes to **doct-velora** (`@doct-velora/*`) are documented in this file.
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). All packages remain `"private": true` until public alpha readiness checks in [`docs/guide/releasing.md`](docs/guide/releasing.md) are completed and explicitly approved.
+
+## [0.1.0-alpha.0] — Unreleased (`private: true`)
+
+### Added
+- **Gate F (`006-gate-f-starter-dx`)**:
+  - Added deterministic, dependency-free `doct-velora init [target-dir] [--name <pkg>] [--json|--format ndjson]` scaffolder (`packages/cli/src/commands/init.ts`).
+  - Added `CHANGELOG.md` and `docs/guide/releasing.md` alpha release governance checklist.
+  - Added `scripts/verify-init-scaffold.ts` benchmark and `packages/cli/tests/init.test.ts`.
+- **Gate E (`005-gate-e-alpha-readiness`)**:
+  - Verified VitePress `docs:build`, `docs:preview`, and `docs:dev` on Bun `1.5.0` with `0` broken internal links and `0` secret leaks (`scripts/verify-docs-dev.ts`).
+  - Closed `example-vite-hmr-bun150` via headless Chrome + Vite `8.4.6` HMR verification on Bun `1.5.0` (`scripts/verify-example-hmr.ts`).
+  - Added deployment checklist (`docs/guide/deployment.md`) and double-signal shutdown verifier (`scripts/verify-signal-shutdown.ts`).
+  - Added packaging dry-run & isolated consumer smoke test (`scripts/verify-pack-dryrun.ts`) and caught/fixed missing `typescript: 7.1.2` runtime dependency in `@doct-velora/core`.
+  - Added offline ablation closure validator (`scripts/verify-ablation-closure.ts`).
+- **Gate D (`004-gate-d-realtime-hardening`)**:
+  - Hardened local-only WebSocket (`ws.open` policy, `ws.message` schema validation, bounded backpressure, `drain()`, close `1013`), SSE pre-stream auth + exact-once abort cleanup, and graceful shutdown (`app.shutdown()`, `RealtimeRegistry`, `attachSignalShutdown`).
+- **Gate C (`003-gate-c-ai-dx-slice`)**:
+  - Added deterministic `doct-velora context`, authoritative `17`-code `VELORA_*` `doct-velora diagnostics`, and NDJSON streaming output (`--format ndjson`).
+- **Gate B (`002-gate-b-minimal-framework`)**:
+  - Created `@doct-velora/core`, `@doct-velora/transport-elysia`, `@doct-velora/renderer-react`, and `@doct-velora/cli` packages with CSR shell, opt-in hydration (`0B` framework JS when `hydration: false`), AST boundary guard, and 3-layer secret scan.
+- **Gate A (`001-gate-a-feasibility-spike`)**:
+  - Verified Bun + Elysia + React 19 SSR + Vite 8 Environment API feasibility spike (`spikes/gate-a/`).
+
+### Changed
+- Standardized the entire repository toolchain on **100% Bun `1.5.0`** (`ADR-12`, `ADR-13`, `ADR-14`); removed Node.js runtime dependency from CI, docs, and scripts.
+- Finalized **ADR-01–14** as `Accepted` (`docs/adr/README.md`).

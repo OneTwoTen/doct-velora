@@ -74,7 +74,7 @@ export const DEFAULT_CLI_CONFIG: CliConfig = Object.freeze({
   exitCodes: Object.freeze({ pass: 0, fail: 1, invalid: 2 }),
 });
 
-const NAME_PATTERN = /^(?:doct-velora|@doct-velora\/[a-z0-9][a-z0-9-]*)$/;
+const NAME_PATTERN = /^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/;
 
 function assertString(value: unknown, field: string): asserts value is string {
   if (typeof value !== 'string' || value.trim().length === 0) {
