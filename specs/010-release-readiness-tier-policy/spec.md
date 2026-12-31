@@ -16,11 +16,11 @@ A maintainer preparing a beta release must pass the same baseline safety gates a
 
 **Why this priority**: unblocks beta releases while preserving every safety guarantee that can actually be verified locally and by maintainer approval; avoids fabricating external evidence to satisfy an all-rows-`PASS` rule.
 
-**Independent Test**: Run the readiness gate on the current `0.0.1-beta.3` repository fixture with an explicit matching beta approval: baseline checks must require `PASS`, the three external rows may remain `NOT RUN` / `INCONCLUSIVE`, and checklist ownership/trademark items must still require `[x]`; flipping any baseline row to `NOT RUN` or any checklist item to `[ ]` must fail closed.
+**Independent Test**: Run the readiness gate on the current `0.0.1-beta.4` repository fixture with an explicit matching beta approval: baseline checks must require `PASS`, the three external rows may remain `NOT RUN` / `INCONCLUSIVE`, and checklist ownership/trademark items must still require `[x]`; flipping any baseline row to `NOT RUN` or any checklist item to `[ ]` must fail closed.
 
 **Acceptance Scenarios**:
 
-1. **Given** root version `0.0.1-beta.3` (explicit `beta` tier), all baseline checklist items `[x]`, all baseline evidence rows `PASS`, explicit matching approval with beta `releaseTier` and tag `v0.0.1-beta.3`, and the three stable-only rows still `NOT RUN` / `INCONCLUSIVE`, **When** the readiness gate runs before the tag exists, **Then** it passes while the three external statuses remain truthfully unchanged.
+1. **Given** root version `0.0.1-beta.4` (explicit `beta` tier), all baseline checklist items `[x]`, all baseline evidence rows `PASS`, explicit matching approval with beta `releaseTier` and tag `v0.0.1-beta.4`, and the three stable-only rows still `NOT RUN` / `INCONCLUSIVE`, **When** the readiness gate runs before the tag exists, **Then** it passes while the three external statuses remain truthfully unchanged.
 2. **Given** the same beta fixture, **When** any baseline evidence row (`example-vite-hmr-bun150`, `pack-dryrun-consumer`, `beta-publish-config`, `publish.yml` remote CI, `npm-beta` Environment protection) is non-`PASS`, or the scope ownership / trademark checklist item is unchecked, **Then** the gate fails closed.
 3. **Given** a beta fixture whose approval omits `releaseTier`, declares `stable`, or whose root version is not a supported beta or stable semver, **When** the readiness gate runs, **Then** it fails closed.
 
@@ -109,7 +109,7 @@ Evidence-row layout must not be used to bypass tier requirements: moving a canon
 
 | Feature Item | Documentation | Tests | Benchmarks | Evaluation |
 | --- | --- | --- | --- | --- |
-| US1 Beta tier policy | `docs/guide/releasing.md` §5.1, §6; `docs/guide/release-approval.json`; `specs/010-release-readiness-tier-policy/{spec,plan,contracts,quickstart,verification}.md` | `packages/cli/tests/release-readiness.test.ts` | `N/A` (fail-closed release policy; no hot-path change; see `verification.md`) | `specs/010-release-readiness-tier-policy/verification.md` — Pass on policy design; Defer on runtime verification until commands are run |
+| US1 Beta tier policy | `docs/guide/releasing.md` §5.1, §6; `docs/guide/release-approval.json`; root `package.json` Bun typecheck script; `specs/010-release-readiness-tier-policy/{spec,plan,contracts,quickstart,verification}.md` | `packages/cli/tests/release-readiness.test.ts` | `N/A` (fail-closed release policy; no hot-path change; see `verification.md`) | `specs/010-release-readiness-tier-policy/verification.md` — Pass; focused tests and all nine Bun typechecks passed |
 | US2 Stable tier policy | same as US1 | `packages/cli/tests/release-readiness.test.ts` | `N/A` (same reason) | same as US1 |
 | US3 Anti-bypass & post-publish compatibility | `docs/guide/releasing.md` §5.1, §6, §6.1; `docs/guide/post-publish-verification.md` (read-only) | `packages/cli/tests/release-readiness.test.ts`, existing `publish-config.test.ts` / `publish-beta.test.ts` | `N/A` (same reason) | same as US1 |
 

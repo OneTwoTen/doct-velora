@@ -1,6 +1,6 @@
 # Quickstart: Validate the Tier Policy
 
-> Commands below are documented for maintainers; per the current task instruction they were **NOT RUN** during implementation.
+> The focused release checks and the Bun typecheck were run successfully as recorded in [verification.md](./verification.md). The full repository test suite remains unrun.
 
 ## Prerequisites
 - Bun `1.5.0` (pinned ADR-12 / ADR-14), repository checkout with root `package.json` and `docs/guide/`.
@@ -32,5 +32,6 @@
    bun run typecheck
    bun run test
    ```
+   `bun run typecheck` invokes Bun's built-in checker for all nine project tsconfigs through the root `package.json` script; no standalone `tsc` binary or additional dependency is needed.
 
 See [contracts/readiness-tier-policy.md](./contracts/readiness-tier-policy.md) and [verification.md](./verification.md) for the exact policy matrix and run status.

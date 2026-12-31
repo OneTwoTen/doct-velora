@@ -1,6 +1,6 @@
 {
   "name": "doct-velora",
-  "version": "0.0.1-beta.3",
+  "version": "0.0.1-beta.4",
   "private": true,
   "type": "module",
   "workspaces": ["packages/*", "examples/gate-b-fixture", "examples/sample-app"],

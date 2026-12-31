@@ -10,11 +10,11 @@ describe('US6 packaging & license/SBOM contract', () => {
   test('root is doct-velora with acyclic @doct-velora/* workspaces and exact pins', () => {
     const root = readJson('package.json');
     expect(root.name).toBe('doct-velora');
-    expect(root.version).toBe('0.0.1-beta.3');
+    expect(root.version).toBe('0.0.1-beta.4');
     const rootVersion = String(root.version);
     expect((root.bin as Record<string, string>)['doct-velora']).toBe('./packages/cli/src/bin.ts');
     const cli = readJson('packages/cli/package.json');
-    expect(cli.version).toBe('0.0.1-beta.3');
+    expect(cli.version).toBe('0.0.1-beta.4');
     expect((cli.bin as Record<string, string>)['doct-velora']).toBe('./src/bin.ts');
     expect(cli.main).toBe('./src/index.ts');
     for (const pkg of ['core', 'transport-elysia', 'renderer-react', 'cli']) {

@@ -34,7 +34,7 @@ Split the canonical pre-publish evidence policy in `scripts/verify-release-readi
 
 - **I / V / VI**: local-only script, no runtime/boundary/hot-path change; strengthens fail-closed test integrity instead of disabling checks; no secrets or Node/npm binary.
 - **III**: `scripts/verify-release-readiness.ts` emits a deterministic JSON report with explicit `releaseTier`, `requiredEvidenceIds`, `optionalEvidenceIds` and stable `checks` keys.
-- **IV**: no performance or compatibility claim without evidence; `verification.md` reports all commands `NOT RUN` per user instruction.
+- **IV**: no performance or compatibility claim without evidence; `verification.md` records the focused commands that ran, including the Bun typecheck, and labels the full suite / measurements `NOT RUN` or `N/A` with reasons.
 - **VII / VIII**: full Spec Kit chain and 4-pillar completeness matrix below; spec, plan, tasks and verification artifact provided.
 - **Post-design re-check**: pass; preservation of `checkReadinessScript` required tokens verified by static inspection of the planned source, and no gating row/checkbox edits in `docs/guide/releasing.md` (so `checklistSha256` stays `affe010cc0cd...`).
 
@@ -42,7 +42,7 @@ Split the canonical pre-publish evidence policy in `scripts/verify-release-readi
 
 | Feature Item | Documentation | Tests | Benchmarks (scenario, versions, HW/OS, command, raw vs baseline) | Evaluation (trade-offs, criteria/budget, risks, verdict) |
 | --- | --- | --- | --- | --- |
-| US1 Beta tier policy | `docs/guide/releasing.md` §5.1, §6; `docs/guide/release-approval.json`; `specs/010-release-readiness-tier-policy/{spec,plan,research,data-model,contracts,quickstart,verification}.md` | `packages/cli/tests/release-readiness.test.ts` | `N/A` (fail-closed gate; no hot-path/perf claim; exact commands in `verification.md`, `NOT RUN`) | `verification.md` — Pass on policy design and diff review; Defer on runtime verification |
+| US1 Beta tier policy | `docs/guide/releasing.md` §5.1, §6; `docs/guide/release-approval.json`; `package.json` (`typecheck` uses Bun `bun check -p`) and `specs/010-release-readiness-tier-policy/{spec,plan,research,data-model,contracts,quickstart,verification}.md` | `packages/cli/tests/release-readiness.test.ts` | `N/A` (fail-closed gate; no hot-path/perf claim; commands and results in `verification.md`) | `verification.md` — Pass; focused tests and all nine Bun typechecks passed |
 | US2 Stable tier policy | same as US1 | `packages/cli/tests/release-readiness.test.ts` | `N/A` (same reason) | same as US1 |
 | US3 Anti-bypass & post-publish compatibility | `docs/guide/releasing.md` §5.1, §6, §6.1; `docs/guide/post-publish-verification.md` (read-only) | `packages/cli/tests/release-readiness.test.ts`; existing `publish-config.test.ts`, `publish-beta.test.ts` | `N/A` (same reason) | same as US1 |
 
@@ -60,7 +60,7 @@ specs/010-release-readiness-tier-policy/
 ├── contracts/readiness-tier-policy.md  # Phase 1 gate contract
 ├── quickstart.md        # Phase 1 validation guide
 ├── tasks.md             # Phase 2 output (/speckit-tasks)
-└── verification.md      # 4-pillar evidence / commands NOT RUN
+└── verification.md      # 4-pillar evidence / exact command results and NOT RUN items
 ```
 
 ### Source Code (repository root)

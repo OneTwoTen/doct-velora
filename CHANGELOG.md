@@ -4,6 +4,14 @@ All notable changes to **doct-velora** (`@doct-velora/*`) are documented in this
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The four `@doct-velora/*` framework packages declare `publishConfig: { "access": "public", "tag": "beta" }` for beta distribution; the root `doct-velora` and all examples/spikes remain `"private": true`. Public npm publishing is gated by the checklist in [`docs/guide/releasing.md`](docs/guide/releasing.md).
 
+## [0.0.1-beta.4] — 2026-12-31
+
+> Beta release preparation. Aligns root `package.json`, all four `@doct-velora/*` framework packages, workspace example manifests, all internal `@doct-velora/*` pins, and `bun.lock` to `0.0.1-beta.4`; updates `CHANGELOG.md`, `docs/guide/releasing.md`, `docs/guide/release-approval.json` (still `approved: false`), and directly affected release verification artifacts. Preserves the tiered pre-publish readiness gate (`specs/010-release-readiness-tier-policy`), the Bun `bun check -p` typecheck script, and the existing privacy/publish matrix. No npm publish, Git tag/Release creation or mutation, or GitHub Environment/secret change was performed; `v0.0.1-beta.1`, `v0.0.1-beta.2`, and `v0.0.1-beta.3` remain untouched.
+
+### Changed
+- Aligned root, `@doct-velora/*`, workspace example manifests, `bun.lock`, and all internal `@doct-velora/*` dependency pins to **`0.0.1-beta.4`**; updated `CHANGELOG.md`, `docs/guide/releasing.md`, and approval version/tag/checklist hash binding for beta.4. Root/examples/spikes stay `private: true`; the four framework packages keep `publishConfig: { "access": "public", "tag": "beta" }`.
+- Updated release-facing test assertions (`packages/cli/tests/publish-config.test.ts`, `packages/cli/tests/packaging.test.ts`, `packages/cli/tests/release-readiness.test.ts`) and `specs/010-release-readiness-tier-policy/verification.md` for the `0.0.1-beta.4` release baseline without weakening the tiered readiness gate or Bun typecheck script.
+
 ## [0.0.1-beta.3] — 2026-12-31
 
 > Beta release fix. Aligns root, all four `@doct-velora/*` packages, workspace example manifests, internal dependency pins, and `bun.lock` to `0.0.1-beta.3`; fixes the published `doct-velora` executable for Bunx and upgrades `doct-velora init` to generate a real Velora starter with working `/`, `/interactive`, and `/api/health` routes. Verified from packed tarballs outside the monorepo. No npm publish, GitHub Release/tag creation or mutation, or GitHub Environment/secret change was performed; v0.0.1-beta.1 and v0.0.1-beta.2 tags remain untouched.

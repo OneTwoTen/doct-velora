@@ -65,7 +65,7 @@ description: "Task list for feature implementation"
 
 - [X] T008 [P] [US1] (Documentation) Document beta tier policy, baseline vs stable-only evidence and unchanged truthful statuses in `docs/guide/releasing.md` §5.1 and §6 (without editing gating rows/checkboxes)
 - [X] T009 [P] [US1] (Benchmarks) Record `N/A` (fail-closed gate; no hot-path/perf claim) and exact commands as `NOT RUN` in `specs/010-release-readiness-tier-policy/verification.md`
-- [X] T010 [P] [US1] (Evaluation) Record beta trade-offs, criteria check, risks and `Pass` on design / `Defer` on runtime verification in `specs/010-release-readiness-tier-policy/verification.md`
+- [X] T010 [P] [US1] (Evaluation) Record beta trade-offs, criteria check, risks and `Pass` on design and focused runtime verification in `specs/010-release-readiness-tier-policy/verification.md`
 
 **Checkpoint**: US1 independently specified, implemented and test-covered.
 

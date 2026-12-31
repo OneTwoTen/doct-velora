@@ -122,7 +122,7 @@ function makeFixture(options: FixtureOptions = {}): { root: string; guide: strin
   if (options.addPostApprovalCheckbox) {
     pre = pre.replace(
       '### Hành động sau phê duyệt',
-      '- [x] Sau khi merge (maintainer, ngoài phạm vi PR này): push tag mới `v0.0.1-beta.3`\n\n### Hành động sau phê duyệt',
+      `- [x] Sau khi merge (maintainer, ngoài phạm vi PR này): push tag mới \`${EXPECTED_TAG}\`\n\n### Hành động sau phê duyệt`,
     );
   }
   if (options.omitEvidenceId || options.duplicateEvidenceId || options.nonPassEvidenceId) {
@@ -245,7 +245,7 @@ describe('release readiness gate (pre-publish)', () => {
   });
 
   it('derives explicit beta/stable tiers and rejects unsupported versions', () => {
-    expect(deriveReleaseTier('0.0.1-beta.3')).toBe('beta');
+    expect(deriveReleaseTier(VERSION)).toBe('beta');
     expect(deriveReleaseTier('1.0.0')).toBe('stable');
     expect(deriveReleaseTier('0.0.1')).toBe('stable');
     expect(deriveReleaseTier('0.0.1-rc.1')).toBeNull();
