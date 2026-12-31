@@ -42,11 +42,14 @@ Expected: `/api/health` JSON, `/` zero-JS SSR HTML with app title, `/interactive
 ```bash
 bun install --frozen-lockfile
 bun run scripts/verify-publish-config.ts
+bun run scripts/verify-release-readiness.ts   # expected exit 1 until checklist/evidence complete and explicitly approved
 bun run scripts/verify-pack-dryrun.ts --out /tmp/velora-pack.json
 bun run typecheck
 bun run test
 bun test packages/cli/tests/bin-executable.test.ts packages/cli/tests/init-starter-integration.test.ts
 git diff --check
 ```
+
+`bun run scripts/publish-beta.ts --dry-run` and `workflow_dispatch` stay usable while unapproved; tag-push publish and the direct publisher guard require `docs/guide/release-approval.json` (`approved: true`) bound to the current checklist SHA-256, release version and tag (see `docs/guide/releasing.md` §5.1).
 
 See [verification.md](verification.md) for exact recorded commands, statuses, environment, and raw output.

@@ -1,0 +1,9 @@
+{
+  "approvalVersion": 1,
+  "approved": false,
+  "approvedBy": null,
+  "approvedAt": null,
+  "releaseVersion": "0.0.1-beta.3",
+  "tag": "v0.0.1-beta.3",
+  "checklistSha256": "46a134ec8413cc334c11fe4608689c573ee4cdb0fe2af2753406a54151c59197"
+}

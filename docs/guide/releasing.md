@@ -39,10 +39,10 @@ Các cổng Gate E/F/G đã được xác nhận ở các lần phát hành trư
 
 ## 4. Hợp đồng tự động hóa publish beta (`.github/workflows/publish.yml`)
 
-- **Trigger**: push tag `v*beta*`; **`workflow_dispatch` chỉ chạy dry-run** (bước publish thật bị khóa bởi `if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')` và được validator kiểm tra). Validator buộc tên tag khớp chính xác version dẫn xuất từ `package.json` gốc và (trên tag push) commit tag phải bằng `HEAD`.
+- **Trigger**: push tag `v*beta*`; **`workflow_dispatch` chỉ chạy dry-run** (bước readiness gate và bước publish thật đều bị khóa bởi `if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')` và được validator kiểm tra). Validator buộc tên tag khớp chính xác version dẫn xuất từ `package.json` gốc và (trên tag push) commit tag phải bằng `HEAD`.
 - **Environment GitHub `npm-beta` — hướng dẫn bảo vệ (bắt buộc bởi maintainer)**: trước publish thật, maintainer phải cấu hình **required reviewers** trên Environment `npm-beta` và thêm secret **`NPM_TOKEN`** (automation token có quyền publish scope `@doct-velora`, không dùng OTP tương tác) trong Environment đó. Workflow ánh xạ sang `NPM_CONFIG_TOKEN` **chỉ ở bước publish thật** (biến môi trường được [Bun docs](https://bun.com/docs/pm/cli/publish) hỗ trợ); không ghi token vào `.npmrc` hay file repo. **Các công cụ hiện tại không truy cập được cài đặt GitHub Environment**: required reviewers và `NPM_TOKEN` **chưa được cấu hình/xác minh ở phía GitHub**, PR này không giả vờ đã thiết lập.
 - **Toolchain**: `oven-sh/setup-bun@v2` với `bun-version: '1.5.0'`, `permissions: contents: read`, `concurrency: publish-beta`.
-- **Trình tự**: checkout → setup Bun → `bun install --frozen-lockfile` → `scripts/verify-publish-config.ts` → `bun run typecheck` → `bun run test` → `bun run scripts/verify-pack-dryrun.ts --out /tmp/velora-pack.json` → **`bun publish --no-env-file --offline --dry-run --filter "@doct-velora/*" --tag beta --access public`** (token giả `dry-run-validation-placeholder`, không chạm mạng) → (chỉ trên tag push) `bun run scripts/publish-beta.ts` với `NPM_CONFIG_TOKEN` lấy từ `secrets.NPM_TOKEN` của Environment.
+- **Trình tự**: checkout → setup Bun → `bun install --frozen-lockfile` → `scripts/verify-publish-config.ts` → `bun run typecheck` → `bun run test` → `bun run scripts/verify-pack-dryrun.ts --out /tmp/velora-pack.json` → **`bun publish --no-env-file --offline --dry-run --filter "@doct-velora/*" --tag beta --access public`** (token giả `dry-run-validation-placeholder`, không chạm mạng) → (chỉ trên tag push) `bun run scripts/verify-release-readiness.ts` → `bun run scripts/publish-beta.ts` với `NPM_CONFIG_TOKEN` lấy từ `secrets.NPM_TOKEN` của Environment.
 - **Dry-run đầu tiên trên cả 4 package, offline, không cần token thật** (có thể chạy cục bộ):
   ```bash
   NPM_CONFIG_TOKEN=dry-run-validation-placeholder \
@@ -65,6 +65,24 @@ Trước mỗi package, script gọi `GET https://registry.npmjs.org/<name-url-e
 - **Publish lỗi**: ghi rõ package/version, dừng ngay. Chạy lại đúng workflow/tag đó sẽ bỏ qua các version đã lên registry và tiếp tục từ package bị ngắt; không cần tay, không đẩy lại tag, không publish trùng.
 
 Script chỉ dùng `process.execPath` (Bun), `fetch` và `bun publish`; **không gọi `node` hay `npm`**, không log `NPM_CONFIG_TOKEN` (redact trong thông báo lỗi), và có chế độ `--dry-run` offline để kiểm tra cục bộ. Hành vi 200/404/lỗi/fail-closed/resume và guardrail được phủ bởi `packages/cli/tests/publish-beta.test.ts` + `packages/cli/tests/publish-config.test.ts`.
+
+## 5.1 Cổng phê duyệt phát hành (Release Readiness Gate — fail-closed)
+
+`scripts/verify-release-readiness.ts` là cổng chung **fail-closed**, được gọi tại hai điểm:
+
+- Bước điều kiện trong `.github/workflows/publish.yml` **chỉ trên tag push thật** (`if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')`), sau dry-run offline và trước bước publish.
+- Guard trực tiếp đầu tiên trong `scripts/publish-beta.ts` (trước mọi truy vấn registry và `bun publish`), đồng thời yêu cầu `GITHUB_REF` là tag push; chế độ `--dry-run` thoát trước guard này.
+
+Cổng kiểm tra bắt buộc:
+
+1. **7 checklist item** (mục 1–2) và **9 evidence row** (mục 6) phải hiện diện **đúng 1 lần** và đạt trạng thái hoàn tất `[x]` / `PASS` (từ chối thiếu, trùng, chưa tick, `NOT RUN`, `UNVERIFIED`, `INCONCLUSIVE` hoặc bất kỳ giá trị nào khác `PASS`).
+2. Băm `checklistSha256` (SHA-256) được tính lại từ nội dung canonical của toàn bộ checklist item và evidence row (kèm trạng thái); mọi thay đổi nội dung/status làm băm lệch và vô hiệu hóa phê duyệt.
+3. Bản ghi phê duyệt có phiên bản `docs/guide/release-approval.json` (`approvalVersion: 1`) phải có `approved: true`, `approvedBy` (maintainer), `approvedAt` (ISO-8601), `checklistSha256` khớp chính xác băm hiện tại, `releaseVersion` khớp `package.json` gốc (`0.0.1-beta.3`) và `tag` khớp `v0.0.1-beta.3`. **Mặc định `approved: false` → fail closed.**
+4. Trên tag workflow: `GITHUB_REF` phải bằng `refs/tags/v0.0.1-beta.3` và commit tag phải bằng `HEAD`.
+
+`workflow_dispatch`, `bun publish --no-env-file --offline --dry-run ...` và `bun run scripts/publish-beta.ts --dry-run` **không** gọi cổng, nên vẫn dùng được khi release chưa được phê duyệt.
+
+**Kết quả hiện tại (chưa phê duyệt)**: `bun run scripts/verify-release-readiness.ts` → **exit 1** (`3` checkbox chưa `[x]`, `6` evidence row chưa `PASS`, `approved: false`, `checklistSha256: 46a134ec8413cc334c11fe4608689c573ee4cdb0fe2af2753406a54151c59197`). Chỉ sau khi hoàn tất toàn bộ mục 1–2 và 9 bằng chứng, maintainer mới được ghi nhận phê duyệt rõ ràng trong `docs/guide/release-approval.json` (cập nhật `approvedBy`, `approvedAt`, băm mới nhất) rồi chạy lại lệnh trên (và `GITHUB_REF=refs/tags/v0.0.1-beta.3 ...` trên tag push) trước khi phát hành.
 
 ## 6. Các mục bằng chứng cần lưu ý
 
@@ -91,7 +109,7 @@ Script chỉ dùng `process.execPath` (Bun), `fetch` và `bun publish`; **không
 
 | Trụ cột | Trạng thái & bằng chứng |
 | --- | --- |
-| **Tài liệu (Documentation)** | Checklist này, `.github/workflows/publish.yml`, `scripts/publish-beta.ts`, `publishConfig` trên 4 package, `CHANGELOG.md` (entry `0.0.1-beta.3`), `specs/009-beta3-bunx-starter-fix/{spec,plan,research,contracts,quickstart,verification}.md`. |
-| **Test (Testing)** | `bun run test`, `packages/cli/tests/bin-executable.test.ts`, `packages/cli/tests/init-starter-integration.test.ts`, `packages/cli/tests/publish-config.test.ts` + `packages/cli/tests/publish-beta.test.ts`, `scripts/verify-publish-config.ts`, `scripts/verify-pack-dryrun.ts --out /tmp/velora-pack.json`; xem số liệu thực tế trong `specs/009-beta3-bunx-starter-fix/verification.md`. |
+| **Tài liệu (Documentation)** | Checklist này, `docs/guide/release-approval.json`, `.github/workflows/publish.yml`, `scripts/verify-release-readiness.ts`, `scripts/publish-beta.ts`, `publishConfig` trên 4 package, `CHANGELOG.md` (entry `0.0.1-beta.3`), `specs/009-beta3-bunx-starter-fix/{spec,plan,research,contracts,quickstart,verification}.md`. |
+| **Test (Testing)** | `bun run test`, `packages/cli/tests/bin-executable.test.ts`, `packages/cli/tests/init-starter-integration.test.ts`, `packages/cli/tests/publish-config.test.ts` + `packages/cli/tests/publish-beta.test.ts` + `packages/cli/tests/release-readiness.test.ts`, `scripts/verify-publish-config.ts`, `scripts/verify-release-readiness.ts` (kết quả hiện tại: fail closed), `scripts/verify-pack-dryrun.ts --out /tmp/velora-pack.json`; xem số liệu thực tế trong `specs/009-beta3-bunx-starter-fix/verification.md`. |
 | **Benchmark (Benchmarks)** | `N/A` — phát hành/CI, executable fix và starter correctness, không có code hot-path hay yêu cầu đo hiệu năng. Dry-run/packaging/HTTP route checks là kiểm tra chức năng (`exit 0`, không publish), không phải benchmark (Principle IV). |
-| **Đánh giá (Evaluation)** | **Pass (enablement)** / **Defer (actual publish)**: dùng `bun publish` + `scripts/publish-beta.ts` thay `npm publish` để giữ 100% Bun (ADR-13/14); version dẫn xuất duy nhất từ `package.json` gốc tránh hardcode lệch manifest/tag; registry check theo exact name/version + fail-closed + resume giúp phục hồi publish bị ngắt mà không đẩy lại tag; `--offline --dry-run` với token giả và `workflow_dispatch` dry-run-only giảm rủi ro chạy nhầm; Environment secret thay `.npmrc` để tránh lộ token. Rủi ro còn lại: scope `@doct-velora` chưa claim, required reviewers/`NPM_TOKEN` trên `npm-beta` chưa được cấu hình/xác minh, tag `v0.0.1-beta.1` đã tồn tại ở `60a835f`, tag đầu tiên tự nhận thêm `latest`, Bun chưa có provenance, CI từ xa `NOT RUN`. Không có tối ưu hiệu năng nào được tuyên bố (Principle IV). |
+| **Đánh giá (Evaluation)** | **Pass (enablement)** / **Defer (actual publish)**: dùng `bun publish` + `scripts/publish-beta.ts` thay `npm publish` để giữ 100% Bun (ADR-13/14); version dẫn xuất duy nhất từ `package.json` gốc tránh hardcode lệch manifest/tag; cổng readiness fail-closed theo checklist/bằng chứng + phê duyệt phiên bản hóa gắn băm/version/tag ngăn publish khi chưa đủ điều kiện, trong khi dry-run vẫn dùng được; registry check theo exact name/version + fail-closed + resume giúp phục hồi publish bị ngắt mà không đẩy lại tag; `--offline --dry-run` với token giả và `workflow_dispatch` dry-run-only giảm rủi ro chạy nhầm; Environment secret thay `.npmrc` để tránh lộ token. Rủi ro còn lại: scope `@doct-velora` chưa claim, required reviewers/`NPM_TOKEN` trên `npm-beta` chưa được cấu hình/xác minh, tag `v0.0.1-beta.1` đã tồn tại ở `60a835f`, tag đầu tiên tự nhận thêm `latest`, Bun chưa có provenance, CI từ xa `NOT RUN`. Không có tối ưu hiệu năng nào được tuyên bố (Principle IV). |

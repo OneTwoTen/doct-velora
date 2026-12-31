@@ -12,6 +12,7 @@
 | US1 | T014, T016 | T009, T010, T011 | T015 (`N/A` + reason, exact commands) | T017 (`verification.md`, `Pass`) |
 | US2 | T023, T024 | T018, T019, T020, T021 | T025 (`N/A` + reason, exact commands) | T026 (`verification.md`, `Pass`) |
 | US3 | T030, T031 | T028, T029 | T032 (`N/A` + reason, exact commands) | T033 (`verification.md`, `Pass`) |
+| US4 | T036 | T033, T034, T037 | T038 (`N/A` + reason, exact commands) | T039 (`verification.md`, `Pass` gate / `Defer` actual publish) |
 
 ## Phase 1: Setup (Shared Infrastructure)
 
@@ -122,6 +123,32 @@
 - Phase 1 (Setup) → Phase 2 (Foundational) → US1 / US2 / US3 → Phase 6 (Polish)
 - US1 and US2 both depend on T006–T008; US3 depends on US1 + US2 for full packed verification.
 - Within each story: tests first, then implementation, then Docs/Benchmarks/Evaluation deliverables.
+
+## Phase 7: User Story 4 — Fail-closed release readiness gate (Priority: P1)
+
+**Goal**: `beta.3` cannot publish until all checklist items and evidence rows are complete and an explicit versioned approval record bound to the checklist hash, version and tag is recorded; dry-run and `workflow_dispatch` remain usable while unapproved.
+
+**Independent Test**: `bun run scripts/verify-release-readiness.ts` exits `1` on the current guide; synthetic fully approved fixture exits `0`; unchecked/missing/duplicate/non-`PASS`/tampered fixtures exit `1`; failing publisher gate yields zero registry/publish calls; offline dry-run exits `0`.
+
+### Tests for User Story 4 (write FIRST)
+
+- [X] T033 [US4] Add `packages/cli/tests/release-readiness.test.ts` covering current unapproved rejection, synthetic approved success, unchecked/missing/duplicate/non-PASS/tampered checklist and approval rejection, and tag/version/HEAD consistency
+- [X] T034 [US4] Extend `packages/cli/tests/publish-beta.test.ts` so a failing readiness gate causes zero registry checks and zero publish calls, and extend `packages/cli/tests/publish-config.test.ts` for gate presence/condition/order and publisher enforcement
+
+### Implementation for User Story 4
+
+- [X] T035 [US4] Implement fail-closed `scripts/verify-release-readiness.ts` and default `docs/guide/release-approval.json` (`approvalVersion: 1`, `approved: false`, bound to current checklist SHA-256, `0.0.1-beta.3`, `v0.0.1-beta.3`) without changing checklist or evidence statuses
+- [X] T035a [US4] Add conditional tag-push readiness step before publish in `.github/workflows/publish.yml` and direct `checkReleaseReadinessGate` guard in `scripts/publish-beta.ts` (before registry checks/publishing; `--dry-run` allowed)
+- [X] T035b [US4] Update `scripts/verify-publish-config.ts` to assert workflow gate presence/order, publisher gate enforcement and readiness script guardrails
+
+### Completeness Deliverables for User Story 4 (ADR-11)
+
+- [X] T036 [P] [US4] (Documentation) Explain gate, approval schema, expected fail-closed result and maintainer procedure in `docs/guide/releasing.md` §5.1 and extend `specs/009-beta3-bunx-starter-fix/{spec,plan,tasks,verification}.md`
+- [X] T037 [P] [US4] (Tests) Run focused tests, `bun run typecheck`, `bun run test`, `scripts/verify-publish-config.ts`, `scripts/verify-release-readiness.ts`, offline dry-run and `git diff --check`; record exact statuses in `verification.md`
+- [X] T038 [P] [US4] (Benchmarks) Record `N/A` with reason (fail-closed gate; no hot-path change) plus exact commands, versions, environment and statuses in `specs/009-beta3-bunx-starter-fix/verification.md`
+- [X] T039 [P] [US4] (Evaluation) Record `Pass` on gate enforcement and `Defer` on actual publish until explicit approval, including remaining risks, in `specs/009-beta3-bunx-starter-fix/verification.md`
+
+**Checkpoint**: Gate fail-closed on the current release, green on synthetic approval, offline dry-run usable; no tag, publish or GitHub Environment change.
 
 ## Parallel Opportunities
 

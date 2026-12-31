@@ -11,10 +11,15 @@
  * error = fail closed. A failed publish stops immediately; rerunning the
  * script skips versions that are already present and continues.
  *
+ * Real publish requires a fail-closed release readiness gate (see
+ * scripts/verify-release-readiness.ts) checked before any registry query or
+ * publish. Offline `--dry-run` stays allowed while the release is unapproved.
+ *
  * No Node.js binary, no non-Bun package-manager CLI, no real credentials in dry-run mode.
  */
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { verifyReleaseReadiness } from './verify-release-readiness.ts';
 
 export const REGISTRY_BASE = 'https://registry.npmjs.org';
 export const EXPECTED_TAG = 'beta';
@@ -38,9 +43,30 @@ export type RegistryCheck =
   | { status: 'error'; httpStatus?: number; detail: string };
 
 export interface PublisherDeps {
+  gate: () => Promise<PublisherGateResult> | PublisherGateResult;
   checkVersion: (name: string, version: string) => Promise<RegistryCheck>;
   publishOne: (name: string, version: string) => Promise<void>;
   log?: (line: string) => void;
+}
+
+export interface PublisherGateResult {
+  pass: boolean;
+  failures?: string[];
+  error?: string;
+  checklistSha256?: string;
+}
+
+/** Direct publisher guard: requires approved checklist evidence and tag/version/HEAD agreement. */
+export async function checkReleaseReadinessGate(
+  root: string,
+  tagRef?: string,
+): Promise<PublisherGateResult> {
+  const result = await verifyReleaseReadiness({ root, tagRef, requireTagRef: true });
+  return {
+    pass: result.pass,
+    failures: result.failures,
+    checklistSha256: result.checklistSha256,
+  };
 }
 
 export interface PublishStepResult {
@@ -155,6 +181,14 @@ export async function runResumablePublish(
     ...(error ? { error } : {}),
   });
 
+  // Fail-closed guard runs before any registry query or publish invocation.
+  const gate = await deps.gate();
+  if (!gate.pass) {
+    const error = `release readiness gate failed (fail closed): ${gate.error ?? gate.failures?.join('; ') ?? 'release not approved'}`;
+    log(error);
+    return summary(false, error);
+  }
+
   for (const target of targets) {
     const check = await deps.checkVersion(target.name, target.version);
     if (check.status === 'present') {
@@ -224,8 +258,15 @@ async function main(): Promise<void> {
     process.exit(1);
   }
 
+  const readiness = await checkReleaseReadinessGate(root, process.env['GITHUB_REF']);
+  if (!readiness.pass) {
+    console.error(`release readiness gate failed (fail closed): ${readiness.failures?.join('; ') ?? 'release not approved'}`);
+    process.exit(1);
+  }
+
   const targets: PublishTarget[] = PACKAGE_ORDER.map((pkg) => ({ name: pkg.name, version }));
   const result = await runResumablePublish(targets, {
+    gate: () => readiness,
     checkVersion: checkRegistryVersion,
     publishOne: (name) => publishBunPackage(root, name, token),
     log: (line) => console.log(line),

@@ -8,6 +8,7 @@ import {
   EXPECTED_ORDER,
 } from '../../../scripts/verify-publish-config.ts';
 import {
+  checkReleaseReadinessGate,
   checkRegistryVersion,
   deriveRootVersion,
   PACKAGE_ORDER,
@@ -24,6 +25,7 @@ const VERSION = deriveExpectedVersion(ROOT);
 const TARGETS: PublishTarget[] = PACKAGE_ORDER.map((pkg) => ({ name: pkg.name, version: VERSION }));
 
 function makeDeps(options: {
+  gate?: () => { pass: boolean; failures?: string[]; error?: string };
   registry?: (name: string, version: string) => RegistryCheck | Promise<RegistryCheck>;
   publish?: (name: string, version: string) => void | Promise<void>;
 } = {}): PublisherDeps & { checks: string[]; published: string[]; events: string[] } {
@@ -31,6 +33,7 @@ function makeDeps(options: {
   const published: string[] = [];
   const events: string[] = [];
   return {
+    gate: options.gate ?? (() => ({ pass: true })),
     checks,
     published,
     events,
@@ -50,6 +53,24 @@ function makeDeps(options: {
 }
 
 describe('resumable beta publisher', () => {
+  it('enforces the direct readiness gate before any registry or publish call', async () => {
+    const deps = makeDeps({
+      gate: () => ({ pass: false, failures: ['approval: explicit approved:true record is required'] }),
+    });
+    const result = await runResumablePublish(TARGETS, deps);
+    expect(result.pass).toBe(false);
+    expect(result.error).toContain('release readiness gate failed (fail closed)');
+    expect(result.error).toContain('approved:true');
+    expect(result.steps).toEqual([]);
+    expect(deps.checks).toEqual([]);
+    expect(deps.published).toEqual([]);
+    expect(deps.events).toEqual([]);
+
+    const liveGate = await checkReleaseReadinessGate(ROOT, `refs/tags/v${VERSION}`);
+    expect(liveGate.pass).toBe(false);
+    expect(liveGate.failures?.join('\n')).toContain('approved:true');
+  });
+
   it('derives version from root package.json and builds exact registry URLs', () => {
     expect(deriveRootVersion(ROOT)).toBe(VERSION);
     expect(registryVersionUrl('@doct-velora/core', VERSION))
