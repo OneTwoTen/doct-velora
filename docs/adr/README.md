@@ -27,6 +27,7 @@
 | [ADR-12](ADR-12.md) | Nâng cấp runtime nền tảng từ Bun 1.4.x lên Bun 1.5.x (1.5.0) | **Accepted** (`2026-12-29`) — Constitution `v1.1.0` → `v1.1.1` | Gate A → B |
 | [ADR-13](ADR-13.md) | Chạy Vite 8.4.6 trực tiếp trên Bun 1.5.0 với `--no-env-file` (bỏ phụ thuộc Node cho Gate B+) | **Accepted** (`2026-12-29`) — supersedes Node-hosted Vite clause of ADR-02 for Gate B+ | Gate B+ |
 | [ADR-14](ADR-14.md) | Bỏ hoàn toàn runtime Node.js — chuyển toàn bộ CI, VitePress docs và `spikes/gate-a/` sang Bun 1.5.0 | **Accepted** (`2026-12-30`) — extends ADR-13 across entire repo | Toàn repo |
+| [ADR-15](ADR-15.md) | Tự viết minimal client/UI router opt-in cho route `hydration: true` | **Accepted (Provisional)** (`2026-12-30`) — chờ Gate G (`specs/007-gate-g-client-router/`) | Gate G |
 
 ## Nguyên tắc cập nhật
 

@@ -8,10 +8,11 @@ export type { BoundaryConfig, BuildConfig, CliConfig, EnvConfig, VeloraConfig } 
 export { scanBoundary } from './boundary-guard.ts';
 export type { BoundaryScanOptions, BoundaryScanResult } from './boundary-guard.ts';
 export {
+  buildClientRouteManifest,
   createRouteRegistry,
   createRouteRegistryAsync,
 } from './route-registry.ts';
-export type { CreateRouteRegistryOptions } from './route-registry.ts';
+export type { ClientRouteEntry, CreateRouteRegistryOptions, SoftNavPayload } from './route-registry.ts';
 export {
   sanitizeDiagnostic,
   sanitizeDiagnosticText,

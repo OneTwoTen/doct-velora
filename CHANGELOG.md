@@ -7,6 +7,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). All
 ## [0.1.0-alpha.0] — Unreleased (`private: true`)
 
 ### Added
+- **Gate G (`007-gate-g-client-router`, `ADR-15` `Accepted (Provisional)`)**:
+  - Added opt-in minimal client/UI router subpath `@doct-velora/renderer-react/router` (`router-core.ts` `2.58 KB` gzip, `router.tsx` `3.14 KB` gzip excl. React) with `<Link>`, `useRouter()`, `useParams()`, `AbortController` + `latestNavId` race safety, scroll restoration, `#hash`, SEO sync, redirect sanitization, and stale-chunk hard-reload fallback.
+  - Added `buildClientRouteManifest()`, `ClientRouteEntry`, `SoftNavPayload`, and duplicate/invalid param validation (`VELORA_ROUTE_INVALID`) in `@doct-velora/core`.
+  - Added `x-velora-data: 1` soft-nav JSON negotiation, `Vary: x-velora-data, Accept` headers, `ctx.params` forwarding, and guarded `/__velora/data` endpoint in `@doct-velora/transport-elysia`.
+  - Added unit (`packages/renderer-react/tests/router.test.ts`), integration (`packages/transport-elysia/tests/soft-nav.test.ts`), and benchmark (`scripts/verify-client-router.ts`) suites.
 - **Gate F (`006-gate-f-starter-dx`)**:
   - Added deterministic, dependency-free `doct-velora init [target-dir] [--name <pkg>] [--json|--format ndjson]` scaffolder (`packages/cli/src/commands/init.ts`).
   - Added `CHANGELOG.md` and `docs/guide/releasing.md` alpha release governance checklist.
