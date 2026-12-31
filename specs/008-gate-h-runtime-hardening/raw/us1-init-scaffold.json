@@ -1,0 +1,21 @@
+{
+  "capturedAt": "2026-12-31T01:46:52.932Z",
+  "bunVersion": "1.5.0",
+  "nodeInvoked": false,
+  "iterations": 5,
+  "runsMs": [
+    0.96,
+    0.74,
+    0.74,
+    0.71,
+    0.72
+  ],
+  "minMs": 0.71,
+  "medianMs": 0.74,
+  "maxMs": 0.96,
+  "fileCount": 9,
+  "deterministic": true,
+  "downstreamContextExitCode": 0,
+  "downstreamCheckExitCode": 0,
+  "pass": true
+}

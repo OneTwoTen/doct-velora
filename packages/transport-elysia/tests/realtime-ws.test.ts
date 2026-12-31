@@ -196,4 +196,50 @@ describe('Gate D — US1/US2 WebSocket Channel (T9 & T10)', () => {
     expect(metrics.backpressureTimeouts).toBe(1);
     expect(sendWithBackpressure(socket, 'after-close', policy, state, metrics)).toBe('already_closed');
   });
+
+  test('V01: shared policy hook is authoritative for authenticated WS and null denies', async () => {
+    const app = createApp({
+      config: testConfig,
+      policy: ({ principal }) => principal !== null && principal.id === 'allowed',
+    });
+    registerWsChannel(app, {
+      path: '/ws/auth-check',
+      delivery: 'local',
+      policy: 'authenticated',
+      resolvePrincipal(request) {
+        const token = new URL(request.url).searchParams.get('token');
+        if (token === 'allowed') return { id: 'allowed', roles: [] };
+        if (token === 'blocked') return { id: 'blocked', roles: ['admin'] };
+        return null;
+      },
+      onMessage(msg, ctx) {
+        ctx.send(JSON.stringify({ ok: msg }));
+      },
+    });
+
+    const server = await app.listen({ port: 0, hostname: '127.0.0.1' });
+    try {
+      const anonymous = new WebSocket(`ws://127.0.0.1:${server.port}/ws/auth-check`);
+      const anonMsg = JSON.parse(await waitForMessage(anonymous));
+      expect(anonMsg.code).toBe('VELORA_POLICY_DENIED');
+      expect(anonMsg.message).toContain('Authentication is required');
+      expect((await waitForClose(anonymous)).code).toBe(1008);
+
+      const blocked = new WebSocket(`ws://127.0.0.1:${server.port}/ws/auth-check?token=blocked`);
+      const blockedMsg = JSON.parse(await waitForMessage(blocked));
+      expect(blockedMsg.code).toBe('VELORA_POLICY_DENIED');
+      expect(blockedMsg.message).toContain('lacks the required policy');
+      expect((await waitForClose(blocked)).code).toBe(1008);
+
+      const allowed = new WebSocket(`ws://127.0.0.1:${server.port}/ws/auth-check?token=allowed`);
+      await new Promise<void>((resolve) => allowed.addEventListener('open', () => resolve(), { once: true }));
+      const echoPromise = waitForMessage(allowed);
+      allowed.send('ping');
+      expect(JSON.parse(await echoPromise)).toEqual({ ok: 'ping' });
+      allowed.close(1000, 'done');
+      await waitForClose(allowed);
+    } finally {
+      await server.stop();
+    }
+  });
 });

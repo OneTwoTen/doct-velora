@@ -1,3 +1,4 @@
+import { evaluatePolicy } from '@doct-velora/core';
 import { policyDenial } from './auth-policy';
 import type { PolicyHook, Principal } from './auth-policy';
 import type { VeloraApp } from './app';
@@ -482,14 +483,9 @@ export function registerWsChannel<TMessage = unknown>(
       };
 
       if (routePolicy !== 'public') {
-        const status: 401 | 403 = principal === null ? 401 : 403;
-        const allowed =
-          principal !== null &&
-          (hook === undefined
-            ? routePolicy === 'authenticated'
-            : await hook({ principal, policy: routePolicy, request }));
-
-        if (!allowed) {
+        const decision = await evaluatePolicy({ principal, policy: routePolicy, request, policyHook: hook, requireHookForRole: true });
+        if (!decision.allowed) {
+          const status: 401 | 403 = decision.status;
           metrics.policyDenials += 1;
           socket.send(JSON.stringify({ type: 'error', ...policyDenial(status) }));
           state.closed = true;
@@ -633,7 +629,7 @@ export function formatSseEvent(event: SseEvent): string {
   if (event.event !== undefined) {
     out += `event: ${event.event.replace(/[\r\n]/g, '')}\n`;
   }
-  const lines = event.data.split(/\r?\n/);
+  const lines = event.data.split(/\r\n|\r|\n/);
   for (const line of lines) {
     out += `data: ${line}\n`;
   }
@@ -673,14 +669,9 @@ export function registerSseChannel(
       : null;
 
     if (routePolicy !== 'public') {
-      const status: 401 | 403 = principal === null ? 401 : 403;
-      const allowed =
-        principal !== null &&
-        (hook === undefined
-          ? routePolicy === 'authenticated'
-          : await hook({ principal, policy: routePolicy, request }));
-
-      if (!allowed) {
+      const decision = await evaluatePolicy({ principal, policy: routePolicy, request, policyHook: hook, requireHookForRole: true });
+      if (!decision.allowed) {
+        const status: 401 | 403 = decision.status;
         metrics.policyDenials += 1;
         return new Response(JSON.stringify(policyDenial(status)), {
           status,

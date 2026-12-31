@@ -1,14 +1,4 @@
-import type { Principal } from '@doct-velora/core';
-
-export type { Principal };
-
-export interface PolicyHookContext {
-  readonly principal: Readonly<Principal> | null;
-  readonly policy: string;
-  readonly request: Request;
-}
-
-export type PolicyHook = (ctx: PolicyHookContext) => boolean | Promise<boolean>;
+export type { Principal, PolicyHook, PolicyHookContext } from '@doct-velora/core';
 
 export interface PolicyDenial {
   readonly code: 'VELORA_POLICY_DENIED';

@@ -14,6 +14,7 @@ describe('US6 packaging & license/SBOM contract', () => {
     expect(root.devDependencies).toEqual({
       typescript: '7.1.2',
       '@types/bun': '1.5.0',
+      ajv: '8.20.0',
       playwright: '1.66.1',
       vitepress: '1.6.4',
     });

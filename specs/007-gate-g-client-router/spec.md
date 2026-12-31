@@ -2,7 +2,7 @@
 
 **Feature Branch**: `007-gate-g-client-router`  
 **Created**: `2026-12-30`  
-**Status**: `Draft`  
+**Status**: Implemented, **Adjust** pending RTR-B03 ([evidence](../../docs/research/gate-g/evidence.md))
 **Governance**: `.specify/memory/constitution.md` (`v1.1.1`, Principles I–VIII; ADR-01–14 `Accepted`, ADR-15 `Accepted (Provisional)`)  
 **Toolchain**: 100% Bun `1.5.0` (ADR-13 / ADR-14)
 

@@ -2,12 +2,14 @@ import { createElement } from 'react';
 import { renderToReadableStream } from 'react-dom/server';
 import type {
   Principal,
+  PolicyHook,
   RegisteredRoute,
   RenderContext,
   StructuredRouteError,
   VeloraConfig,
   VeloraRenderer,
 } from '@doct-velora/core';
+import { evaluatePolicy } from '@doct-velora/core';
 import { serializePayload } from './csr-shell';
 import { escapeHtml as escapeSeoHtml, precomputeSeoTags } from './seo';
 import { resolveClientAssets } from './vite-environment';
@@ -18,6 +20,7 @@ const jsonHeaders = { 'content-type': 'application/json; charset=utf-8' } as con
 const ssrErrorComment = '<!-- VELORA_SSR_ERROR -->';
 const ssrErrorBytes = textEncoder.encode(ssrErrorComment);
 const timeoutSentinel = Symbol('velora-loader-timeout');
+const requestAbortSentinel = Symbol('velora-request-aborted');
 
 interface ShellFragments {
   readonly opening: Uint8Array;
@@ -66,7 +69,7 @@ export type { StructuredRouteError };
 export interface PrepareSsrContext {
   readonly config: Readonly<VeloraConfig>;
   readonly principal: unknown;
-  readonly policyHook?: unknown;
+  readonly policyHook?: PolicyHook;
   readonly params?: Readonly<Record<string, string>>;
 }
 
@@ -90,51 +93,54 @@ export async function prepareSsr(
   route: Readonly<RegisteredRoute>,
   ctx: PrepareSsrContext,
 ): Promise<PrepareSsrResult> {
-  const policy = route.metadata.policy ?? 'public';
   const principal = (ctx.principal ?? null) as Principal | null;
-  if (policy !== 'public' && principal === null) {
+  const decision = await evaluatePolicy({
+    principal,
+    policy: route.metadata.policy,
+    request,
+    policyHook: ctx.policyHook,
+  });
+  if (!decision.allowed) {
     const error: StructuredRouteError = {
       code: 'VELORA_POLICY_DENIED',
-      status: 401,
-      message: 'Authentication is required for this route.',
-      hint: 'Authenticate through the mounted Elysia auth plugin.',
+      status: decision.status,
+      message: decision.status === 401
+        ? 'Authentication is required for this route.'
+        : 'Principal lacks the required policy for this route.',
+      hint: decision.status === 401
+        ? 'Authenticate through the mounted Elysia auth plugin.'
+        : 'Use a principal with the required policy role.',
     };
     return { ok: false, error, response: errorResponse(error) };
   }
-  if (policy !== 'public' && policy !== 'authenticated') {
-    const hook = ctx.policyHook as ((args: { principal: Principal; policy: string; request: Request }) => boolean | Promise<boolean>) | undefined;
-    const roles = principal?.roles ?? [];
-    const allowed = hook === undefined ? roles.includes(policy) : await hook({ principal: principal!, policy, request });
-    if (!allowed) {
-      const error: StructuredRouteError = {
-        code: 'VELORA_POLICY_DENIED',
-        status: 403,
-        message: 'Principal lacks the required policy for this route.',
-        hint: 'Use a principal with the required policy role.',
-      };
-      return { ok: false, error, response: errorResponse(error) };
-    }
-  }
 
   const timeoutMs = route.config.loaderTimeoutMs ?? ctx.config.loaderTimeoutMs ?? 5000;
-  let controller: AbortController | null = null;
+  const controller = new AbortController();
   let timedOut = false;
   let onRequestAbort: (() => void) | undefined;
   try {
+    if (request.signal.aborted) throw requestAbortSentinel;
     const first = route.loader({
       request,
       params: ctx.params ?? {},
       principal,
-      signal: request.signal,
+      signal: controller.signal,
     });
-    // Sync (non-thenable) loaders need no AbortController, timer, or extra await.
+    // Sync (non-thenable) loaders need no timer, abort listener, or extra await.
     if (typeof (first as PromiseLike<unknown> | null)?.then !== 'function') {
       return { ok: true, context: { config: ctx.config, route, data: first, principal } };
     }
-    controller = new AbortController();
-    onRequestAbort = () => controller!.abort(request.signal.reason ?? 'velora-request-aborted');
+    let rejectOnAbort!: (reason: unknown) => void;
+    const abortPromise = new Promise<never>((_resolve, reject) => {
+      rejectOnAbort = reject;
+    });
+    onRequestAbort = () => {
+      const reason = request.signal.reason ?? 'velora-request-aborted';
+      rejectOnAbort(requestAbortSentinel);
+      controller.abort(reason);
+    };
     if (request.signal.aborted) {
-      controller.abort(request.signal.reason ?? 'velora-request-aborted');
+      onRequestAbort();
     } else {
       request.signal.addEventListener('abort', onRequestAbort, { once: true });
     }
@@ -143,15 +149,13 @@ export async function prepareSsr(
     const timeoutPromise = new Promise<never>((_resolve, reject) => {
       timer = setTimeout(() => {
         timedOut = true;
-        controller!.abort('velora-loader-timeout');
         reject(timeoutSentinel);
+        controller.abort('velora-loader-timeout');
       }, timeoutMs);
     });
-    // Prevent unhandledRejection if the loader rejects after the timeout race settles.
-    loaderPromise.catch(() => {});
     let data: unknown;
     try {
-      data = await Promise.race([loaderPromise, timeoutPromise]);
+      data = await Promise.race([loaderPromise, timeoutPromise, abortPromise]);
     } finally {
       if (timer !== undefined) clearTimeout(timer);
     }
@@ -168,18 +172,14 @@ export async function prepareSsr(
         status: 404,
         message: 'The requested route or resource was not found.',
       };
-    } else if (
-      caught === timeoutSentinel ||
-      timedOut ||
-      (caught instanceof Error && caught.name === 'AbortError' && (controller?.signal.aborted || request.signal.aborted))
-    ) {
+    } else if (caught === timeoutSentinel || timedOut) {
       error = {
         code: 'VELORA_LOADER_TIMEOUT',
         status: 408,
         message: 'The route loader exceeded its declared timeout.',
         hint: 'Reduce loader work or raise loaderTimeoutMs in route config.',
       };
-    } else if (controller?.signal.aborted || request.signal.aborted) {
+    } else if (caught === requestAbortSentinel || controller.signal.aborted || request.signal.aborted) {
       error = {
         code: 'VELORA_LOADER_TIMEOUT',
         status: 408,

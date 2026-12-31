@@ -249,9 +249,21 @@ export function createRouteRegistry(
   const routes: RegisteredRoute[] = [];
   const byKey = new Map<string, RegisteredRoute>();
 
-  const inlineEntries: readonly RouteModule[] = (config.routes ?? []).filter(
-    (entry): entry is RouteModule => typeof entry !== 'function',
-  );
+  const inlineEntries: RouteModule[] = [];
+  for (const [i, entry] of (config.routes ?? []).entries()) {
+    if (typeof entry !== 'function') {
+      inlineEntries.push(entry);
+      continue;
+    }
+    diagnostics.push({
+      code: 'VELORA_ROUTE_INVALID',
+      severity: 'error',
+      file: `<route-factory:${i}>`,
+      line: null,
+      message: `Route factory at index ${i} was skipped by synchronous createRouteRegistry.`,
+      hint: 'Use createRouteRegistryAsync(config) to resolve route factories and glob-based route modules.',
+    });
+  }
   const globFiles = typeof config.routeGlob === 'string'
     ? collectGlobFiles(config.rootDir, config.routeGlob)
     : (config.routeGlob ?? []).flatMap((pattern) => collectGlobFiles(config.rootDir, pattern));

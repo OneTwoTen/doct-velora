@@ -25,7 +25,7 @@ Read `.specify/memory/constitution.md` and the relevant `specs/*/spec.md` before
 
 ## Current Phase
 
-**Gates A–F implemented (`specs/001`–`006`). All ADR-01–14 are `Accepted`.**
+**Gates A–G implemented (`specs/001`–`007`). All ADR-01–14 are `Accepted`.**
 Gate A (`specs/001-gate-a-feasibility-spike/`, `docs/research/gate-a/evidence.md`) **PASS**.
 Gate B (`specs/002-gate-b-minimal-framework/`, `docs/research/gate-b/evidence.md`) **PASS**.
 Gate C (`specs/003-gate-c-ai-dx-slice/`, `docs/research/gate-c/evidence.md`) **PASS**
@@ -42,6 +42,11 @@ shutdown verification (`SIGTERM`+`SIGINT`), packaging dry-run & consumer smoke, 
 Gate F (`specs/006-gate-f-starter-dx/`, `docs/research/gate-f/evidence.md`) **PASS**
 (`private: true`): deterministic `doct-velora init` scaffolder (`0.66 ms` median, `9` files),
 `NAME_PATTERN` widened in `@doct-velora/core` for user apps, `CHANGELOG.md`, and `docs/guide/releasing.md`.
+
+Gate G (`specs/007-gate-g-client-router/`, `docs/research/gate-g/evidence.md`) **Adjust**.
+The opt-in client router is implemented. ADR-15 remains provisional pending the
+RTR-B03 overhead target. Review fixes are tracked in `specs/008-gate-h-runtime-hardening/`.
+These fixes do not change the Gate G exit decision.
 
 ### Agent CLI Workflow (`doct-velora`)
 

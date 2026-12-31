@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { loadConfig } from '../src/config';
-import { createRouteRegistry } from '../src/index';
+import { createRouteRegistry, createRouteRegistryAsync } from '../src/index';
 import type { RouteModule } from '../src/types';
 
 function moduleAt(path: string, extra: Partial<RouteModule> = {}): RouteModule {
@@ -91,5 +91,26 @@ describe('T1 deterministic route registry', () => {
     });
     const registry = createRouteRegistry(config);
     expect(registry.routes[0]?.assetManifest === null || registry.routes[0]?.assetManifest.length === 0).toBe(true);
+  });
+
+  test('V05: sync registry diagnoses skipped route factories and guides to async', async () => {
+    const factory = async () => moduleAt('/factory');
+    const config = loadConfig({
+      name: '@doct-velora/core',
+      rootDir: import.meta.dir,
+      routes: [factory],
+      env: { singleSource: 'bun', exposeToClientPrefix: 'VITE_', forbidInClient: [] },
+    });
+
+    const sync = createRouteRegistry(config);
+    expect(sync.routes).toEqual([]);
+    expect(sync.diagnostics).toHaveLength(1);
+    expect(sync.diagnostics[0]?.code).toBe('VELORA_ROUTE_INVALID');
+    expect(sync.diagnostics[0]?.message).toContain('skipped');
+    expect(sync.diagnostics[0]?.hint).toContain('createRouteRegistryAsync');
+
+    const asyncRegistry = await createRouteRegistryAsync(config);
+    expect(asyncRegistry.diagnostics).toEqual([]);
+    expect(asyncRegistry.routes.map((r) => r.key)).toEqual(['GET:/factory']);
   });
 });

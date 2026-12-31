@@ -331,11 +331,12 @@ try {
   const bioScroll = await page.evaluate(() => window.scrollY);
   checks.push({ id: 'RTR-E05', pass: bioScroll > 100, detail: `bioScroll=${bioScroll}` });
 
-  // RTR-E06: Ctrl+Click opens new tab without navigating current tab
+  // RTR-E06: Ctrl/Cmd+Click opens new tab without navigating current tab
+  // macOS `Control` modifier timed out in Playwright; `ControlOrMeta` selects Meta on macOS.
   await page.goto(`${baseUrl}/`, { waitUntil: 'networkidle' });
   const [newPage] = await Promise.all([
     context.waitForEvent('page'),
-    page.click('#link-fast', { modifiers: ['Control'] }),
+    page.click('#link-fast', { modifiers: ['ControlOrMeta'] }),
   ]);
   await newPage.waitForLoadState('domcontentloaded');
   checks.push({

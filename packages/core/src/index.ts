@@ -7,6 +7,13 @@ export {
 export type { BoundaryConfig, BuildConfig, CliConfig, EnvConfig, VeloraConfig } from './config.ts';
 export { scanBoundary } from './boundary-guard.ts';
 export type { BoundaryScanOptions, BoundaryScanResult } from './boundary-guard.ts';
+export { evaluatePolicy } from './policy.ts';
+export type {
+  PolicyEvaluationInput,
+  PolicyEvaluationResult,
+  PolicyHook,
+  PolicyHookContext,
+} from './policy.ts';
 export {
   buildClientRouteManifest,
   createRouteRegistry,

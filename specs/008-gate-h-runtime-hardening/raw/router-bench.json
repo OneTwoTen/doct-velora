@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 1,
+  "benchmark": "gate-g-client-router",
+  "timestamp": "2026-12-31T01:46:53.085Z",
+  "runtime": {
+    "bun": "1.5.0",
+    "nodeInvoked": false,
+    "platform": "darwin",
+    "arch": "arm64"
+  },
+  "bundleSize": {
+    "routerCore": {
+      "rawBytes": 6825,
+      "gzipBytes": 2643,
+      "gzipKb": 2.58
+    },
+    "routerReactExcludingReact": {
+      "rawBytes": 8405,
+      "gzipBytes": 3212,
+      "gzipKb": 3.14
+    },
+    "budgetGzipBytes": 5120,
+    "withinBudget": true
+  },
+  "zeroJsInvariant": {
+    "staticScriptTagCount": 0,
+    "pass": true
+  },
+  "latency": {
+    "bareElysiaJson": {
+      "runs": 200,
+      "minMs": 0.0246,
+      "medianMs": 0.044,
+      "p95Ms": 0.0637,
+      "maxMs": 0.167
+    },
+    "veloraSoftNavJson": {
+      "runs": 200,
+      "minMs": 0.0286,
+      "medianMs": 0.045,
+      "p95Ms": 0.0612,
+      "maxMs": 0.1145,
+      "payloadBytes": 177
+    },
+    "veloraHardSsrHtml": {
+      "runs": 200,
+      "minMs": 0.0333,
+      "medianMs": 0.0582,
+      "p95Ms": 0.0884,
+      "maxMs": 0.1904,
+      "payloadBytes": 428
+    },
+    "softVsBareMedianOverheadPct": 2.27,
+    "softVsHardMedianSpeedupPct": 22.68
+  },
+  "playwrightE2E": {
+    "status": "NOT RUN (separate script)",
+    "script": "scripts/verify-client-router-e2e.ts",
+    "raw": "docs/research/gate-g/raw/router-e2e.json"
+  }
+}

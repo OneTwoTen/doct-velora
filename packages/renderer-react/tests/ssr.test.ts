@@ -49,6 +49,42 @@ describe('T5 prepareSsr pre-flight status lock-in', () => {
     }
   });
 
+  test('V01: shared evaluator is authoritative for authenticated and denies null before hook', async () => {
+    const protectedRoute = {
+      ...home,
+      metadata: { ...home.metadata, policy: 'authenticated' },
+    };
+    let hookCalls = 0;
+    const policyHook = ({ principal }: { principal: { id: string } | null }) => {
+      hookCalls += 1;
+      return principal?.id === 'allowed';
+    };
+
+    const denied = await prepareSsr(new Request('http://127.0.0.1/home'), protectedRoute, {
+      config,
+      principal: { id: 'blocked', roles: ['user'] },
+      policyHook,
+    });
+    expect(denied.ok).toBe(false);
+    if (!denied.ok) expect(denied.error.status).toBe(403);
+
+    const nullPrincipal = await prepareSsr(new Request('http://127.0.0.1/home'), protectedRoute, {
+      config,
+      principal: null,
+      policyHook: () => true,
+    });
+    expect(nullPrincipal.ok).toBe(false);
+    if (!nullPrincipal.ok) expect(nullPrincipal.error.status).toBe(401);
+
+    const allowed = await prepareSsr(new Request('http://127.0.0.1/home'), protectedRoute, {
+      config,
+      principal: { id: 'allowed', roles: [] },
+      policyHook,
+    });
+    expect(allowed.ok).toBe(true);
+    expect(hookCalls).toBe(2);
+  });
+
   test('403 on authenticated principal lacking required policy', async () => {
     const protectedRoute = {
       ...home,
@@ -278,6 +314,68 @@ describe('US3 hot-path safety and sync/async loader contracts', () => {
       expect(prepared.error.code).toBe('VELORA_LOADER_TIMEOUT');
       expect(prepared.error.status).toBe(408);
     }
+  });
+
+  test('V03: ctx.signal actually aborts on timeout and on client disconnect with cleanup', async () => {
+    const observed: { aborted: boolean; reason: unknown; cleared: boolean } = {
+      aborted: false,
+      reason: undefined,
+      cleared: false,
+    };
+    const timedOutRoute = {
+      ...home,
+      config: { ...home.config, loaderTimeoutMs: 20 },
+      loader: ({ signal }: { signal: AbortSignal }) => new Promise<unknown>((_resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error('loader finished late')), 500);
+        signal.addEventListener('abort', () => {
+          clearTimeout(timer);
+          observed.aborted = signal.aborted;
+          observed.reason = signal.reason;
+          observed.cleared = true;
+          reject(new Error('aborted by signal'));
+        }, { once: true });
+      }),
+    };
+    const timeout = await prepareSsr(new Request('http://127.0.0.1/timeout'), timedOutRoute, {
+      config,
+      principal: null,
+    });
+    expect(timeout.ok).toBe(false);
+    if (!timeout.ok) {
+      expect(timeout.error.code).toBe('VELORA_LOADER_TIMEOUT');
+      expect(timeout.error.status).toBe(408);
+    }
+    expect(observed).toEqual({
+      aborted: true,
+      reason: 'velora-loader-timeout',
+      cleared: true,
+    });
+
+    const disconnectSignal: { aborted: boolean; reason: unknown } = { aborted: false, reason: undefined };
+    const controller = new AbortController();
+    const disconnectRoute = {
+      ...home,
+      config: { ...home.config, loaderTimeoutMs: 1_000 },
+      loader: ({ signal }: { signal: AbortSignal }) => new Promise<unknown>((_resolve, reject) => {
+        signal.addEventListener('abort', () => {
+          disconnectSignal.aborted = signal.aborted;
+          disconnectSignal.reason = signal.reason;
+          reject(new DOMException('aborted', 'AbortError'));
+        }, { once: true });
+      }),
+    };
+    const pending = prepareSsr(
+      new Request('http://127.0.0.1/disconnect', { signal: controller.signal }),
+      disconnectRoute,
+      { config, principal: null },
+    );
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    controller.abort('client-gone');
+    const disconnected = await pending;
+    expect(disconnected.ok).toBe(false);
+    if (!disconnected.ok) expect(disconnected.error.status).toBe(408);
+    expect(disconnectSignal.aborted).toBe(true);
+    expect(disconnectSignal.reason).toBe('client-gone');
   });
 
   test('streaming consumer cancel() and pre-aborted request.signal terminate cleanly', async () => {
