@@ -24,12 +24,31 @@ function invalidDiagnostic(file: string, message: string): Diagnostic {
   };
 }
 
+function hasValidRouteParams(path: string): boolean {
+  if (path.includes('*')) {
+    const idx = path.indexOf('*');
+    if (idx !== path.length - 1 || path.slice(0, idx).includes('*')) return false;
+  }
+  const seen = new Set<string>();
+  const segments = path.split('/').filter(Boolean);
+  for (const seg of segments) {
+    if (seg.startsWith(':')) {
+      const name = seg.slice(1);
+      if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) return false;
+      if (seen.has(name)) return false;
+      seen.add(name);
+    }
+  }
+  return true;
+}
+
 function isRouteConfig(value: unknown): value is RouteConfig {
   if (typeof value !== 'object' || value === null) return false;
   const candidate = value as Record<string, unknown>;
   const seo = candidate.seo as Partial<SeoMetadata> | undefined;
   return (
     typeof candidate.path === 'string' && candidate.path.startsWith('/') &&
+    hasValidRouteParams(candidate.path) &&
     (candidate.method === undefined || ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(String(candidate.method))) &&
     (candidate.hydration === false || candidate.hydration === true) &&
     (candidate.loaderTimeoutMs === undefined || (Number.isInteger(candidate.loaderTimeoutMs) && (candidate.loaderTimeoutMs as number) > 0)) &&
@@ -293,6 +312,37 @@ export function createRouteRegistry(
     resolvedAt: options.resolvedAt ?? 'startup',
     diagnostics: Object.freeze(diagnostics),
   });
+}
+
+/** Serializable, client-safe route projection derived directly from RouteRegistry (never includes loaders or server paths). */
+export interface ClientRouteEntry {
+  readonly key: string;
+  readonly path: string;
+  readonly method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+  readonly hydration: boolean;
+}
+
+/** Structured JSON payload returned for soft navigation (`x-velora-data: 1`). */
+export interface SoftNavPayload<TData = unknown> {
+  readonly schemaVersion: 1;
+  readonly routeKey: string;
+  readonly status: number;
+  readonly data: TData;
+  readonly seo: Readonly<SeoMetadata>;
+  readonly redirect?: string;
+}
+
+export function buildClientRouteManifest(registry: Readonly<RouteRegistry>): readonly ClientRouteEntry[] {
+  return Object.freeze(
+    registry.routes.map((route) =>
+      Object.freeze({
+        key: route.key,
+        path: route.config.path,
+        method: route.config.method ?? 'GET',
+        hydration: route.config.hydration === true,
+      }),
+    ),
+  );
 }
 
 export { isAbsolute };

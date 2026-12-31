@@ -1,0 +1,79 @@
+{
+  "schemaVersion": 1,
+  "suite": "gate-g-client-router-e2e",
+  "timestamp": "2026-12-31T01:05:09.290Z",
+  "runtime": {
+    "bun": "1.5.0",
+    "browser": "playwright-chromium-v1260"
+  },
+  "total": 12,
+  "passed": 12,
+  "failed": 0,
+  "consoleErrors": [
+    "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)"
+  ],
+  "pageErrors": [],
+  "checks": [
+    {
+      "id": "RTR-E01",
+      "pass": true,
+      "detail": "{\"marker\":\"alive\",\"path\":\"/users/42\",\"title\":\"User 42\",\"desc\":\"User desc\",\"canonical\":\"/users/42\"}"
+    },
+    {
+      "id": "RTR-E02",
+      "pass": true,
+      "detail": "{\"marker\":\"alive\",\"path\":\"/users/42\",\"title\":\"User 42\",\"desc\":\"User desc\",\"canonical\":\"/users/42\"}"
+    },
+    {
+      "id": "RTR-E03",
+      "pass": true,
+      "detail": "title=User 42 pageErrors=0"
+    },
+    {
+      "id": "RTR-E04",
+      "pass": true,
+      "detail": "fast=0 backHome=500"
+    },
+    {
+      "id": "RTR-E05",
+      "pass": true,
+      "detail": "bioScroll=880"
+    },
+    {
+      "id": "RTR-E06",
+      "pass": true,
+      "detail": "new=http://127.0.0.1:35793/fast current=http://127.0.0.1:35793/"
+    },
+    {
+      "id": "RTR-E08",
+      "pass": true,
+      "detail": "finalTitle=Fast Page"
+    },
+    {
+      "id": "RTR-E09",
+      "pass": true,
+      "detail": "markerAfterFallback=undefined"
+    },
+    {
+      "id": "RTR-E10",
+      "pass": true,
+      "detail": "error=500:Failed to load route data."
+    },
+    {
+      "id": "RTR-E11",
+      "pass": true,
+      "detail": "error=401:Authentication is required for this route."
+    },
+    {
+      "id": "RTR-E12",
+      "pass": true,
+      "detail": "marker=alive"
+    },
+    {
+      "id": "RTR-E07",
+      "pass": true,
+      "detail": "{\"scriptCount\":0,\"body\":\"Static Zero JS\"}"
+    }
+  ]
+}
