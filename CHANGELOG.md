@@ -2,7 +2,20 @@
 
 All notable changes to **doct-velora** (`@doct-velora/*`) are documented in this file.
 
-The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). All packages remain `"private": true` until public alpha readiness checks in [`docs/guide/releasing.md`](docs/guide/releasing.md) are completed and explicitly approved.
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The four `@doct-velora/*` framework packages declare `publishConfig: { "access": "public", "tag": "beta" }` for beta distribution; the root `doct-velora` and all examples/spikes remain `"private": true`. Public npm publishing is gated by the checklist in [`docs/guide/releasing.md`](docs/guide/releasing.md).
+
+## [0.0.1-beta.2] — 2026-12-31
+
+> Beta release preparation. Root `doct-velora`, all four `@doct-velora/*` packages, and workspace example manifests are aligned to `0.0.1-beta.2`; `bun.lock` workspace entries and every internal `@doct-velora/*` dependency pin are updated to match. No npm publish, git tag creation/move/push, or GitHub Environment/secret change was performed. The existing `v0.0.1-beta.1` tag at `60a835f` remains untouched; `v0.0.1-beta.2` is the first candidate tag for the beta publish workflow after merge.
+
+### Added
+- **Beta publish enablement (`#20`)**:
+  - Configured `publishConfig: { "access": "public", "tag": "beta" }` on `@doct-velora/core`, `@doct-velora/renderer-react`, `@doct-velora/transport-elysia`, and `@doct-velora/cli`; root `doct-velora`, `examples/*`, and `spikes/gate-a` remain `"private": true`.
+  - Added Bun-only `.github/workflows/publish.yml` (`v*beta*` tag trigger; `workflow_dispatch` dry-run only), `scripts/publish-beta.ts` (resumable sequential publish with exact-version registry checks and fail-closed errors), `scripts/verify-publish-config.ts`, and `scripts/verify-pack-dryrun.ts --out` support.
+  - Documented `npm-beta` Environment required reviewers and `NPM_TOKEN` setup in [`docs/guide/releasing.md`](docs/guide/releasing.md); those GitHub-side settings remain unverified.
+
+### Changed
+- Aligned root, `@doct-velora/*`, workspace example manifests, `bun.lock`, and all internal dependency pins to **`0.0.1-beta.2`**; updated `CHANGELOG.md` and the release checklist for beta.2 preparation.
 
 ## [0.0.1-beta.1] — 2026-12-31 (`private: true`)
 
