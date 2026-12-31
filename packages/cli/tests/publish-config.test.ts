@@ -18,6 +18,12 @@ import {
   type ManifestInputs,
   type PackageManifest,
 } from '../../../scripts/verify-publish-config.ts';
+import {
+  createFakeBunDryRun,
+  DRY_RUN_PLACEHOLDER_TOKEN,
+  EXPECTED_DRY_RUN_ARGS,
+  withFakeBunExecPath,
+} from './fake-bun-dry-run.ts';
 
 const ROOT = resolve(import.meta.dir, '../../..');
 const DERIVED_VERSION = deriveExpectedVersion(ROOT);
@@ -269,9 +275,18 @@ describe('beta publish configuration validator', () => {
   });
 
   it('runs an offline Bun dry-run in dependency order without publishing', async () => {
-    const result = await runOfflineDryRun(ROOT);
-    expect(result.exitCode).toBe(0);
-    expect(result.stderr).toBe('');
-    expect(checkDryRunOutput(result.stdout, result.stderr, EXPECTED_ORDER, DERIVED_VERSION)).toEqual([]);
+    const fake = createFakeBunDryRun();
+    try {
+      const result = await withFakeBunExecPath(fake.executable, () => runOfflineDryRun(ROOT));
+      const invocation = fake.invocation();
+      expect(invocation.cwd).toBe(ROOT);
+      expect(invocation.token).toBe(DRY_RUN_PLACEHOLDER_TOKEN);
+      expect(invocation.args).toEqual([...EXPECTED_DRY_RUN_ARGS]);
+      expect(result.exitCode).toBe(0);
+      expect(result.stderr).toBe('');
+      expect(checkDryRunOutput(result.stdout, result.stderr, EXPECTED_ORDER, DERIVED_VERSION)).toEqual([]);
+    } finally {
+      fake.cleanup();
+    }
   });
 });
