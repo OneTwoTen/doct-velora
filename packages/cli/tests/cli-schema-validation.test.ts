@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 const ROOT = resolve(import.meta.dir, '../../..');
-const CLI_ENTRY = resolve(ROOT, 'packages/cli/src/index.ts');
+const CLI_ENTRY = resolve(ROOT, 'packages/cli/src/bin.ts');
 const GATE_B_PKG = resolve(ROOT, 'examples/gate-b-fixture/package.json');
 const GATE_C_ROOT = resolve(ROOT, 'examples/gate-c-fixture');
 

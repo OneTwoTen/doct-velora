@@ -10,7 +10,20 @@ describe('US6 packaging & license/SBOM contract', () => {
   test('root is doct-velora with acyclic @doct-velora/* workspaces and exact pins', () => {
     const root = readJson('package.json');
     expect(root.name).toBe('doct-velora');
-    expect((root.bin as Record<string, string>)['doct-velora']).toBeDefined();
+    expect(root.version).toBe('0.0.1-beta.3');
+    const rootVersion = String(root.version);
+    expect((root.bin as Record<string, string>)['doct-velora']).toBe('./packages/cli/src/bin.ts');
+    const cli = readJson('packages/cli/package.json');
+    expect(cli.version).toBe('0.0.1-beta.3');
+    expect((cli.bin as Record<string, string>)['doct-velora']).toBe('./src/bin.ts');
+    expect(cli.main).toBe('./src/index.ts');
+    for (const pkg of ['core', 'transport-elysia', 'renderer-react', 'cli']) {
+      const manifest = readJson(`packages/${pkg}/package.json`);
+      expect(manifest.version).toBe(root.version);
+      for (const dep of Object.values((manifest.dependencies ?? {}) as Record<string, string>)) {
+        if (dep.startsWith('@doct-velora/')) expect(dep).toBe(rootVersion);
+      }
+    }
     expect(root.devDependencies).toEqual({
       typescript: '7.1.2',
       '@types/bun': '1.5.0',

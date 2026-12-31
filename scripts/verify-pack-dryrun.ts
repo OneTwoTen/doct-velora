@@ -161,7 +161,7 @@ async function main() {
     const importErr = (await new Response(importProc.stderr).text()).trim();
 
     const cliProc = Bun.spawn(
-      [process.execPath, './node_modules/@doct-velora/cli/src/index.ts', 'diagnostics', '--json'],
+      [process.execPath, 'x', '--bun', 'doct-velora', 'diagnostics', '--json'],
       { cwd: consumerDir, stdout: 'pipe', stderr: 'pipe' },
     );
     const cliExit = await cliProc.exited;

@@ -77,8 +77,14 @@ describe('beta publish configuration validator', () => {
     expect(() => computePublishOrder(cyclic)).toThrow(/Cyclic or unresolved/);
   });
 
-  it('accepts the current privacy, version and publishConfig matrix', () => {
+  it('accepts the current privacy, version and publishConfig matrix at 0.0.1-beta.3', () => {
+    expect(DERIVED_VERSION).toBe('0.0.1-beta.3');
     expect(checkManifests(currentInputs())).toEqual([]);
+    expect(readFileSync(join(ROOT, 'CHANGELOG.md'), 'utf8')).toContain('## [0.0.1-beta.3]');
+    expect(readFileSync(join(ROOT, 'docs/guide/releasing.md'), 'utf8')).toContain('0.0.1-beta.3');
+    const lock = readFileSync(join(ROOT, 'bun.lock'), 'utf8');
+    expect(lock).toContain(`"version": "${DERIVED_VERSION}"`);
+    expect(lock).not.toContain('0.0.1-beta.2');
   });
 
   it('rejects private framework packages, version drift, unpinned deps and unlocked examples', () => {
