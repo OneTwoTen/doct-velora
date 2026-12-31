@@ -1,20 +1,26 @@
 import { describe, expect, it } from 'bun:test';
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import {
   checkDryRunOutput,
+  checkGitTagCommit,
   checkManifests,
+  checkPublisherScript,
   checkWorkflow,
   computePublishOrder,
+  deriveExpectedVersion,
   EXPECTED_ORDER,
   EXPECTED_TAG,
-  EXPECTED_VERSION,
+  PACK_DRYRUN_COMMAND,
+  RESUMABLE_PUBLISHER,
   runOfflineDryRun,
   type ManifestInputs,
   type PackageManifest,
 } from '../../../scripts/verify-publish-config.ts';
 
 const ROOT = resolve(import.meta.dir, '../../..');
+const DERIVED_VERSION = deriveExpectedVersion(ROOT);
 
 function readManifest(rel: string): PackageManifest {
   return JSON.parse(readFileSync(join(ROOT, rel), 'utf8')) as PackageManifest;
@@ -37,12 +43,13 @@ function currentInputs(): ManifestInputs {
     packages: readManifestsIn('packages'),
     examples: readManifestsIn('examples'),
     spikes: readManifestsIn('spikes'),
-    expectedVersion: EXPECTED_VERSION,
+    expectedVersion: DERIVED_VERSION,
     expectedTag: EXPECTED_TAG,
   };
 }
 
 const WORKFLOW_SOURCE = readFileSync(join(ROOT, '.github/workflows/publish.yml'), 'utf8');
+const PUBLISHER_SOURCE = readFileSync(join(ROOT, RESUMABLE_PUBLISHER), 'utf8');
 
 describe('beta publish configuration validator', () => {
   it('derives canonical dependency order from workspace manifests', () => {
@@ -53,8 +60,8 @@ describe('beta publish configuration validator', () => {
 
   it('detects cyclic or unresolved internal dependencies', () => {
     const cyclic: Record<string, PackageManifest> = {
-      '@doct-velora/a': { name: '@doct-velora/a', dependencies: { '@doct-velora/b': '0.0.1-beta.1' } },
-      '@doct-velora/b': { name: '@doct-velora/b', dependencies: { '@doct-velora/a': '0.0.1-beta.1' } },
+      '@doct-velora/a': { name: '@doct-velora/a', dependencies: { '@doct-velora/b': DERIVED_VERSION } },
+      '@doct-velora/b': { name: '@doct-velora/b', dependencies: { '@doct-velora/a': DERIVED_VERSION } },
     };
     expect(() => computePublishOrder(cyclic)).toThrow(/Cyclic or unresolved/);
   });
@@ -65,21 +72,23 @@ describe('beta publish configuration validator', () => {
 
   it('rejects private framework packages, version drift, unpinned deps and unlocked examples', () => {
     const base = currentInputs();
+    const nextVersion = `${DERIVED_VERSION}-review`;
+
     const privateCore: ManifestInputs = structuredClone(base);
     privateCore.packages['core']!.private = true;
     expect(checkManifests(privateCore).join('\n')).toContain('must not be private');
 
     const wrongVersion: ManifestInputs = structuredClone(base);
-    wrongVersion.packages['cli']!.version = '0.0.1-beta.2';
-    expect(checkManifests(wrongVersion).join('\n')).toContain('version 0.0.1-beta.2 != 0.0.1-beta.1');
+    wrongVersion.packages['cli']!.version = nextVersion;
+    expect(checkManifests(wrongVersion).join('\n')).toContain(`version ${nextVersion} != ${DERIVED_VERSION}`);
 
     const badPublishConfig: ManifestInputs = structuredClone(base);
     badPublishConfig.packages['core']!.publishConfig!.tag = 'latest';
     expect(checkManifests(badPublishConfig).join('\n')).toContain('publishConfig.tag must be "beta"');
 
     const versionRange: ManifestInputs = structuredClone(base);
-    versionRange.packages['cli']!.dependencies!['@doct-velora/core'] = '^0.0.1-beta.1';
-    expect(checkManifests(versionRange).join('\n')).toContain('must be pinned to 0.0.1-beta.1');
+    versionRange.packages['cli']!.dependencies!['@doct-velora/core'] = `^${DERIVED_VERSION}`;
+    expect(checkManifests(versionRange).join('\n')).toContain(`must be pinned to ${DERIVED_VERSION}`);
 
     const unlockedExample: ManifestInputs = structuredClone(base);
     delete unlockedExample.examples['sample-app']!.private;
@@ -91,6 +100,38 @@ describe('beta publish configuration validator', () => {
 
     const wrongTag: ManifestInputs = { ...base, tagRef: 'refs/tags/v0.0.1' };
     expect(checkManifests(wrongTag).join('\n')).toContain('does not match package version');
+
+    const matchingTag: ManifestInputs = { ...base, tagRef: `refs/tags/v${DERIVED_VERSION}` };
+    expect(checkManifests(matchingTag)).toEqual([]);
+  });
+
+  it('derives the expected version from root package.json and validates all pins and tags against it', () => {
+    const tempRoot = mkdtempSync(join(tmpdir(), 'velora-root-version-'));
+    try {
+      const nextVersion = `${DERIVED_VERSION}-derived`;
+      writeFileSync(join(tempRoot, 'package.json'), JSON.stringify({ name: 'doct-velora', version: nextVersion, private: true }));
+      expect(deriveExpectedVersion(tempRoot)).toBe(nextVersion);
+
+      const base = currentInputs();
+      const failures = checkManifests({ ...base, expectedVersion: nextVersion, tagRef: `refs/tags/v${nextVersion}` });
+      expect(failures.join('\n')).toContain(`root version ${DERIVED_VERSION} != ${nextVersion}`);
+      expect(failures.join('\n')).toContain(`core version ${DERIVED_VERSION} != ${nextVersion}`);
+      expect(failures.join('\n')).toContain(`must be pinned to ${nextVersion}`);
+      expect(failures.some((f) => f.includes('does not match package version'))).toBe(false);
+
+      const staleTag = checkManifests({ ...base, expectedVersion: nextVersion, tagRef: `refs/tags/v${DERIVED_VERSION}` });
+      expect(staleTag.join('\n')).toContain(`does not match package version v${nextVersion}`);
+    } finally {
+      rmSync(tempRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('reports the pre-existing old tag commit mismatch without moving the tag', async () => {
+    const oldTag = `v${DERIVED_VERSION}`;
+    const failures = await checkGitTagCommit(ROOT, oldTag);
+    expect(failures.join('\n')).toMatch(/!= HEAD/);
+    expect((await checkGitTagCommit(ROOT, `v${DERIVED_VERSION}-not-created`)).join('\n'))
+      .toContain('does not exist locally');
   });
 
   it('accepts the workflow and rejects Node/setup-node/unsafe tags/unsafe publish order', () => {
@@ -112,6 +153,23 @@ describe('beta publish configuration validator', () => {
     expect(checkWorkflow(WORKFLOW_SOURCE.replace('run: bun run typecheck', 'run: nod' + 'e ./scripts/typecheck.js')).join('\n'))
       .toContain('forbidden Node/npm binary');
 
+    expect(checkWorkflow(WORKFLOW_SOURCE.replace('--offline --dry-run', '--dry-run')).join('\n'))
+      .toContain('dry-run step must include --offline');
+
+    expect(checkWorkflow(WORKFLOW_SOURCE.replace('NPM_CONFIG_TOKEN: dry-run-validation-placeholder', 'NPM_CONFIG_TOKEN: ${{ secrets.NPM_TOKEN }}')).join('\n'))
+      .toContain('dry-run step must use a placeholder token');
+
+    expect(checkWorkflow(WORKFLOW_SOURCE.replace(`run: ${PACK_DRYRUN_COMMAND}`, 'run: echo skipped')).join('\n'))
+      .toContain('expected exactly 1 packaging dry-run step');
+    expect(checkWorkflow(WORKFLOW_SOURCE.replace('--out /tmp/velora-pack.json', '--out /tmp/other.json')).join('\n'))
+      .toContain('packaging step must run');
+
+    expect(checkWorkflow(WORKFLOW_SOURCE.replace('run: bun run scripts/publish-beta.ts', 'run: bun publish --no-env-file --filter "@doct-velora/*" --tag beta --access public')).join('\n'))
+      .toContain('must replace one all-at-once bun publish');
+
+    expect(checkWorkflow(WORKFLOW_SOURCE.replace("if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')", 'if: always()')).join('\n'))
+      .toContain('workflow_dispatch is dry-run only');
+
     const lines = WORKFLOW_SOURCE.split('\n');
     const dryRunStart = lines.findIndex((line) => line.startsWith('      - name: Publish dry-run'));
     const realStart = lines.findIndex((line) => line.startsWith('      - name: Publish beta packages'));
@@ -120,8 +178,27 @@ describe('beta publish configuration validator', () => {
       ...lines.slice(realStart),
       ...lines.slice(dryRunStart, realStart),
     ];
-    const swapped = swappedLines.join('\n');
-    expect(checkWorkflow(swapped).join('\n')).toContain('dry-run step must precede the real publish step');
+    expect(checkWorkflow(swappedLines.join('\n')).join('\n'))
+      .toContain('packaging dry-run must precede the offline Bun dry-run');
+  });
+
+  it('enforces Bun-only and resumable registry guardrails on the publisher script', () => {
+    expect(checkPublisherScript(PUBLISHER_SOURCE)).toEqual([]);
+    expect(checkPublisherScript(
+      `${PUBLISHER_SOURCE}\n ${'nod'}e publish\n`,
+    ).join('\n')).toContain('must not invoke a Node/npm binary');
+    expect(checkPublisherScript(
+      PUBLISHER_SOURCE.replace('https://registry.npmjs.org', 'https://example.invalid'),
+    ).join('\n')).toContain('must query the public npm registry');
+    expect(checkPublisherScript(
+      PUBLISHER_SOURCE.replace('fail-closed', 'continue-anyway'),
+    ).join('\n')).toContain('must fail closed');
+    expect(checkPublisherScript(
+      PUBLISHER_SOURCE.replace("'@doct-velora/renderer-react'", "'@doct-velora/cli'"),
+    ).join('\n')).toContain('exact dependency order');
+    expect(checkPublisherScript(
+      PUBLISHER_SOURCE.replaceAll('NPM_CONFIG_TOKEN', 'OTHER_TOKEN'),
+    ).join('\n')).toContain('NPM_CONFIG_TOKEN');
   });
 
   it('parses dry-run output strictly and rejects skips or wrong order', () => {
@@ -132,29 +209,29 @@ describe('beta publish configuration validator', () => {
       'Tag: beta',
       'Access: public',
       '',
-      ' + @doct-velora/core@0.0.1-beta.1 (dry-run)',
+      ` + @doct-velora/core@${DERIVED_VERSION} (dry-run)`,
       '@doct-velora/renderer-react',
       'Tag: beta',
       'Access: public',
       '',
-      ' + @doct-velora/renderer-react@0.0.1-beta.1 (dry-run)',
+      ` + @doct-velora/renderer-react@${DERIVED_VERSION} (dry-run)`,
       '@doct-velora/transport-elysia',
       'Tag: beta',
       'Access: public',
       '',
-      ' + @doct-velora/transport-elysia@0.0.1-beta.1 (dry-run)',
+      ` + @doct-velora/transport-elysia@${DERIVED_VERSION} (dry-run)`,
       '@doct-velora/cli',
       'Tag: beta',
       'Access: public',
       '',
-      ' + @doct-velora/cli@0.0.1-beta.1 (dry-run)',
+      ` + @doct-velora/cli@${DERIVED_VERSION} (dry-run)`,
     ].join('\n');
-    expect(checkDryRunOutput(sample, '', EXPECTED_ORDER, EXPECTED_VERSION)).toEqual([]);
-    expect(checkDryRunOutput(sample.replace('Tag: beta', 'Tag: latest'), '', EXPECTED_ORDER, EXPECTED_VERSION).join('\n'))
+    expect(checkDryRunOutput(sample, '', EXPECTED_ORDER, DERIVED_VERSION)).toEqual([]);
+    expect(checkDryRunOutput(sample.replace('Tag: beta', 'Tag: latest'), '', EXPECTED_ORDER, DERIVED_VERSION).join('\n'))
       .toContain('"Tag: beta" lines');
-    expect(checkDryRunOutput(`skipped @doct-velora/core: private\n${sample}`, '', EXPECTED_ORDER, EXPECTED_VERSION).join('\n'))
+    expect(checkDryRunOutput(`skipped @doct-velora/core: private\n${sample}`, '', EXPECTED_ORDER, DERIVED_VERSION).join('\n'))
       .toContain('skipped a package');
-    expect(checkDryRunOutput(sample, 'error: missing authentication', EXPECTED_ORDER, EXPECTED_VERSION).join('\n'))
+    expect(checkDryRunOutput(sample, 'error: missing authentication', EXPECTED_ORDER, DERIVED_VERSION).join('\n'))
       .toContain('wrote to stderr');
   });
 
@@ -162,6 +239,6 @@ describe('beta publish configuration validator', () => {
     const result = await runOfflineDryRun(ROOT);
     expect(result.exitCode).toBe(0);
     expect(result.stderr).toBe('');
-    expect(checkDryRunOutput(result.stdout, result.stderr, EXPECTED_ORDER, EXPECTED_VERSION)).toEqual([]);
+    expect(checkDryRunOutput(result.stdout, result.stderr, EXPECTED_ORDER, DERIVED_VERSION)).toEqual([]);
   });
 });

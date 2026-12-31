@@ -1,8 +1,10 @@
 name: Publish Beta to npm
 
 # 100% Bun toolchain (ADR-13 / ADR-14): Bun-only setup and publish commands.
-# Authentication: GitHub Environment `npm-beta` secret `NPM_TOKEN`, exposed to
-# `bun publish` via `NPM_CONFIG_TOKEN` (https://bun.com/docs/pm/cli/publish).
+# Authentication: GitHub Environment `npm-beta` secret `NPM_TOKEN` (protected by
+# required reviewers configured by maintainers), exposed to `bun publish` via
+# `NPM_CONFIG_TOKEN` only for the real publish step
+# (https://bun.com/docs/pm/cli/publish). `workflow_dispatch` is dry-run only.
 
 on:
   push:
@@ -45,13 +47,16 @@ jobs:
       - name: Tests
         run: bun run test
 
-      - name: Publish dry-run (dependency order, beta tag)
-        run: bun publish --no-env-file --dry-run --filter "@doct-velora/*" --tag beta --access public
+      - name: Packaging dry-run and consumer smoke
+        run: bun run scripts/verify-pack-dryrun.ts --out /tmp/velora-pack.json
+
+      - name: Publish dry-run (all packages, offline, beta tag)
+        run: bun publish --no-env-file --offline --dry-run --filter "@doct-velora/*" --tag beta --access public
         env:
           NPM_CONFIG_TOKEN: dry-run-validation-placeholder
 
-      - name: Publish beta packages
+      - name: Publish beta packages (resumable, dependency order)
         if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-        run: bun publish --no-env-file --filter "@doct-velora/*" --tag beta --access public
+        run: bun run scripts/publish-beta.ts
         env:
           NPM_CONFIG_TOKEN: ${{ secrets.NPM_TOKEN }}

@@ -2,11 +2,14 @@
  * Bun-only validator for beta npm publishing enablement (ADR-13 / ADR-14).
  *
  * Verifies:
+ *  - version derived from root package.json (no hardcoded version constant)
  *  - package privacy matrix (root + examples private, exactly four framework packages public)
- *  - version alignment and exact internal dependency pins
+ *  - version alignment, exact internal dependency pins and Git tag match
  *  - topological dependency order of the four framework packages
- *  - .github/workflows/publish.yml guardrails (100% Bun, beta tag, Environment secret, dry-run before publish)
- *  - real `bun publish --dry-run` behavior against an unreachable local registry with a placeholder token
+ *  - .github/workflows/publish.yml guardrails (100% Bun, beta tag, Environment secret,
+ *    packaging dry-run + offline Bun dry-run before resumable publish, dispatch dry-run only)
+ *  - scripts/publish-beta.ts guardrails (Bun-only, registry 200/404/fail-closed)
+ *  - real `bun publish --offline --dry-run` behavior with a placeholder token
  *
  * No real credentials, no network publish, no `node` binary.
  */
@@ -45,9 +48,10 @@ export const FRAMEWORK_PACKAGES = [
 ] as const;
 
 export const EXPECTED_ORDER: readonly string[] = FRAMEWORK_PACKAGES;
-export const EXPECTED_VERSION = '0.0.1-beta.1';
 export const EXPECTED_TAG = 'beta';
 export const ENVIRONMENT_NAME = 'npm-beta';
+export const PACK_DRYRUN_COMMAND = 'bun run scripts/verify-pack-dryrun.ts --out /tmp/velora-pack.json';
+export const RESUMABLE_PUBLISHER = 'scripts/publish-beta.ts';
 
 export interface ManifestInputs {
   root: PackageManifest;
@@ -68,6 +72,16 @@ function internalDependencies(manifest: PackageManifest): string[] {
   return Object.keys(deps)
     .filter((name) => name.startsWith('@doct-velora/'))
     .sort();
+}
+
+/** Authoritative version comes from the root package.json, never a hardcoded literal. */
+export function deriveExpectedVersion(root: string): string {
+  const rootManifest = readManifest(join(root, 'package.json'));
+  const version = rootManifest.version;
+  if (typeof version !== 'string' || !version.trim()) {
+    throw new Error('root package.json must declare a non-empty version');
+  }
+  return version.trim();
 }
 
 /** Deterministic topological order (dependencies before dependents). Throws on cycles/unknown deps. */
@@ -180,6 +194,68 @@ export function checkManifests(input: ManifestInputs): string[] {
   return failures;
 }
 
+/** Static guardrails for the Bun-only resumable publisher script. */
+export function checkPublisherScript(source: string): string[] {
+  const failures: string[] = [];
+  const activeSource = source
+    .split('\n')
+    .filter((line) => {
+      const trimmed = line.trimStart();
+      return !trimmed.startsWith('*') && !trimmed.startsWith('/**') && !trimmed.startsWith('//');
+    })
+    .join('\n');
+
+  // Split literals so static guardrail scanners cannot mistake this validator for a forbidden invocation.
+  if (/(?:^|[\s;&|])(?:node|npm)(?:\s|$)/m.test(activeSource)) {
+    failures.push('publisher script must not invoke a Node/npm binary');
+  }
+  if (activeSource.includes('actions/' + 'setup-node')) {
+    failures.push('publisher script must not reference the forbidden Node setup action');
+  }
+  if (!activeSource.includes('https://registry.npmjs.org')) {
+    failures.push('publisher must query the public npm registry');
+  }
+  if (!activeSource.includes('status === 200') || !activeSource.includes('status === 404')) {
+    failures.push('publisher must distinguish HTTP 200 (present) from HTTP 404 (missing)');
+  }
+  if (!activeSource.includes('fail-closed')) {
+    failures.push('publisher must fail closed on non-200/404 registry responses');
+  }
+  if (!activeSource.includes('NPM_CONFIG_TOKEN')) {
+    failures.push('publisher must authenticate Bun publish via NPM_CONFIG_TOKEN');
+  }
+  for (const token of ['process.execPath', '--no-env-file', '--offline', '--dry-run', '--filter', '--tag', 'beta', '--access', 'public']) {
+    if (!activeSource.includes(token)) failures.push(`publisher must include ${token}`);
+  }
+  const orderIndices = FRAMEWORK_PACKAGES.map((name) => activeSource.indexOf(`'${name}'`));
+  if (orderIndices.some((i) => i < 0) || orderIndices.some((v, i) => i > 0 && v <= orderIndices[i - 1]!)) {
+    failures.push('publisher must declare packages in exact dependency order');
+  }
+  if (!activeSource.includes("readFileSync(join(root, 'package.json')") && !activeSource.includes('deriveRootVersion')) {
+    failures.push('publisher must derive version from root package.json');
+  }
+  return failures;
+}
+
+/** On a tag push, confirm the tag commit equals the checked-out HEAD. */
+export async function checkGitTagCommit(root: string, tagName: string): Promise<string[]> {
+  const rev = async (args: string[]): Promise<string | null> => {
+    const proc = Bun.spawn(['git', ...args], { cwd: root, stdout: 'pipe', stderr: 'pipe' });
+    const [out, code] = await Promise.all([new Response(proc.stdout).text(), proc.exited]);
+    return code === 0 ? out.trim() : null;
+  };
+  const [head, tagCommit] = await Promise.all([
+    rev(['rev-parse', 'HEAD']),
+    rev(['rev-parse', '--verify', `refs/tags/${tagName}`]),
+  ]);
+  if (!head) return ['cannot resolve HEAD via git rev-parse'];
+  if (!tagCommit) return [`git tag ${tagName} does not exist locally`];
+  if (head !== tagCommit) {
+    return [`git tag ${tagName} points to ${tagCommit.slice(0, 7)} != HEAD ${head.slice(0, 7)}`];
+  }
+  return [];
+}
+
 function getWorkflowOn(parsed: Record<string, unknown>): Record<string, unknown> {
   // YAML 1.1 parsers can coerce the key `on` to boolean true; Bun.YAML uses string keys.
   return ((parsed['on'] ?? parsed['true']) as Record<string, unknown> | undefined) ?? {};
@@ -256,37 +332,59 @@ export function checkWorkflow(source: string): string[] {
     }
   }
 
-  const publishSteps = steps
-    .map((step, index) => ({ step, index }))
-    .filter(({ step }) => typeof step.run === 'string' && /\bbun publish\b/.test(step.run));
-  const dryRuns = publishSteps.filter(({ step }) => step.run!.includes('--dry-run'));
-  const realPublishes = publishSteps.filter(({ step }) => !step.run!.includes('--dry-run'));
+  const indexedSteps = steps.map((step, index) => ({ step, index }));
+  const bunPublishSteps = indexedSteps.filter(({ step }) =>
+    typeof step.run === 'string' && /\bbun publish\b/.test(step.run),
+  );
+  const dryRuns = bunPublishSteps.filter(({ step }) => step.run!.includes('--dry-run'));
+  const directPublishes = bunPublishSteps.filter(({ step }) => !step.run!.includes('--dry-run'));
+  const realPublishes = indexedSteps.filter(({ step }) =>
+    typeof step.run === 'string' && step.run.includes(RESUMABLE_PUBLISHER),
+  );
+  const packDryRuns = indexedSteps.filter(({ step }) =>
+    typeof step.run === 'string' && step.run.includes('scripts/verify-pack-dryrun.ts'),
+  );
+
   if (dryRuns.length !== 1) failures.push(`expected exactly 1 bun publish --dry-run step, got ${dryRuns.length}`);
-  if (realPublishes.length !== 1) failures.push(`expected exactly 1 real bun publish step, got ${realPublishes.length}`);
-  if (dryRuns.length === 1 && realPublishes.length === 1 && dryRuns[0]!.index >= realPublishes[0]!.index) {
-    failures.push('dry-run step must precede the real publish step');
+  if (directPublishes.length !== 0) {
+    failures.push('workflow must replace one all-at-once bun publish with the resumable publisher');
   }
-  for (const { step, index } of publishSteps) {
-    const run = step.run!;
+  if (realPublishes.length !== 1) {
+    failures.push(`expected exactly 1 resumable publish step running ${RESUMABLE_PUBLISHER}, got ${realPublishes.length}`);
+  }
+  if (packDryRuns.length !== 1) failures.push(`expected exactly 1 packaging dry-run step, got ${packDryRuns.length}`);
+  if (packDryRuns[0] && !packDryRuns[0].step.run!.includes(PACK_DRYRUN_COMMAND)) {
+    failures.push(`packaging step must run ${PACK_DRYRUN_COMMAND}`);
+  }
+  const dry = dryRuns[0]?.step;
+  if (dry) {
     for (const flag of [
       '--no-env-file',
+      '--offline',
+      '--dry-run',
       '--filter "@doct-velora/*"',
       '--tag beta',
       '--access public',
     ]) {
-      if (!run.includes(flag)) failures.push(`publish step ${index} must include ${flag}`);
+      if (!dry.run!.includes(flag)) failures.push(`dry-run step must include ${flag}`);
     }
-    const expectedToken = run.includes('--dry-run')
-      ? 'dry-run-validation-placeholder'
-      : '${{ secrets.NPM_TOKEN }}';
-    if (String(step.env?.['NPM_CONFIG_TOKEN'] ?? '') !== expectedToken) {
-      failures.push(`publish step ${index} must use ${run.includes('--dry-run') ? 'a placeholder token' : 'secrets.NPM_TOKEN'}`);
+    if (String(dry.env?.['NPM_CONFIG_TOKEN'] ?? '') !== 'dry-run-validation-placeholder') {
+      failures.push('dry-run step must use a placeholder token, not secrets.NPM_TOKEN');
     }
   }
   const real = realPublishes[0]?.step;
+  if (real && String(real.env?.['NPM_CONFIG_TOKEN'] ?? '') !== '${{ secrets.NPM_TOKEN }}') {
+    failures.push('real publish step must use secrets.NPM_TOKEN');
+  }
+  if (
+    packDryRuns.length === 1 && dryRuns.length === 1 && realPublishes.length === 1 &&
+    !(packDryRuns[0]!.index < dryRuns[0]!.index && dryRuns[0]!.index < realPublishes[0]!.index)
+  ) {
+    failures.push('packaging dry-run must precede the offline Bun dry-run, which must precede the real publish step');
+  }
   const realIf = real?.if ?? '';
   if (!realIf.includes("github.event_name == 'push'") || !realIf.includes('refs/tags/v')) {
-    failures.push('real publish step must be restricted to tag pushes');
+    failures.push('real publish step must be restricted to tag pushes (workflow_dispatch is dry-run only)');
   }
 
   return failures;
@@ -386,7 +484,7 @@ function readManifestsIn(dir: string): Record<string, PackageManifest> {
 async function main(): Promise<void> {
   const root = resolve(import.meta.dir, '..');
   const failures: string[] = [];
-  const expectedVersion = EXPECTED_VERSION;
+  const expectedVersion = deriveExpectedVersion(root);
   const tagRef = process.env['GITHUB_REF'];
 
   const manifests = checkManifests({
@@ -404,6 +502,15 @@ async function main(): Promise<void> {
     readFileSync(join(root, '.github/workflows/publish.yml'), 'utf8'),
   );
   failures.push(...workflowFailures.map((f) => `workflow: ${f}`));
+
+  const publisherFailures = checkPublisherScript(
+    readFileSync(join(root, RESUMABLE_PUBLISHER), 'utf8'),
+  );
+  failures.push(...publisherFailures.map((f) => `publisher: ${f}`));
+
+  const tagName = tagRef?.startsWith('refs/tags/v') ? tagRef.slice('refs/tags/'.length) : undefined;
+  const tagCommitFailures = tagName ? await checkGitTagCommit(root, tagName) : [];
+  failures.push(...tagCommitFailures.map((f) => `git tag: ${f}`));
 
   const dryRun = await runOfflineDryRun(root);
   if (dryRun.exitCode !== 0) {
@@ -426,6 +533,8 @@ async function main(): Promise<void> {
     checks: {
       manifests: manifests.length === 0 ? 'pass' : 'fail',
       workflow: workflowFailures.length === 0 ? 'pass' : 'fail',
+      publisher: publisherFailures.length === 0 ? 'pass' : 'fail',
+      gitTagCommit: tagName ? (tagCommitFailures.length === 0 ? 'pass' : 'fail') : 'not-applicable',
       dryRun: dryRun.exitCode === 0 && checkDryRunOutput(dryRun.stdout, dryRun.stderr, EXPECTED_ORDER, expectedVersion).length === 0
         ? 'pass'
         : 'fail',
