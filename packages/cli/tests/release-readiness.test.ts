@@ -6,15 +6,21 @@ import { deriveExpectedVersion } from '../../../scripts/verify-publish-config.ts
 import {
   APPROVAL_RECORD,
   APPROVAL_VERSION,
+  BASELINE_EVIDENCE_ROWS,
   checkApproval,
   checkChecklist,
   checkPostPublishAudit,
   computeChecklistHash,
+  deriveReleaseTier,
+  optionalEvidenceRowsFor,
   parseChecklist,
+  POST_PUBLISH_EVIDENCE_ROWS,
+  PRE_PUBLISH_EVIDENCE_ROWS,
   RELEASE_GUIDE,
   REQUIRED_CHECKLIST_ITEMS,
   REQUIRED_EVIDENCE_ROWS,
-  POST_PUBLISH_EVIDENCE_ROWS,
+  requiredEvidenceRowsFor,
+  STABLE_ONLY_EVIDENCE_ROWS,
   verifyReleaseReadiness,
   type ReleaseApprovalRecord,
 } from '../../../scripts/verify-release-readiness.ts';
@@ -23,18 +29,27 @@ const ROOT = resolve(import.meta.dir, '../../..');
 const VERSION = deriveExpectedVersion(ROOT);
 const EXPECTED_TAG = `v${VERSION}`;
 const EXPECTED_TAG_REF = `refs/tags/${EXPECTED_TAG}`;
+const PRE_PUBLISH_EVIDENCE_HEADING = '## 6. Các mục bằng chứng trước publish';
 const POST_PUBLISH_HEADING = '## 6.1 Bằng chứng sau publish';
 const POST_PUBLISH_ROW = '| Publish thực tế lên npm |';
+
+type StableOnlyId = (typeof STABLE_ONLY_EVIDENCE_ROWS)[number]['id'];
 
 interface FixtureOptions {
   allChecked?: boolean;
   allPass?: boolean;
+  allBaselinePass?: boolean;
+  stableOnlyStatuses?: Partial<Record<StableOnlyId, string>>;
   approval?: Partial<ReleaseApprovalRecord> | null;
   version?: string;
   omitItemAnchor?: string;
   duplicateItemAnchor?: string;
   omitEvidenceId?: string;
   duplicateEvidenceId?: string;
+  duplicateCanonicalId?: string;
+  duplicateCanonicalInPostId?: string;
+  misplaceCanonicalToPostId?: string;
+  addUnexpectedPreRow?: boolean;
   nonPassEvidenceId?: string;
   omitPostPublishEvidence?: boolean;
   misplacePostPublishRow?: boolean;
@@ -48,6 +63,34 @@ function splitGuide(guide: string): { pre: string; post: string } {
   return { pre: guide.slice(0, index), post: guide.slice(index) };
 }
 
+function evidenceIdForLabel(label: string): string | undefined {
+  return PRE_PUBLISH_EVIDENCE_ROWS.find((row) => row.label === label)?.id
+    ?? POST_PUBLISH_EVIDENCE_ROWS.find((row) => row.label === label)?.id;
+}
+
+function rowForId(pre: string, id: string): string | undefined {
+  return pre.split('\n').find((line) => {
+    if (!line.trimStart().startsWith('|')) return false;
+    const cells = line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim());
+    return evidenceIdForLabel(cells[0] ?? '') === id;
+  });
+}
+
+/** Rewrite only status cells inside the canonical §6 evidence table. */
+function setPreEvidenceStatuses(pre: string, ids: readonly string[], status: string): string {
+  const start = pre.indexOf(PRE_PUBLISH_EVIDENCE_HEADING);
+  expect(start).toBeGreaterThan(0);
+  const lines = pre.slice(start).split('\n').map((line) => {
+    if (!line.trimStart().startsWith('|')) return line;
+    const cells = line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim());
+    const id = evidenceIdForLabel(cells[0] ?? '');
+    if (!id || !ids.includes(id)) return line;
+    cells[1] = status;
+    return `| ${cells.join(' | ')} |`;
+  });
+  return `${pre.slice(0, start)}${lines.join('\n')}`;
+}
+
 function makeFixture(options: FixtureOptions = {}): { root: string; guide: string; sha256: string; approval: ReleaseApprovalRecord } {
   const root = mkdtempSync(join(tmpdir(), 'velora-readiness-'));
   let guide = readFileSync(join(ROOT, RELEASE_GUIDE), 'utf8');
@@ -57,11 +100,15 @@ function makeFixture(options: FixtureOptions = {}): { root: string; guide: strin
     pre = pre.replace(/(\d+\.\s*|-\s*)\[ \]/g, '$1[x]');
   }
   if (options.allPass) {
-    pre = pre
-      .replace(/\*\*PASS\*\*/g, 'PASS')
-      .replace(/`NOT RUN` \/ `INCONCLUSIVE`/g, 'PASS')
-      .replace(/`NOT RUN`/g, 'PASS')
-      .replace(/`UNVERIFIED`/g, 'PASS');
+    pre = setPreEvidenceStatuses(pre, PRE_PUBLISH_EVIDENCE_ROWS.map((row) => row.id), 'PASS');
+  }
+  if (options.allBaselinePass) {
+    pre = setPreEvidenceStatuses(pre, BASELINE_EVIDENCE_ROWS.map((row) => row.id), 'PASS');
+  }
+  if (options.stableOnlyStatuses) {
+    for (const [id, status] of Object.entries(options.stableOnlyStatuses)) {
+      if (status !== undefined) pre = setPreEvidenceStatuses(pre, [id], status);
+    }
   }
   if (options.omitItemAnchor) {
     const anchor = options.omitItemAnchor;
@@ -83,8 +130,7 @@ function makeFixture(options: FixtureOptions = {}): { root: string; guide: strin
     const targetRow = (line: string): boolean => {
       if (!line.trimStart().startsWith('|')) return false;
       const cells = line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim());
-      const label = cells[0] ?? '';
-      const id = REQUIRED_EVIDENCE_ROWS.find((row) => row.label === label)?.id;
+      const id = evidenceIdForLabel(cells[0] ?? '');
       if (options.omitEvidenceId) return id === options.omitEvidenceId;
       if (options.duplicateEvidenceId) return id === options.duplicateEvidenceId;
       return id === options.nonPassEvidenceId;
@@ -100,6 +146,25 @@ function makeFixture(options: FixtureOptions = {}): { root: string; guide: strin
       }
     }
     pre = edited.join('\n');
+  }
+  if (options.duplicateCanonicalId) {
+    const row = rowForId(pre, options.duplicateCanonicalId);
+    expect(row).toBeDefined();
+    pre = pre.replace(row!, `${row}\n${row}`);
+  }
+  if (options.duplicateCanonicalInPostId) {
+    const row = rowForId(pre, options.duplicateCanonicalInPostId);
+    expect(row).toBeDefined();
+    post = post.replace('| --- | --- | --- |', `| --- | --- | --- |\n${row}`);
+  }
+  if (options.misplaceCanonicalToPostId) {
+    const row = rowForId(pre, options.misplaceCanonicalToPostId);
+    expect(row).toBeDefined();
+    pre = pre.split('\n').filter((line) => line !== row).join('\n');
+    post = post.replace('| --- | --- | --- |', `| --- | --- | --- |\n${row}`);
+  }
+  if (options.addUnexpectedPreRow) {
+    pre = `${pre.trimEnd()}\n| \`unexpected-external-check\` | \`NOT RUN\` | injected |\n`;
   }
   if (options.misplacePostPublishRow) {
     const postLines = post.split('\n');
@@ -130,6 +195,7 @@ function makeFixture(options: FixtureOptions = {}): { root: string; guide: strin
     approved: true,
     approvedBy: 'maintainer-reviewer',
     approvedAt: '2026-12-31T10:00:00.000Z',
+    releaseTier: deriveReleaseTier(version) ?? 'beta',
     releaseVersion: version,
     tag: `v${version}`,
     checklistSha256: computeChecklistHash(guide),
@@ -152,20 +218,51 @@ describe('release readiness gate (pre-publish)', () => {
     expect(parsed.items).toHaveLength(REQUIRED_CHECKLIST_ITEMS.length);
     expect(parsed.evidence).toHaveLength(REQUIRED_EVIDENCE_ROWS.length);
     expect(parsed.postPublishEvidence).toHaveLength(POST_PUBLISH_EVIDENCE_ROWS.length);
+    expect(BASELINE_EVIDENCE_ROWS.map((row) => row.id)).toEqual([
+      'example-vite-hmr-bun150',
+      'pack-dryrun-consumer',
+      'beta-publish-config',
+      'publish-yml-remote-ci',
+      'npm-beta-environment',
+    ]);
+    expect(STABLE_ONLY_EVIDENCE_ROWS.map((row) => row.id)).toEqual([
+      'external-managed-proxy-sse',
+      'orchestrator-oom-soak',
+      'gate-c-live-ablation',
+    ]);
     expect(REQUIRED_CHECKLIST_ITEMS.map((item) => item.id)).not.toContain('beta3-merge-tag');
     expect(REQUIRED_EVIDENCE_ROWS.map((row) => row.id)).not.toContain('real-npm-publish');
     expect(parsed.items.filter((item) => item.checked)).toHaveLength(4);
     expect(parsed.evidence.filter((row) => row.status === 'PASS')).toHaveLength(3);
+    // Unrun stable-only evidence remains truthful; never fabricated as PASS.
+    for (const id of STABLE_ONLY_EVIDENCE_ROWS.map((row) => row.id)) {
+      expect(parsed.evidence.find((row) => row.id === id)?.status).not.toBe('PASS');
+    }
     expect(parsed.postPublishEvidence[0]!.id).toBe('real-npm-publish');
     expect(parsed.postPublishEvidence[0]!.status).toBe('NOT RUN');
     expect(computeChecklistHash(guide)).toBe(computeChecklistHash(guide.replace(/\r\n/g, '\n')));
     expect(checkPostPublishAudit(guide)).toEqual([]);
   });
 
+  it('derives explicit beta/stable tiers and rejects unsupported versions', () => {
+    expect(deriveReleaseTier('0.0.1-beta.3')).toBe('beta');
+    expect(deriveReleaseTier('1.0.0')).toBe('stable');
+    expect(deriveReleaseTier('0.0.1')).toBe('stable');
+    expect(deriveReleaseTier('0.0.1-rc.1')).toBeNull();
+    expect(deriveReleaseTier('0.0.1-alpha.1')).toBeNull();
+    expect(deriveReleaseTier('not-a-version')).toBeNull();
+    expect(requiredEvidenceRowsFor('beta').map((row) => row.id)).toEqual(BASELINE_EVIDENCE_ROWS.map((row) => row.id));
+    expect(optionalEvidenceRowsFor('beta').map((row) => row.id)).toEqual(STABLE_ONLY_EVIDENCE_ROWS.map((row) => row.id));
+    expect(requiredEvidenceRowsFor('stable')).toHaveLength(8);
+    expect(optionalEvidenceRowsFor('stable')).toEqual([]);
+    expect(requiredEvidenceRowsFor(null)).toHaveLength(8);
+    expect(optionalEvidenceRowsFor(null)).toEqual([]);
+  });
+
   it('preserves gating hash behavior: all gating content affects it, post-publish rows do not', () => {
     const guide = readFileSync(join(ROOT, RELEASE_GUIDE), 'utf8');
     const baseHash = computeChecklistHash(guide);
-    expect(baseHash).toBe(checkChecklist(guide).checklistSha256);
+    expect(baseHash).toBe(checkChecklist(guide, 'beta').checklistSha256);
 
     const withoutPostRow = guide.split('\n').filter((line) => !line.startsWith(POST_PUBLISH_ROW)).join('\n');
     const withoutPostSection = splitGuide(guide).pre;
@@ -173,24 +270,29 @@ describe('release readiness gate (pre-publish)', () => {
     expect(computeChecklistHash(withoutPostSection)).toBe(baseHash);
     expect(checkPostPublishAudit(withoutPostRow).join('\n')).toContain('missing row real-npm-publish');
     expect(checkPostPublishAudit(withoutPostSection).join('\n')).toContain('missing row real-npm-publish');
-    expect(checkChecklist(withoutPostSection).failures).toEqual(checkChecklist(guide).failures);
+    expect(checkChecklist(withoutPostSection, 'beta').failures).toEqual(checkChecklist(guide, 'beta').failures);
 
     for (const [label, mutated] of [
       ['item text', guide.replace('Đồng bộ **toàn bộ** manifest', 'Đồng bộ **toàn bộ** manifest (tampered)')],
       ['item checkbox', guide.replace('3. [x] Chạy lại các cổng kỹ thuật', '3. [ ] Chạy lại các cổng kỹ thuật')],
       ['evidence status', guide.replace('| `beta-publish-config` | **PASS** |', '| `beta-publish-config` | `NOT RUN` |')],
+      ['stable-only status', guide.replace('| `orchestrator-oom-soak` | `NOT RUN` |', '| `orchestrator-oom-soak` | **PASS** |')],
       ['evidence note', guide.replace('`docs/research/gate-e/raw/us1-example-hmr.json`', 'tampered note')],
     ] as const) {
       expect(computeChecklistHash(mutated), `hash must change for ${label}`).not.toBe(baseHash);
     }
   });
 
-  it('rejects the current unapproved/incomplete release without invoking tag or publish outcomes', async () => {
+  it('rejects the current unapproved/incomplete beta release without invoking tag or publish outcomes', async () => {
     const result = await verifyReleaseReadiness({ root: ROOT });
     expect(result.pass).toBe(false);
+    expect(result.releaseTier).toBe('beta');
     expect(result.releaseVersion).toBe(VERSION);
     expect(result.expectedTag).toBe(EXPECTED_TAG);
+    expect(result.requiredEvidenceIds).toEqual(BASELINE_EVIDENCE_ROWS.map((row) => row.id));
+    expect(result.optionalEvidenceIds).toEqual(STABLE_ONLY_EVIDENCE_ROWS.map((row) => row.id));
     expect(result.checks).toEqual({
+      tier: 'pass',
       checklist: 'fail',
       evidence: 'fail',
       approval: 'fail',
@@ -199,7 +301,10 @@ describe('release readiness gate (pre-publish)', () => {
     });
     expect(result.postPublishAudit).toEqual([]);
     expect(result.failures.filter((f) => f.startsWith('checklist: unchecked'))).toHaveLength(2);
-    expect(result.failures.filter((f) => f.startsWith('evidence:') && f.includes('expected PASS'))).toHaveLength(5);
+    expect(result.failures.filter((f) => f.startsWith('evidence:') && f.includes('expected PASS'))).toHaveLength(2);
+    for (const id of STABLE_ONLY_EVIDENCE_ROWS.map((row) => row.id)) {
+      expect(result.failures.join('\n')).not.toContain(`row ${id} status`);
+    }
     expect(result.failures.join('\n')).toContain('default approved:false fails closed');
     expect(result.failures.join('\n')).not.toContain('beta3-merge-tag');
     expect(result.failures.join('\n')).not.toContain('real-npm-publish');
@@ -207,20 +312,27 @@ describe('release readiness gate (pre-publish)', () => {
     const record = JSON.parse(readFileSync(join(ROOT, APPROVAL_RECORD), 'utf8')) as ReleaseApprovalRecord;
     expect(record.approved).toBe(false);
     expect(record.approvalVersion).toBe(APPROVAL_VERSION);
+    expect(record.releaseTier).toBe('beta');
     expect(record.checklistSha256).toBe(result.checklistSha256);
     expect(record.releaseVersion).toBe(VERSION);
     expect(record.tag).toBe(EXPECTED_TAG);
   });
 
-  it('accepts a synthetic fully approved pre-publish fixture BEFORE the release tag exists', async () => {
-    const fixture = makeFixture({ allChecked: true, allPass: true });
+  it('accepts a synthetic fully approved beta fixture BEFORE the release tag exists with stable-only rows unrun', async () => {
+    const fixture = makeFixture({ allChecked: true, allBaselinePass: true });
     try {
+      const truth = parseChecklist(fixture.guide);
+      for (const row of STABLE_ONLY_EVIDENCE_ROWS) {
+        expect(truth.evidence.find((item) => item.id === row.id)?.status).not.toBe('PASS');
+      }
       const result = await verifyReleaseReadiness({ root: fixture.root });
       expect(result.pass).toBe(true);
       expect(result.failures).toEqual([]);
+      expect(result.releaseTier).toBe('beta');
       expect(result.postPublishAudit).toEqual([]);
       expect(result.tagRef).toBeNull();
       expect(result.checks).toEqual({
+        tier: 'pass',
         checklist: 'pass',
         evidence: 'pass',
         approval: 'pass',
@@ -229,6 +341,13 @@ describe('release readiness gate (pre-publish)', () => {
       });
       expect(result.checklistSha256).toBe(fixture.sha256);
       expect(parseChecklist(fixture.guide).postPublishEvidence[0]!.status).toBe('NOT RUN');
+
+      // Editing a stable-only status still changes the hash and invalidates approval.
+      const tampered = fixture.guide.replace(
+        '| `orchestrator-oom-soak` | `NOT RUN` |',
+        '| `orchestrator-oom-soak` | **PASS** |',
+      );
+      expect(computeChecklistHash(tampered)).not.toBe(fixture.sha256);
 
       // The tag still does not exist; tag validation only activates on tag workflow/publisher.
       const head = '1111111111111111111111111111111111111111';
@@ -248,8 +367,21 @@ describe('release readiness gate (pre-publish)', () => {
     }
   });
 
-  it('rejects unchecked, missing or duplicate canonical items and evidence even with matching approval', async () => {
-    const unchecked = makeFixture({ allChecked: true, allPass: true });
+  it('rejects every non-PASS baseline evidence row and checklist blocker at beta tier', async () => {
+    for (const id of BASELINE_EVIDENCE_ROWS.map((row) => row.id)) {
+      const fixture = makeFixture({ allChecked: true, allBaselinePass: true, nonPassEvidenceId: id });
+      try {
+        const result = await verifyReleaseReadiness({ root: fixture.root });
+        expect(result.pass, `beta must fail when ${id} is NOT RUN`).toBe(false);
+        expect(result.checks.evidence).toBe('fail');
+        expect(result.checks.approval).toBe('pass');
+        expect(result.failures.join('\n')).toContain(`row ${id} status is "NOT RUN", expected PASS`);
+      } finally {
+        cleanup(fixture.root);
+      }
+    }
+
+    const unchecked = makeFixture({ allChecked: true, allBaselinePass: true });
     try {
       writeFileSync(
         join(unchecked.root, RELEASE_GUIDE),
@@ -273,7 +405,7 @@ describe('release readiness gate (pre-publish)', () => {
       [{ omitEvidenceId: 'beta-publish-config' }, 'missing required row beta-publish-config'],
       [{ duplicateEvidenceId: 'beta-publish-config' }, 'duplicate required row beta-publish-config'],
     ] as const) {
-      const fixture = makeFixture({ allChecked: true, allPass: true, ...options });
+      const fixture = makeFixture({ allChecked: true, allBaselinePass: true, ...options });
       try {
         const result = await verifyReleaseReadiness({ root: fixture.root });
         expect(result.pass).toBe(false);
@@ -285,21 +417,75 @@ describe('release readiness gate (pre-publish)', () => {
     }
   });
 
-  it('rejects non-PASS pre-publish evidence rows while ignoring post-publish NOT RUN', async () => {
-    const fixture = makeFixture({ allChecked: true, allPass: true, nonPassEvidenceId: 'npm-beta-environment' });
+  it('requires all three stable-only evidence rows PASS at stable tier', async () => {
+    const stableFixture = makeFixture({
+      allChecked: true,
+      allPass: true,
+      version: '1.0.0',
+    });
     try {
-      const result = await verifyReleaseReadiness({ root: fixture.root });
-      expect(result.pass).toBe(false);
-      expect(result.checks.evidence).toBe('fail');
-      expect(result.checks.approval).toBe('pass');
-      expect(result.failures.join('\n')).toContain('row npm-beta-environment status is "NOT RUN", expected PASS');
+      const result = await verifyReleaseReadiness({ root: stableFixture.root });
+      expect(result.pass).toBe(true);
+      expect(result.releaseTier).toBe('stable');
+      expect(result.requiredEvidenceIds).toHaveLength(8);
+      expect(result.optionalEvidenceIds).toEqual([]);
+      expect(result.checks.tier).toBe('pass');
     } finally {
-      cleanup(fixture.root);
+      cleanup(stableFixture.root);
+    }
+
+    for (const row of STABLE_ONLY_EVIDENCE_ROWS) {
+      for (const status of ['`NOT RUN`', '`UNVERIFIED`', '`NOT RUN` / `INCONCLUSIVE`']) {
+        const fixture = makeFixture({
+          allChecked: true,
+          allPass: true,
+          version: '1.0.0',
+          stableOnlyStatuses: { [row.id]: status },
+        });
+        try {
+          const result = await verifyReleaseReadiness({ root: fixture.root });
+          expect(result.pass, `stable must fail when ${row.id} is ${status}`).toBe(false);
+          expect(result.checks.tier).toBe('pass');
+          expect(result.checks.evidence).toBe('fail');
+          expect(result.checks.approval).toBe('pass');
+          expect(result.failures.join('\n')).toContain(`row ${row.id} status is`);
+          expect(result.failures.join('\n')).toContain('expected PASS');
+        } finally {
+          cleanup(fixture.root);
+        }
+      }
+    }
+  });
+
+  it('fails closed on missing, mismatched or unsupported release tiers and tier tag binding', async () => {
+    const cases: Array<{ label: string; options: FixtureOptions; expected: string }> = [
+      { label: 'missing approval tier', options: { allChecked: true, allBaselinePass: true, approval: { releaseTier: undefined } }, expected: 'releaseTier <missing> != beta' },
+      { label: 'stable approval on beta version', options: { allChecked: true, allBaselinePass: true, approval: { releaseTier: 'stable' } }, expected: 'releaseTier stable != beta' },
+      { label: 'beta approval on stable version', options: { allChecked: true, allPass: true, version: '1.0.0', approval: { releaseTier: 'beta' } }, expected: 'releaseTier beta != stable' },
+      { label: 'unknown tier string', options: { allChecked: true, allBaselinePass: true, approval: { releaseTier: 'canary' } }, expected: 'releaseTier canary != beta' },
+      { label: 'beta tag on stable version', options: { allChecked: true, allPass: true, version: '1.0.0', approval: { tag: 'v0.0.1-beta.3' } }, expected: 'stable tag binding required' },
+      { label: 'stable tag on beta version', options: { allChecked: true, allBaselinePass: true, approval: { tag: 'v1.0.0' } }, expected: 'beta tag binding required' },
+      { label: 'unsupported prerelease version', options: { allChecked: true, allPass: true, version: '0.0.1-rc.1', approval: { tag: 'v0.0.1-rc.1', releaseTier: null } }, expected: 'tier: unsupported release version "0.0.1-rc.1"' },
+    ];
+    for (const { label, options, expected } of cases) {
+      const fixture = makeFixture(options);
+      try {
+        const result = await verifyReleaseReadiness({ root: fixture.root });
+        expect(result.pass, label).toBe(false);
+        expect(result.failures.join('\n'), label).toContain(expected);
+        if (label === 'unsupported prerelease version') {
+          expect(result.releaseTier).toBeNull();
+          expect(result.checks.tier).toBe('fail');
+          expect(result.requiredEvidenceIds).toHaveLength(8);
+        }
+      } finally {
+        cleanup(fixture.root);
+      }
     }
   });
 
   it('blocks post-approval tag checkboxes and post-publish rows from entering the pre-publish parser', async () => {
-    const checkbox = makeFixture({ allChecked: true, allPass: true, addPostApprovalCheckbox: true });
+    const checkbox = makeFixture({ allChecked: true, allBaselinePass: true, addPostApprovalCheckbox: true });
     try {
       const result = await verifyReleaseReadiness({ root: checkbox.root });
       expect(result.pass).toBe(false);
@@ -310,7 +496,7 @@ describe('release readiness gate (pre-publish)', () => {
       cleanup(checkbox.root);
     }
 
-    const misplacedPost = makeFixture({ allChecked: true, allPass: true, misplacePostPublishRow: true });
+    const misplacedPost = makeFixture({ allChecked: true, allBaselinePass: true, misplacePostPublishRow: true });
     try {
       const result = await verifyReleaseReadiness({ root: misplacedPost.root });
       expect(result.pass).toBe(false);
@@ -322,7 +508,7 @@ describe('release readiness gate (pre-publish)', () => {
       cleanup(misplacedPost.root);
     }
 
-    const misplacedPre = makeFixture({ allChecked: true, allPass: true, misplacePrePublishRow: true });
+    const misplacedPre = makeFixture({ allChecked: true, allBaselinePass: true, misplacePrePublishRow: true });
     try {
       const result = await verifyReleaseReadiness({ root: misplacedPre.root });
       expect(result.pass).toBe(false);
@@ -330,6 +516,7 @@ describe('release readiness gate (pre-publish)', () => {
       expect(result.checks.evidence).toBe('fail');
       expect(result.checks.approval).toBe('pass');
       expect(result.failures.join('\n')).toContain('missing required row beta-publish-config');
+      expect(result.failures.join('\n')).toContain('pre-publish row beta-publish-config must stay in the pre-publish evidence section');
       expect(result.checks.postPublishAudit).toBe('fail');
       expect(result.postPublishAudit.join('\n')).toContain('pre-publish row beta-publish-config');
     } finally {
@@ -337,24 +524,82 @@ describe('release readiness gate (pre-publish)', () => {
     }
   });
 
-  it('treats deleted post-publish rows as post-publish audit only, never a gate or hash failure', async () => {
-    for (const options of [{ omitPostPublishEvidence: true }]) {
-      const fixture = makeFixture({ allChecked: true, allPass: true, ...options });
+  it('prevents tier bypass by moving, duplicating or injecting canonical evidence rows', async () => {
+    for (const row of STABLE_ONLY_EVIDENCE_ROWS) {
+      // Stable tier: moving a required stable-only row to §6.1 removes it from §6.
+      const stableMoved = makeFixture({
+        allChecked: true, allPass: true, version: '1.0.0', misplaceCanonicalToPostId: row.id,
+      });
       try {
-        const result = await verifyReleaseReadiness({ root: fixture.root });
-        expect(result.pass).toBe(true);
-        expect(result.failures).toEqual([]);
-        expect(result.checklistSha256).toBe(fixture.sha256);
-        expect(result.checks.postPublishAudit).toBe('fail');
-        expect(result.postPublishAudit.join('\n')).toContain('missing row real-npm-publish');
+        const result = await verifyReleaseReadiness({ root: stableMoved.root });
+        expect(result.pass, `stable must reject moving ${row.id}`).toBe(false);
+        expect(result.checks.evidence).toBe('fail');
+        expect(result.checks.approval).toBe('pass');
+        expect(result.failures.join('\n')).toContain(`missing required row ${row.id}`);
+        expect(result.failures.join('\n')).toContain(`pre-publish row ${row.id} must stay in the pre-publish evidence section`);
       } finally {
-        cleanup(fixture.root);
+        cleanup(stableMoved.root);
       }
+
+      // Beta tier: canonical layout still cannot be relocated or duplicated.
+      const betaMoved = makeFixture({ allChecked: true, allBaselinePass: true, misplaceCanonicalToPostId: row.id });
+      try {
+        const result = await verifyReleaseReadiness({ root: betaMoved.root });
+        expect(result.pass, `beta must reject moving ${row.id}`).toBe(false);
+        expect(result.checks.evidence).toBe('fail');
+        expect(result.failures.join('\n')).toContain(`pre-publish row ${row.id} must stay in the pre-publish evidence section`);
+      } finally {
+        cleanup(betaMoved.root);
+      }
+
+      const betaDuplicated = makeFixture({ allChecked: true, allBaselinePass: true, duplicateCanonicalId: row.id });
+      try {
+        const result = await verifyReleaseReadiness({ root: betaDuplicated.root });
+        expect(result.pass, `beta must reject duplicating ${row.id}`).toBe(false);
+        expect(result.checks.evidence).toBe('fail');
+        expect(result.failures.join('\n')).toContain(`duplicate canonical row ${row.id}`);
+      } finally {
+        cleanup(betaDuplicated.root);
+      }
+    }
+
+    const duplicateInPost = makeFixture({
+      allChecked: true, allBaselinePass: true, duplicateCanonicalInPostId: 'external-managed-proxy-sse',
+    });
+    try {
+      const result = await verifyReleaseReadiness({ root: duplicateInPost.root });
+      expect(result.pass).toBe(false);
+      expect(result.failures.join('\n')).toContain('duplicate canonical row external-managed-proxy-sse');
+    } finally {
+      cleanup(duplicateInPost.root);
+    }
+
+    const unexpected = makeFixture({ allChecked: true, allBaselinePass: true, addUnexpectedPreRow: true });
+    try {
+      const result = await verifyReleaseReadiness({ root: unexpected.root });
+      expect(result.pass).toBe(false);
+      expect(result.failures.join('\n')).toContain('unexpected row "`unexpected-external-check`" in pre-publish section');
+    } finally {
+      cleanup(unexpected.root);
+    }
+  });
+
+  it('treats deleted post-publish rows as post-publish audit only, never a gate or hash failure', async () => {
+    const fixture = makeFixture({ allChecked: true, allBaselinePass: true, omitPostPublishEvidence: true });
+    try {
+      const result = await verifyReleaseReadiness({ root: fixture.root });
+      expect(result.pass).toBe(true);
+      expect(result.failures).toEqual([]);
+      expect(result.checklistSha256).toBe(fixture.sha256);
+      expect(result.checks.postPublishAudit).toBe('fail');
+      expect(result.postPublishAudit.join('\n')).toContain('missing row real-npm-publish');
+    } finally {
+      cleanup(fixture.root);
     }
   });
 
   it('rejects tampered checklist content or tampered/stale approval bindings', async () => {
-    const tamperedGuide = makeFixture({ allChecked: true, allPass: true });
+    const tamperedGuide = makeFixture({ allChecked: true, allBaselinePass: true });
     try {
       writeFileSync(
         join(tamperedGuide.root, RELEASE_GUIDE),
@@ -383,7 +628,7 @@ describe('release readiness gate (pre-publish)', () => {
       { label: 'invalid timestamp', overrides: { approvedAt: 'not-a-date' }, expected: 'approvedAt' },
     ];
     for (const { overrides, expected } of badApprovals) {
-      const fixture = makeFixture({ allChecked: true, allPass: true, approval: overrides });
+      const fixture = makeFixture({ allChecked: true, allBaselinePass: true, approval: overrides });
       try {
         const result = await verifyReleaseReadiness({ root: fixture.root });
         expect(result.pass).toBe(false);
@@ -394,12 +639,12 @@ describe('release readiness gate (pre-publish)', () => {
       }
     }
 
-    expect(checkApproval(null, 'a'.repeat(64), VERSION, EXPECTED_TAG).join('\n'))
+    expect(checkApproval(null, 'a'.repeat(64), VERSION, EXPECTED_TAG, 'beta').join('\n'))
       .toContain('must contain a JSON object');
   });
 
   it('enforces tag ref, version and HEAD consistency on tag workflows and direct publisher', async () => {
-    const fixture = makeFixture({ allChecked: true, allPass: true });
+    const fixture = makeFixture({ allChecked: true, allBaselinePass: true });
     try {
       const head = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
       const resolveGitCommit = async (ref: string): Promise<string | null> =>

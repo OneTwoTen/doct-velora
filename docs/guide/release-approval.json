@@ -3,6 +3,7 @@
   "approved": false,
   "approvedBy": null,
   "approvedAt": null,
+  "releaseTier": "beta",
   "releaseVersion": "0.0.1-beta.3",
   "tag": "v0.0.1-beta.3",
   "checklistSha256": "affe010cc0cdde6cc3b744d49419dcba37d5bfcf15b05237d6467be694a6d117"
