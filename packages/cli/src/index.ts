@@ -1,7 +1,9 @@
+import { VeloraConfigError } from '@doct-velora/core';
 import type { CliCommand, CliVerificationReport, Diagnostic } from '@doct-velora/core';
 import { buildReport, serializeReport } from './report';
 import { loadCliConfig } from './config-loader';
 import { runCheck } from './commands/check';
+import { runBuild } from './commands/build';
 import { runTest } from './commands/test';
 import { runVerify } from './commands/verify';
 import { runContext } from './commands/context';
@@ -43,7 +45,7 @@ export async function runCli(invocation: CliInvocation, cwd = process.cwd()): Pr
       file: null,
       line: null,
       message: 'Invalid CLI flag or invocation.',
-      hint: 'Use: doct-velora check|test|verify|context|diagnostics|init [target-dir] [--name <pkg>] [--json] [--format json|ndjson] [--config <path>] [--scope <path>] [--code <code>]',
+      hint: 'Use: doct-velora check|test|verify|build|context|diagnostics|init [target-dir] [--name <pkg>] [--json] [--format json|ndjson] [--config <path>] [--scope <path>] [--code <code>]',
     };
     const report = buildReport({
       command: invocation.command,
@@ -73,8 +75,12 @@ export async function runCli(invocation: CliInvocation, cwd = process.cwd()): Pr
   }
 
   if (invocation.command === 'context') {
-    const manifest = runContext({ cwd, scope: invocation.scope });
-    if (manifest.status === 'invalid') writeHuman('doct-velora context: invalid scope');
+    const manifest = runContext({ cwd, scope: invocation.scope, configPath: invocation.configPath });
+    if (manifest.status === 'invalid') {
+      writeHuman(manifest.diagnostics.some((d) => d.code === 'VELORA_CONFIG_INVALID')
+        ? 'doct-velora context: invalid configuration'
+        : 'doct-velora context: invalid scope');
+    }
     return {
       report: manifest as unknown as CliVerificationReport,
       exitCode: manifest.exitCode,
@@ -106,11 +112,49 @@ export async function runCli(invocation: CliInvocation, cwd = process.cwd()): Pr
     return { report, exitCode: 2, stderrLogs };
   }
 
-  const outcome = invocation.command === 'check'
-    ? await runCheck({ configPath: invocation.configPath, cwd, loaded })
-    : invocation.command === 'test'
-      ? await runTest({ cwd })
-      : await runVerify({ configPath: invocation.configPath, cwd });
+  let outcome: {
+    readonly diagnostics: readonly Diagnostic[];
+    readonly checksRun: number;
+    readonly checksPassed: number;
+    readonly invalid?: boolean;
+    readonly artifacts?: readonly string[];
+  };
+  try {
+    outcome = invocation.command === 'check'
+      ? await runCheck({ configPath: invocation.configPath, cwd, loaded })
+      : invocation.command === 'build'
+        ? await runBuild({ configPath: invocation.configPath, cwd, loaded, log: writeHuman })
+        : invocation.command === 'test'
+          ? await runTest({ cwd })
+          : await runVerify({ configPath: invocation.configPath, cwd });
+  } catch (error) {
+    if (error instanceof VeloraConfigError) {
+      writeHuman(`doct-velora ${invocation.command}: invalid configuration`);
+      const report = buildReport({
+        command: invocation.command,
+        status: 'invalid',
+        diagnostics: [error.diagnostic],
+        checksRun: 1,
+        checksPassed: 0,
+        durationMs: performance.now() - started,
+      });
+      return { report, exitCode: 2, stderrLogs };
+    }
+    throw error;
+  }
+
+  if (outcome.invalid) {
+    writeHuman(`doct-velora ${invocation.command}: invalid configuration`);
+    const report = buildReport({
+      command: invocation.command,
+      status: 'invalid',
+      diagnostics: outcome.diagnostics,
+      checksRun: outcome.checksRun,
+      checksPassed: outcome.checksPassed,
+      durationMs: performance.now() - started,
+    });
+    return { report, exitCode: 2, stderrLogs };
+  }
 
   const status = outcome.diagnostics.length === 0 ? 'pass' : 'fail';
   if (status === 'fail') writeHuman(`doct-velora ${invocation.command}: ${outcome.diagnostics.length} diagnostic(s)`);
@@ -127,7 +171,7 @@ export async function runCli(invocation: CliInvocation, cwd = process.cwd()): Pr
 }
 
 function isKnownCommand(raw: string | undefined): raw is CliCommand {
-  return raw === 'check' || raw === 'test' || raw === 'verify' || raw === 'context' || raw === 'diagnostics' || raw === 'init';
+  return raw === 'check' || raw === 'test' || raw === 'verify' || raw === 'build' || raw === 'context' || raw === 'diagnostics' || raw === 'init';
 }
 
 /** Binary entry point: schema v1 JSON by default, or opt-in --format ndjson; human logs on stderr. */
@@ -226,6 +270,8 @@ if (import.meta.main) {
 
 export { buildReport, serializeReport, sortDiagnostics } from './report';
 export { runCheck } from './commands/check';
+export { runBuild } from './commands/build';
+export type { BuildOutcome } from './commands/build';
 export { runTest } from './commands/test';
 export { runVerify } from './commands/verify';
 export { runContext } from './commands/context';

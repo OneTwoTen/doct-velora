@@ -455,9 +455,16 @@ export function registerWsChannel<TMessage = unknown>(
           headers: (ws.data?.headers as Record<string, string>) ?? {},
         });
 
-      const principal = definition.resolvePrincipal
-        ? await definition.resolvePrincipal(request)
-        : null;
+      // Principal resolution failures must never escape as unstructured errors;
+      // protected channels fall through to the shared evaluator's null-deny 401.
+      let principal: Readonly<Principal> | null = null;
+      if (definition.resolvePrincipal !== undefined) {
+        try {
+          principal = await definition.resolvePrincipal(request);
+        } catch {
+          principal = null;
+        }
+      }
 
       let resolveClosed!: () => void;
       const closedPromise = new Promise<void>((resolve) => {
@@ -532,15 +539,20 @@ export function registerWsChannel<TMessage = unknown>(
 
       let parsed: TMessage;
       if (definition.validateMessage !== undefined) {
-        const validation = definition.validateMessage(rawMessage);
-        if (!validation.ok) {
+        let validation: MessageValidationResult<TMessage> | null = null;
+        try {
+          validation = definition.validateMessage(rawMessage);
+        } catch {
+          validation = null;
+        }
+        if (validation === null || !validation.ok) {
           metrics.schemaErrors += 1;
           rec.ctx.send(
             JSON.stringify({
               type: 'error',
               code: 'VELORA_SCHEMA_INVALID',
-              message: validation.message ?? 'Message payload failed schema validation.',
-              hint: validation.hint ?? 'Align payload with the channel schema contract.',
+              message: validation?.message ?? 'Message payload failed schema validation.',
+              hint: validation?.hint ?? 'Align payload with the channel schema contract.',
             }),
           );
           return;
@@ -664,9 +676,16 @@ export function registerSseChannel(
       return drainingResponse();
     }
 
-    const principal = definition.resolvePrincipal
-      ? await definition.resolvePrincipal(request)
-      : null;
+    // Principal resolution failures normalize to anonymous: protected channels get
+    // the shared evaluator's generic 401 VELORA_POLICY_DENIED; public streams proceed.
+    let principal: Readonly<Principal> | null = null;
+    if (definition.resolvePrincipal !== undefined) {
+      try {
+        principal = await definition.resolvePrincipal(request);
+      } catch {
+        principal = null;
+      }
+    }
 
     if (routePolicy !== 'public') {
       const decision = await evaluatePolicy({ principal, policy: routePolicy, request, policyHook: hook, requireHookForRole: true });

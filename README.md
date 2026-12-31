@@ -31,7 +31,6 @@ bun run test
 bun run docs:build
 ```
 
-CLI hỗ trợ JSON và NDJSON để công cụ tự động có thể đọc kết quả. Ví dụ `bun run doct-velora diagnostics --format ndjson` in từng sự kiện ra stdout. Mã thoát 0 biểu thị thành công, 1 là kiểm tra thất bại và 2 là đầu vào không hợp lệ.
+CLI hỗ trợ JSON và NDJSON để công cụ tự động có thể đọc kết quả (gồm `build` với AST boundary guard trước/sau bản dựng và Vite chạy thuần Bun). Ví dụ `bun run doct-velora diagnostics --format ndjson` in từng sự kiện ra stdout. Mã thoát 0 biểu thị thành công, 1 là kiểm tra thất bại và 2 là đầu vào không hợp lệ.
 
 Đọc [AGENTS.md](AGENTS.md) và [quy tắc dự án](.specify/memory/constitution.md) trước khi thay đổi framework.
-

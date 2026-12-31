@@ -129,6 +129,36 @@ function makeFailingCheckFixture(): string {
   return dir;
 }
 
+function makeBrokenRouteImportFixture(): string {
+  const dir = makeTempDir('velora-schema-route-load-');
+  mkdirSync(join(dir, 'app/routes'), { recursive: true });
+  writeFileSync(
+    join(dir, 'app/routes/broken-import.tsx'),
+    "import { missing } from './does-not-exist-runtime-dep';\nexport const Page = () => missing;\n",
+  );
+  writeFileSync(
+    join(dir, 'app/routes/broken-throw.ts'),
+    "throw new Error('VELORA_ROUTE_SENTINEL=do-not-leak-123');\n",
+  );
+  writeFileSync(
+    join(dir, 'package.json'),
+    `${JSON.stringify({
+      name: 'schema-route-load-fixture',
+      private: true,
+      velora: {
+        env: {
+          singleSource: 'bun',
+          exposeToClientPrefix: 'VITE_',
+          forbidInClient: ['VELORA_SERVER_SECRET'],
+        },
+      },
+    }, null, 2)}\n`,
+  );
+  return dir;
+}
+
+const RAW_IMPORT_ERROR = /Cannot find module|registry\.npmjs\.org|GET https?:\/\/|VELORA_ROUTE_SENTINEL|do-not-leak-123|\n\s+at /;
+
 describe('Gate B/C CLI JSON & NDJSON contracts (Ajv draft 2020-12)', () => {
   test('all four Gate B/C JSON Schemas compile as draft 2020-12', () => {
     for (const name of Object.keys(CONTRACTS) as ContractName[]) {
@@ -160,6 +190,45 @@ describe('Gate B/C CLI JSON & NDJSON contracts (Ajv draft 2020-12)', () => {
     }
   });
 
+  test('broken route imports produce schema-valid check/verify fail reports and sanitized NDJSON', async () => {
+    const dir = makeBrokenRouteImportFixture();
+    const config = join(dir, 'package.json');
+
+    const json = await cli(['check', '--json', '--config', config], ROOT);
+    expect(json.exitCode).toBe(1);
+    const doc = JSON.parse(json.stdout) as Record<string, unknown>;
+    assertContract('cliJson', doc);
+    expect(doc.status).toBe('fail');
+    expect(doc.exitCode).toBe(1);
+    expect((doc.diagnostics as { code: string; file: string }[]).map((d) => [d.file, d.code])).toEqual([
+      ['app/routes/broken-import.tsx', 'VELORA_ROUTE_INVALID'],
+      ['app/routes/broken-throw.ts', 'VELORA_ROUTE_INVALID'],
+    ]);
+    expect(`${json.stdout}\n${json.stderr}`).not.toMatch(RAW_IMPORT_ERROR);
+
+    const ndjson = await cli(['check', '--format', 'ndjson', '--config', config], ROOT);
+    expect(ndjson.exitCode).toBe(1);
+    const events = ndjson.stdout.trim().split('\n').map((line) => JSON.parse(line) as Record<string, unknown>);
+    expect(events.length).toBeGreaterThanOrEqual(5);
+    for (const event of events) assertContract('cliNdjson', event);
+    expect(events[0]?.type).toBe('start');
+    expect(events[events.length - 1]?.type).toBe('summary');
+    expect(events[events.length - 1]?.exitCode).toBe(1);
+    expect((events[events.length - 1]?.data as Record<string, unknown>).status).toBe('fail');
+    const diagnostics = events.filter((event) => event.type === 'diagnostic');
+    expect(diagnostics).toHaveLength(2);
+    expect((diagnostics[0]?.data as Record<string, unknown>).code).toBe('VELORA_ROUTE_INVALID');
+    expect(`${ndjson.stdout}\n${ndjson.stderr}`).not.toMatch(RAW_IMPORT_ERROR);
+
+    const verify = await cli(['verify', '--json', '--config', config], ROOT);
+    expect(verify.exitCode).toBe(1);
+    const verifyDoc = JSON.parse(verify.stdout) as Record<string, unknown>;
+    assertContract('cliJson', verifyDoc);
+    expect(verifyDoc.status).toBe('fail');
+    expect((verifyDoc.diagnostics as { code: string }[]).some((d) => d.code === 'VELORA_ROUTE_INVALID')).toBe(true);
+    expect(`${verify.stdout}\n${verify.stderr}`).not.toMatch(RAW_IMPORT_ERROR);
+  });
+
   test('context --json validates pass and invalid against context-manifest-v1', async () => {
     const pass = await expectJson(
       ['context', '--json', '--scope', 'app/routes/home.tsx'],
@@ -177,6 +246,15 @@ describe('Gate B/C CLI JSON & NDJSON contracts (Ajv draft 2020-12)', () => {
       'invalid',
       GATE_C_ROOT,
     );
+
+    const invalidConfig = await expectJson(
+      ['context', '--json', '--config', '/nonexistent/velora-config.json'],
+      'contextManifest',
+      2,
+      'invalid',
+      GATE_C_ROOT,
+    );
+    expect((invalidConfig.diagnostics as { code: string }[])[0]?.code).toBe('VELORA_CONFIG_INVALID');
   });
 
   test('diagnostics --json validates pass and invalid against diagnostics-catalog-v1', async () => {
@@ -227,6 +305,7 @@ describe('Gate B/C CLI JSON & NDJSON contracts (Ajv draft 2020-12)', () => {
     // context: pass and invalid
     await expectNdjson(['context', '--format', 'ndjson', '--scope', 'app/routes/home.tsx'], 'context', 0, 'pass', GATE_C_ROOT);
     await expectNdjson(['context', '--format', 'ndjson', '--scope', '../../etc/passwd'], 'context', 2, 'invalid', GATE_C_ROOT);
+    await expectNdjson(['context', '--format', 'ndjson', '--config', '/nonexistent/velora-config.json'], 'context', 2, 'invalid', GATE_C_ROOT);
 
     // diagnostics: pass and invalid
     await expectNdjson(['diagnostics', '--format', 'ndjson'], 'diagnostics', 0, 'pass');

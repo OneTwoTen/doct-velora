@@ -44,6 +44,7 @@ Hoặc chạy riêng lẻ trong `examples/gate-b-fixture/` theo bảng T1–T8 c
 bun test tests/registry.test.ts
 bun test tests/boundary.test.ts
 bun run doct-velora check --json
+bun run doct-velora build --json
 bun run doct-velora verify --json
 bun run build:vite
 bun run build:bun

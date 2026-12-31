@@ -79,7 +79,7 @@ export interface VeloraRenderer {
   render(request: Request, ctx: RenderContext): ReadableStream<Uint8Array>;
 }
 
-export type CliCommand = 'check' | 'test' | 'verify' | 'context' | 'diagnostics' | 'init';
+export type CliCommand = 'check' | 'test' | 'verify' | 'build' | 'context' | 'diagnostics' | 'init';
 export type CliVerificationStatus = 'pass' | 'fail' | 'invalid';
 
 export interface CliSummary {
