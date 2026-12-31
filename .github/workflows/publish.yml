@@ -60,3 +60,7 @@ jobs:
         run: bun run scripts/publish-beta.ts
         env:
           NPM_CONFIG_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+      - name: Verify published beta packages (registry metadata, tarballs, Bun CLI smoke)
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        run: bun run scripts/verify-post-publish.ts
