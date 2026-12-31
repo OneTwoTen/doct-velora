@@ -3,8 +3,10 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 
 const ROOT = resolve(import.meta.dir, '..');
-const OUT_PATH = join(ROOT, 'docs/research/gate-e/raw/us3-packaging.json');
+const DEFAULT_OUT_PATH = join(ROOT, 'docs/research/gate-e/raw/us3-packaging.json');
 const SBOM_PATH = join(ROOT, 'docs/research/gate-b/sbom.json');
+const OUT_ARG = process.argv.indexOf('--out');
+const OUT_PATH = OUT_ARG >= 0 && process.argv[OUT_ARG + 1] ? resolve(process.argv[OUT_ARG + 1]!) : DEFAULT_OUT_PATH;
 
 const PACKAGES = [
   'packages/core',
@@ -68,6 +70,7 @@ async function main() {
     name: string;
     version: string;
     private: boolean;
+    publishConfig: { access?: string; tag?: string };
     tarballPath: string;
     tarballBytes: number;
     includedFiles: string[];
@@ -100,6 +103,7 @@ async function main() {
         name: pkgJson.name,
         version: pkgJson.version,
         private: pkgJson.private === true,
+        publishConfig: pkgJson.publishConfig ?? {},
         tarballPath,
         tarballBytes,
         includedFiles,
@@ -165,7 +169,16 @@ async function main() {
     const cliParsed = cliExit === 0 ? JSON.parse(cliOut) : null;
     const smokeMs = Number((performance.now() - smokeStart).toFixed(2));
 
-    const allPrivate = rootPrivate && audits.every((a) => a.private === true);
+    // Beta publishing enabled: root remains private, exactly the four framework packages are public.
+    const privacyMatrixOk =
+      rootPrivate &&
+      audits.length === 4 &&
+      audits.every(
+        (a) =>
+          a.private === false &&
+          a.publishConfig.access === 'public' &&
+          a.publishConfig.tag === 'beta',
+      );
     const allClean = audits.every((a) => a.forbiddenMatches.length === 0 && a.licenseCheck === 'pass');
     const consumerOk =
       importExit === 0 &&
@@ -181,7 +194,7 @@ async function main() {
       nodeInvoked: false,
       publishAttempted: false,
       rootPrivate,
-      allPrivate,
+      privacyMatrixOk,
       sbomIncompatibleLicenses: sbomCheck.incompatible,
       packInstallMs: installMs,
       consumerSmokeMs: smokeMs,
@@ -195,12 +208,13 @@ async function main() {
         name: a.name,
         version: a.version,
         private: a.private,
+        publishConfig: a.publishConfig,
         tarballBytes: a.tarballBytes,
         includedFiles: a.includedFiles,
         forbiddenMatches: a.forbiddenMatches,
         licenseCheck: a.licenseCheck,
       })),
-      pass: allPrivate && allClean && consumerOk,
+      pass: privacyMatrixOk && allClean && consumerOk,
     };
 
     mkdirSync(dirname(OUT_PATH), { recursive: true });

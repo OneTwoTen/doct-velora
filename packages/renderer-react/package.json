@@ -1,7 +1,6 @@
 {
   "name": "@doct-velora/renderer-react",
   "version": "0.0.1-beta.1",
-  "private": true,
   "type": "module",
   "main": "./src/index.ts",
   "types": "./src/index.ts",
@@ -11,6 +10,10 @@
     "./router-core": "./src/router-core.ts"
   },
   "files": ["src", "README.md", "LICENSE"],
+  "publishConfig": {
+    "access": "public",
+    "tag": "beta"
+  },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },

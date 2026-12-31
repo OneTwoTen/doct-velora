@@ -98,4 +98,4 @@ Bản dựng tĩnh phục vụ GitHub Pages tại `https://onetwoten.github.io/d
 
 ## Phân phối & giới hạn
 
-`doct-velora` và `@doct-velora/*` là danh tính đã chốt ([ADR-10](/adr/ADR-10)); toàn bộ package hiện đặt `"private": true` và **chưa publish lên npm công khai** trong giai đoạn này cho tới khi có yêu cầu rõ ràng và hoàn tất các bước hành chính claim scope.
+`doct-velora` và `@doct-velora/*` là danh tính đã chốt ([ADR-10](/adr/ADR-10)); 4 package framework `@doct-velora/*` đã mở `private` để chuẩn bị phát hành `beta` qua workflow, trong khi root `doct-velora` và các app ví dụ vẫn giữ `"private": true`. **Chưa publish lên npm công khai** cho tới khi hoàn tất các bước hành chính claim scope và push tag (xem [Hướng dẫn phát hành](/guide/releasing)).
