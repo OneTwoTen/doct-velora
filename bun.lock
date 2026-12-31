@@ -14,11 +14,11 @@
     },
     "examples/gate-b-fixture": {
       "name": "gate-b-fixture",
-      "version": "0.1.0",
+      "version": "0.0.1-beta.1",
       "dependencies": {
-        "@doct-velora/core": "0.1.0",
-        "@doct-velora/renderer-react": "0.1.0",
-        "@doct-velora/transport-elysia": "0.1.0",
+        "@doct-velora/core": "0.0.1-beta.1",
+        "@doct-velora/renderer-react": "0.0.1-beta.1",
+        "@doct-velora/transport-elysia": "0.0.1-beta.1",
         "@elysiajs/eden": "1.4.9",
         "elysia": "1.4.34",
         "react": "19.3.1",
@@ -36,11 +36,11 @@
     },
     "examples/sample-app": {
       "name": "velora-sample-app",
-      "version": "0.1.0",
+      "version": "0.0.1-beta.1",
       "dependencies": {
-        "@doct-velora/core": "0.1.0",
-        "@doct-velora/renderer-react": "0.1.0",
-        "@doct-velora/transport-elysia": "0.1.0",
+        "@doct-velora/core": "0.0.1-beta.1",
+        "@doct-velora/renderer-react": "0.0.1-beta.1",
+        "@doct-velora/transport-elysia": "0.0.1-beta.1",
         "@elysiajs/eden": "1.4.9",
         "elysia": "1.4.34",
         "react": "19.3.1",
@@ -57,28 +57,28 @@
     },
     "packages/cli": {
       "name": "@doct-velora/cli",
-      "version": "0.1.0",
+      "version": "0.0.1-beta.1",
       "bin": {
         "doct-velora": "./src/index.ts",
       },
       "dependencies": {
-        "@doct-velora/core": "0.1.0",
-        "@doct-velora/renderer-react": "0.1.0",
-        "@doct-velora/transport-elysia": "0.1.0",
+        "@doct-velora/core": "0.0.1-beta.1",
+        "@doct-velora/renderer-react": "0.0.1-beta.1",
+        "@doct-velora/transport-elysia": "0.0.1-beta.1",
       },
     },
     "packages/core": {
       "name": "@doct-velora/core",
-      "version": "0.1.0",
+      "version": "0.0.1-beta.1",
       "dependencies": {
         "typescript": "7.1.2",
       },
     },
     "packages/renderer-react": {
       "name": "@doct-velora/renderer-react",
-      "version": "0.1.0",
+      "version": "0.0.1-beta.1",
       "dependencies": {
-        "@doct-velora/core": "0.1.0",
+        "@doct-velora/core": "0.0.1-beta.1",
         "react": "19.3.1",
         "react-dom": "19.3.1",
       },
@@ -89,10 +89,10 @@
     },
     "packages/transport-elysia": {
       "name": "@doct-velora/transport-elysia",
-      "version": "0.1.0",
+      "version": "0.0.1-beta.1",
       "dependencies": {
-        "@doct-velora/core": "0.1.0",
-        "@doct-velora/renderer-react": "0.1.0",
+        "@doct-velora/core": "0.0.1-beta.1",
+        "@doct-velora/renderer-react": "0.0.1-beta.1",
         "@elysiajs/eden": "1.4.9",
         "elysia": "1.4.34",
       },

@@ -4,9 +4,17 @@ All notable changes to **doct-velora** (`@doct-velora/*`) are documented in this
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). All packages remain `"private": true` until public alpha readiness checks in [`docs/guide/releasing.md`](docs/guide/releasing.md) are completed and explicitly approved.
 
-## [0.1.0-alpha.0] — Unreleased (`private: true`)
+## [0.0.1-beta.1] — 2026-12-31 (`private: true`)
+
+> Local beta release preparation. Root `doct-velora`, all four `@doct-velora/*` packages, and workspace example manifests are aligned to `0.0.1-beta.1`; `bun.lock` workspace entries and internal dependency specs are updated to match. All packages remain `"private": true` because the public alpha checklist in [`docs/guide/releasing.md`](docs/guide/releasing.md) is not complete. No npm publish, git tag, or other external action was performed. This section supersedes the previously unreleased `0.1.0-alpha.0` placeholder.
 
 ### Added
+- **Sample app (`examples/sample-app`)**:
+  - Added a runnable Velora sample application with typed routes, auth/policy plugins, Vite dev script, double-signal-safe dev reload, and unit tests.
+- **Gate H (`008-gate-h-runtime-hardening`)**:
+  - Added Bun-only `doct-velora build` with pre-build AST boundary guard and post-build client artifact scan, plus `--format json|ndjson` on `check|test|verify`.
+  - Added shared policy evaluator (`createPolicyEvaluator`), `createRouteRegistryAsync`, `/__velora/data?path=` parent-app dispatch with recursion guard, `AbortController.signal` propagation to async SSR loaders (`408` on timeout/abort), and bare-CR-safe SSE framing.
+  - Added authoritative CLI JSON/NDJSON draft 2020-12 schema validation (`packages/cli/tests/cli-schema-validation.test.ts`) and expanded CI branch coverage.
 - **Gate G (`007-gate-g-client-router`, `ADR-15` `Accepted (Provisional)`)**:
   - Added opt-in minimal client/UI router subpath `@doct-velora/renderer-react/router` (`router-core.ts` `2.58 KB` gzip, `router.tsx` `3.14 KB` gzip excl. React) with `<Link>`, `useRouter()`, `useParams()`, `AbortController` + `latestNavId` race safety, scroll restoration, `#hash`, SEO sync, redirect sanitization, and stale-chunk hard-reload fallback.
   - Added `buildClientRouteManifest()`, `ClientRouteEntry`, `SoftNavPayload`, and duplicate/invalid param validation (`VELORA_ROUTE_INVALID`) in `@doct-velora/core`.
@@ -34,3 +42,4 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). All
 ### Changed
 - Standardized the entire repository toolchain on **100% Bun `1.5.0`** (`ADR-12`, `ADR-13`, `ADR-14`); removed Node.js runtime dependency from CI, docs, and scripts.
 - Finalized **ADR-01–14** as `Accepted` (`docs/adr/README.md`).
+- Aligned root, `@doct-velora/*`, workspace example manifests, and `bun.lock` to **`0.0.1-beta.1`** while retaining `"private": true` (no publish).
