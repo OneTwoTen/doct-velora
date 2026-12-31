@@ -51,6 +51,17 @@ function currentInputs(): ManifestInputs {
 const WORKFLOW_SOURCE = readFileSync(join(ROOT, '.github/workflows/publish.yml'), 'utf8');
 const PUBLISHER_SOURCE = readFileSync(join(ROOT, RESUMABLE_PUBLISHER), 'utf8');
 
+async function git(repo: string, args: string[]): Promise<string> {
+  const proc = Bun.spawn(['git', ...args], { cwd: repo, stdout: 'pipe', stderr: 'pipe' });
+  const [stdout, stderr, code] = await Promise.all([
+    new Response(proc.stdout).text(),
+    new Response(proc.stderr).text(),
+    proc.exited,
+  ]);
+  if (code !== 0) throw new Error(`git ${args.join(' ')} failed: ${stderr.trim()}`);
+  return stdout.trim();
+}
+
 describe('beta publish configuration validator', () => {
   it('derives canonical dependency order from workspace manifests', () => {
     const byName: Record<string, PackageManifest> = {};
@@ -127,11 +138,33 @@ describe('beta publish configuration validator', () => {
   });
 
   it('reports the pre-existing old tag commit mismatch without moving the tag', async () => {
-    const oldTag = `v${DERIVED_VERSION}`;
-    const failures = await checkGitTagCommit(ROOT, oldTag);
-    expect(failures.join('\n')).toMatch(/!= HEAD/);
-    expect((await checkGitTagCommit(ROOT, `v${DERIVED_VERSION}-not-created`)).join('\n'))
-      .toContain('does not exist locally');
+    const repo = mkdtempSync(join(tmpdir(), 'velora-tag-commit-'));
+    try {
+      await git(repo, ['init', '-q']);
+      await git(repo, ['config', 'user.name', 'Velora Test']);
+      await git(repo, ['config', 'user.email', 'test@velora.invalid']);
+      await git(repo, ['config', 'commit.gpgSign', 'false']);
+
+      writeFileSync(join(repo, 'file.txt'), 'first commit\n');
+      await git(repo, ['add', 'file.txt']);
+      await git(repo, ['commit', '-q', '-m', 'first']);
+      const firstCommit = await git(repo, ['rev-parse', 'HEAD']);
+      const oldTag = `v${DERIVED_VERSION}`;
+      await git(repo, ['tag', oldTag]);
+
+      writeFileSync(join(repo, 'file.txt'), 'second commit\n');
+      await git(repo, ['add', 'file.txt']);
+      await git(repo, ['commit', '-q', '-m', 'second']);
+      expect(await git(repo, ['rev-parse', 'HEAD'])).not.toBe(firstCommit);
+
+      const failures = await checkGitTagCommit(repo, oldTag);
+      expect(failures.join('\n')).toMatch(/!= HEAD/);
+      expect(await git(repo, ['rev-parse', `refs/tags/${oldTag}`])).toBe(firstCommit);
+      expect((await checkGitTagCommit(repo, `v${DERIVED_VERSION}-not-created`)).join('\n'))
+        .toContain('does not exist locally');
+    } finally {
+      rmSync(repo, { recursive: true, force: true });
+    }
   });
 
   it('accepts the workflow and rejects Node/setup-node/unsafe tags/unsafe publish order', () => {
