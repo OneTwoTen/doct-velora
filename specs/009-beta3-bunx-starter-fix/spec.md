@@ -67,19 +67,35 @@ A maintainer prepares the next beta version and verifies the actual published ar
 
 ### User Story 4 - Fail-closed release checklist evidence and approval gate (Priority: P1)
 
-A maintainer must not be able to publish `0.0.1-beta.3` (or any later beta) until every checklist item and evidence row in `docs/guide/releasing.md` is complete and an explicit, versioned approval record is bound to that exact checklist content, the release version and the tag. Offline validation and manual dry-run remain usable while the release is still unapproved.
+A maintainer must not be able to publish `0.0.1-beta.3` (or any later beta) until every **pre-publish** checklist item and evidence row in `docs/guide/releasing.md` is complete and an explicit, versioned approval record is bound to that exact gating content, the release version and the intended tag. The gate must be able to open **before** the tag exists: tag push is a post-approval maintainer action, and the actual npm publish outcome is post-publish audit evidence excluded from the pre-publish gate. Tag/version/HEAD validation remains mandatory when the tag workflow or direct publisher actually runs. Offline validation and manual dry-run remain usable while the release is still unapproved.
 
-**Why this priority**: technical manifests can be consistent while administrative/evidence blockers (scope claim, trademark review, Environment protection, remote CI) remain unresolved; the publish path must fail closed rather than relying on human checklist discipline.
+**Why this priority**: technical manifests can be consistent while administrative/evidence blockers (scope claim, trademark review, Environment protection, remote CI) remain unresolved; the publish path must fail closed rather than relying on human checklist discipline, without creating a temporal deadlock where approval requires the outcome of the publish it authorizes.
 
-**Independent Test**: Run `bun run scripts/verify-release-readiness.ts` on the current guide (must exit `1` with 3 unchecked items, 6 non-`PASS` evidence rows and default `approved: false`), then on a synthetic fully approved temporary fixture (must exit `0`), and on tampered/unchecked/missing/non-`PASS` fixtures (must exit `1`). Invoke the resumable publisher with a failing gate and assert zero registry checks and zero publish calls; invoke `--dry-run` with no approval and assert exit `0`.
+**Independent Test**: Run `bun run scripts/verify-release-readiness.ts` on the current guide (must exit `1` with 2 unchecked items, 5 non-`PASS` pre-publish evidence rows and default `approved: false`), then on a synthetic fixture with all 6 pre-publish items checked, all 8 pre-publish evidence rows `PASS` and explicit matching approval (must exit `0` before any tag exists, while the post-publish row stays `NOT RUN`), and on tampered/unchecked/missing/duplicate/non-`PASS`/misplaced-post-publish fixtures (must exit `1`). Verify deleting post-publish rows affects only post-publish audit, not the gate or checklist hash. Invoke the resumable publisher with a failing gate and assert zero registry checks and zero publish calls; invoke `--dry-run` with no approval and assert exit `0`.
 
 **Acceptance Scenarios**:
 
-1. **Given** the current `docs/guide/releasing.md` (7 items, 3 unchecked; 9 evidence rows, 6 not `PASS`) and default `docs/guide/release-approval.json` with `approved: false`, **When** the readiness gate runs, **Then** it exits `1` with explicit failures and does not modify the guide or approval record.
-2. **Given** all 7 items `[x]` and all 9 evidence rows `PASS`, **When** an explicit `approvalVersion: 1` record with `approved: true`, `approvedBy`, ISO-8601 `approvedAt`, matching SHA-256 `checklistSha256`, `releaseVersion` and beta `tag` is present, **Then** the readiness gate exits `0`.
-3. **Given** any unchecked/missing/duplicate checklist item or evidence row, any non-`PASS` evidence status, any edited checklist text after approval, or any mismatched approval field, **When** the readiness gate runs, **Then** it exits `1` (fail closed).
-4. **Given** a tag workflow (`GITHUB_REF`), **When** the tag ref, root version or tag commit vs `HEAD` disagree, **Then** the gate exits `1`; the conditional workflow step is restricted to tag pushes and precedes the real publish step, while `workflow_dispatch` and offline dry-run remain allowed.
+1. **Given** the current `docs/guide/releasing.md` (6 pre-publish items, 2 unchecked; 8 pre-publish evidence rows, 5 not `PASS`; 1 post-publish audit row `NOT RUN`) and default `docs/guide/release-approval.json` with `approved: false`, **When** the readiness gate runs, **Then** it exits `1` with explicit failures and does not modify the guide or approval record.
+2. **Given** all 6 pre-publish items `[x]`, all 8 pre-publish evidence rows `PASS`, and an explicit `approvalVersion: 1` record with `approved: true`, `approvedBy`, ISO-8601 `approvedAt`, matching SHA-256 `checklistSha256`, `releaseVersion` and beta `tag`, **When** the readiness gate runs **before the tag is pushed** (no `GITHUB_REF`), **Then** it exits `0` even though the post-publish evidence row remains `NOT RUN`.
+3. **Given** any unchecked/missing/duplicate pre-publish checklist item or evidence row, any non-`PASS` pre-publish evidence status, any post-approval tag-push checkbox or post-publish evidence row inside the pre-publish sections, any edited gating content after approval, or any mismatched approval field, **When** the readiness gate runs, **Then** it exits `1` (fail closed).
+4. **Given** a tag workflow (`GITHUB_REF`) or direct publisher, **When** the tag ref, root version or tag commit vs `HEAD` disagree, **Then** the gate exits `1`; the conditional workflow step is restricted to tag pushes and precedes the real publish step, while `workflow_dispatch` and offline dry-run remain allowed.
 5. **Given** a failing readiness gate passed to the publisher, **When** `runResumablePublish` runs, **Then** zero registry checks and zero `bun publish` calls occur.
+
+---
+
+### User Story 5 - Post-approval tag push and post-publish audit separation (Priority: P1)
+
+A maintainer can record approval and push the release tag afterward without editing the approved checklist, while the real npm publish result is recorded in a distinct post-publish audit section that cannot satisfy or poison the pre-publish gate.
+
+**Why this priority**: requiring a checked tag-push item or `PASS` real-publish evidence before the tag-triggered workflow executes creates a temporal deadlock that makes eventual release impossible.
+
+**Independent Test**: Verify `docs/guide/releasing.md` moves tag push to an explicit post-approval action (no checkbox) and `Publish thực tế lên npm` to `## 6.1` post-publish audit; verify `computeChecklistHash` is unchanged by edits/deletion of `## 6.1`, that deleting a post-publish row is reported only in `postPublishAudit`, and that moving a post-publish row into the pre-publish table fails the gate with matching approval.
+
+**Acceptance Scenarios**:
+
+1. **Given** the release guide, **When** `parseChecklist` parses it, **Then** `items` contains only the 6 pre-publish checkboxes, `evidence` only the 8 pre-publish rows, and `postPublishEvidence` the 1 post-publish row; tag push appears as prose post-approval action, not a checkbox.
+2. **Given** a post-publish row is deleted or its status changes, **When** the gate runs, **Then** `pass` and `checklistSha256` are unaffected, while `checks.postPublishAudit` and `postPublishAudit` report the missing row.
+3. **Given** a post-publish row is moved into the pre-publish evidence section, **When** the gate runs even with matching approval, **Then** it fails with an explicit misplaced-row error.
 
 ---
 
@@ -91,7 +107,8 @@ A maintainer must not be able to publish `0.0.1-beta.3` (or any later beta) unti
 - CLI library import (`import { runCli } from '@doct-velora/cli'`) must not trigger `main()` or parse `process.argv`.
 - Non-Bunx direct invocation of the installed `doct-velora` binary must also execute cleanly on Bun.
 - Generated app started on a port already in use or terminated with `SIGTERM`/`SIGINT` must shut down cleanly.
-- Checklist item missing/duplicated/unchecked, evidence row missing/duplicated/non-`PASS` (including `NOT RUN`, `UNVERIFIED`, `INCONCLUSIVE`), missing or stale `docs/guide/release-approval.json`, wrong `approvalVersion`/version/tag, or tag push whose tag commit differs from `HEAD`: readiness fails closed with exit `1` and zero registry/publish calls.
+- Pre-publish checklist item missing/duplicated/unchecked, pre-publish evidence row missing/duplicated/non-`PASS` (including `NOT RUN`, `UNVERIFIED`, `INCONCLUSIVE`), post-approval tag push turned into a checked precondition, post-publish evidence row moved into the pre-publish section, missing or stale `docs/guide/release-approval.json`, wrong `approvalVersion`/version/tag, or tag push whose tag commit differs from `HEAD`: readiness fails closed with exit `1` and zero registry/publish calls.
+- Deleting `## 6.1` or its `Publish thực tế lên npm` row changes only `postPublishAudit`, never the pre-publish `pass` or `checklistSha256`.
 - `workflow_dispatch` and `--dry-run` must remain usable while the release is unapproved (no gate invocation on those paths).
 
 ## Requirements *(mandatory)*
@@ -107,11 +124,12 @@ A maintainer must not be able to publish `0.0.1-beta.3` (or any later beta) unti
 - **FR-007**: Regression tests MUST exercise executable invocation and starter route integration through the packed CLI binary (not `bun src/index.ts`), from a temporary directory outside the monorepo, using Bun only.
 - **FR-008**: Root, four framework packages, workspace example manifests, all internal `@doct-velora/*` dependency specs, `bun.lock`, `CHANGELOG.md`, and `docs/guide/releasing.md` MUST consistently target `0.0.1-beta.3` while preserving private/publish gates per `scripts/verify-publish-config.ts`.
 - **FR-009**: No npm publish, GitHub Release/tag creation or mutation, `node` binary invocation, `npm` CLI usage, or weakening/disabling of existing tests or checks is permitted.
-- **FR-010**: A shared fail-closed `scripts/verify-release-readiness.ts` MUST require all 7 canonical checklist items in `docs/guide/releasing.md` to be present exactly once and `[x]`, and all 9 canonical evidence rows to be present exactly once and `PASS`.
-- **FR-011**: The readiness gate MUST compute a SHA-256 hash over the canonical checklist + evidence content and require an explicit versioned approval record `docs/guide/release-approval.json` (`approvalVersion: 1`, default `approved: false`) with `approved: true`, `approvedBy`, ISO-8601 `approvedAt`, matching `checklistSha256`, root-derived `releaseVersion` and matching beta `tag`.
-- **FR-012**: On a tag workflow, the readiness gate MUST enforce `GITHUB_REF == refs/tags/v<root-version>` and tag commit equals `HEAD`; the conditional workflow step MUST run only on real tag pushes, after the offline dry-run and before the publish step.
+- **FR-010**: A shared fail-closed `scripts/verify-release-readiness.ts` MUST require only the 6 canonical pre-publish checklist items in `docs/guide/releasing.md` to be present exactly once and `[x]`, and the 8 canonical pre-publish evidence rows to be present exactly once and `PASS`, rejecting missing/duplicate/unchecked/non-`PASS` prerequisites and any misplaced post-approval or post-publish row in the pre-publish sections.
+- **FR-011**: The readiness gate MUST compute a SHA-256 hash over the canonical gating content (6 pre-publish items + 8 pre-publish evidence rows, statuses included, post-publish audit excluded) and require an explicit versioned approval record `docs/guide/release-approval.json` (`approvalVersion: 1`, default `approved: false`) with `approved: true`, `approvedBy`, ISO-8601 `approvedAt`, matching `checklistSha256`, root-derived `releaseVersion` and matching beta `tag`, so approval can be granted before the tag exists.
+- **FR-012**: On a tag workflow or direct publisher, the readiness gate MUST still enforce `GITHUB_REF == refs/tags/v<root-version>` and tag commit equals `HEAD`; the conditional workflow step MUST run only on real tag pushes, after the offline dry-run and before the publish step.
 - **FR-013**: `scripts/publish-beta.ts` MUST enforce the readiness guard before any registry check or `bun publish`, while `--dry-run` remains allowed unapproved.
 - **FR-014**: `scripts/verify-publish-config.ts` MUST assert the workflow gate presence/condition/order and the publisher gate enforcement; current checklist statuses and the default `approved: false` record MUST NOT be flipped to pass.
+- **FR-015**: Tag push MUST be documented as a post-approval maintainer action (not a checked pre-publish condition), and the actual npm publish outcome MUST live in a dedicated post-publish evidence section parsed separately as audit (`postPublishAudit`) without affecting the pre-publish gate or `checklistSha256`.
 
 ### Key Entities
 
@@ -129,7 +147,7 @@ A maintainer must not be able to publish `0.0.1-beta.3` (or any later beta) unti
 - **SC-002**: 100% of generated starter routes (`/`, `/interactive`, `/api/health`) return HTTP `200` with expected content from a live server started outside the monorepo, after `typecheck` and `build:vite` exit `0`.
 - **SC-003**: Zero version mismatches across root, 4 framework packages, 3 workspace examples, `bun.lock`, changelog, and release guide when checked against root version `0.0.1-beta.3`.
 - **SC-004**: Zero npm publish actions, zero Git tag/Release writes, and zero `node`/`npm` binary invocations during verification.
-- **SC-009**: The readiness gate exits `1` on the current unapproved release (3 unchecked items, 6 non-`PASS` evidence rows, `approved: false`), exits `0` only on a synthetic fully approved checklist bound by hash/version/tag, rejects every tampered/unchecked/missing/non-`PASS` variant, and a failing publisher gate produces zero registry/publish calls while offline dry-run still exits `0`.
+- **SC-009**: The readiness gate exits `1` on the current unapproved release (2 unchecked items, 5 non-`PASS` pre-publish evidence rows, `approved: false`), exits `0` on a synthetic fixture with all 6 pre-publish items and 8 pre-publish evidence rows satisfied plus explicit hash/version/tag-bound approval **before the tag exists**, rejects every tampered/unchecked/missing/duplicate/non-`PASS`/misplaced-post-publish variant, reports deleted post-publish rows only in `postPublishAudit`, enforces tag/version/HEAD on tag workflows and the direct publisher, and a failing publisher gate produces zero registry/publish calls while offline dry-run still exits `0`.
 
 ### Per-Feature Completeness Requirements *(mandatory — ADR-11 / Constitution Principle VIII)*
 
@@ -147,7 +165,7 @@ Every user story / feature item below MUST define all four deliverables; none ma
 | US1 Bunx executable | `specs/009*/{spec,plan,tasks,verification}.md`, `docs/guide/releasing.md` | `packages/cli/tests/bin-executable.test.ts`, `packages/cli/tests/packaging.test.ts`, packed regression suite | `N/A` (packaging/executability fix, no perf claim; exact commands in verification.md) | `verification.md` — Pass on packed Bunx exit 0 + import purity |
 | US2 Real starter | `specs/009*/{spec,plan,tasks,verification}.md`, generated `AGENTS.md`/README | `packages/cli/tests/init.test.ts`, `init-starter-integration.test.ts`, packed generated-app HTTP suite | `N/A` (correctness/DX fix; route build/typecheck timings in verification.md without performance claims) | `verification.md` — Pass on `/`, `/interactive`, `/api/health`, typecheck, check |
 | US3 Packed external verification & beta.3 | `CHANGELOG.md`, `docs/guide/releasing.md`, `specs/009*/verification.md` | `scripts/verify-publish-config.ts`, `scripts/verify-pack-dryrun.ts`, packed regression suite, `bun run test` | `N/A` (release validation; no hot-path change) | `verification.md` — Pass on version alignment, privacy matrix, offline dry-run |
-| US4 Release readiness gate | `docs/guide/releasing.md` §5.1, `docs/guide/release-approval.json`, `scripts/verify-release-readiness.ts`, `.github/workflows/publish.yml` | `packages/cli/tests/release-readiness.test.ts`, `publish-beta.test.ts`, `publish-config.test.ts` | `N/A` (fail-closed gate; no hot-path change, commands/statuses in `verification.md`) | `verification.md` — Pass on gate enforcement; actual publish Defer until explicit approval |
+| US4 Release readiness gate (pre-publish) & US5 post-approval tag / post-publish audit | `docs/guide/releasing.md` §2, §5.1, §6, §6.1, `docs/guide/release-approval.json`, `scripts/verify-release-readiness.ts`, `.github/workflows/publish.yml` | `packages/cli/tests/release-readiness.test.ts`, `publish-beta.test.ts`, `publish-config.test.ts` | `N/A` (fail-closed gate; no hot-path change, commands/statuses in `verification.md`) | `verification.md` — Pass on gate enforcement; actual publish Defer until explicit approval |
 
 ## Assumptions
 

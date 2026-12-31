@@ -277,6 +277,14 @@ describe('beta publish configuration validator', () => {
       .toContain('must include approved !== true');
     expect(checkReadinessScript(READINESS_SOURCE.replaceAll('computeChecklistHash', 'skipChecklistHash')).join('\n'))
       .toContain('must include computeChecklistHash');
+    expect(checkReadinessScript(READINESS_SOURCE.replaceAll('POST_PUBLISH_EVIDENCE_ROWS', 'IGNORED_ROWS')).join('\n'))
+      .toContain('must include POST_PUBLISH_EVIDENCE_ROWS');
+    expect(checkReadinessScript(READINESS_SOURCE.replaceAll('checkPostPublishAudit', 'skipPostPublishAudit')).join('\n'))
+      .toContain('must include checkPostPublishAudit');
+    expect(checkReadinessScript(READINESS_SOURCE.replace('JSON.stringify({ items, evidence })', 'JSON.stringify(parsed)')).join('\n'))
+      .toContain('hash must cover gating content only');
+    expect(checkReadinessScript(READINESS_SOURCE.replaceAll('POST_PUBLISH_SECTION', 'UNUSED_SECTION')).join('\n'))
+      .toContain('must parse pre-publish evidence and post-publish audit sections separately');
     expect(checkReadinessScript(READINESS_SOURCE.replace("'docs/guide/release-approval.json'", "'/tmp/other.json'")).join('\n'))
       .toContain('must bind to the canonical guide and approval record paths');
   });

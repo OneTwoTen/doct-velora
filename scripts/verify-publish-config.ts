@@ -9,7 +9,8 @@
  *  - .github/workflows/publish.yml guardrails (100% Bun, beta tag, Environment secret,
  *    packaging dry-run + offline Bun dry-run before resumable publish, dispatch dry-run only)
  *  - scripts/publish-beta.ts guardrails (Bun-only, registry 200/404/fail-closed)
- *  - scripts/verify-release-readiness.ts guardrails (checklist/evidence/approval/tag gate)
+ *  - scripts/verify-release-readiness.ts guardrails (pre-publish checklist/evidence/approval
+ *    gate, separated post-approval tag action and post-publish audit evidence, tag gate)
  *  - real `bun publish --offline --dry-run` behavior with a placeholder token
  *
  * No real credentials, no network publish, no `node` binary.
@@ -277,8 +278,11 @@ export function checkReadinessScript(source: string): string[] {
     failures.push('readiness gate must not invoke a Node/npm binary');
   }
   for (const token of [
-    'REQUIRED_CHECKLIST_ITEMS',
-    'REQUIRED_EVIDENCE_ROWS',
+    'PRE_PUBLISH_CHECKLIST_ITEMS',
+    'PRE_PUBLISH_EVIDENCE_ROWS',
+    'POST_APPROVAL_ACTIONS',
+    'POST_PUBLISH_EVIDENCE_ROWS',
+    'checkPostPublishAudit',
     'computeChecklistHash',
     'approved !== true',
     'checkApproval',
@@ -289,6 +293,12 @@ export function checkReadinessScript(source: string): string[] {
     'process.exit(1)',
   ]) {
     if (!activeSource.includes(token)) failures.push(`readiness gate must include ${token}`);
+  }
+  if (!activeSource.includes('PRE_PUBLISH_EVIDENCE_SECTION') || !activeSource.includes('POST_PUBLISH_SECTION')) {
+    failures.push('readiness gate must parse pre-publish evidence and post-publish audit sections separately');
+  }
+  if (!activeSource.includes('JSON.stringify({ items, evidence })')) {
+    failures.push('readiness gate hash must cover gating content only (items and pre-publish evidence)');
   }
   if (!activeSource.includes("'docs/guide/releasing.md'") || !activeSource.includes("'docs/guide/release-approval.json'")) {
     failures.push('readiness gate must bind to the canonical guide and approval record paths');

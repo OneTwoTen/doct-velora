@@ -1,15 +1,20 @@
 /**
- * Fail-closed release readiness gate for beta publishing (ADR-13 / ADR-14).
+ * Fail-closed PRE-PUBLISH release readiness gate for beta publishing (ADR-13 / ADR-14).
  *
- * Reads the canonical release checklist and evidence table in
- * `docs/guide/releasing.md`, computes a SHA-256 over that canonical content,
+ * Reads only the canonical pre-publish checklist items and pre-publish evidence
+ * rows in `docs/guide/releasing.md`, computes a SHA-256 over that gating content,
  * and requires an explicit versioned approval record at
  * `docs/guide/release-approval.json` bound to that exact hash, the root-derived
- * release version and the matching beta tag. On a tag push (`GITHUB_REF`), the
- * tag ref, version and checked-out HEAD must also agree.
+ * release version and the intended beta tag. This gate can therefore open BEFORE
+ * the tag exists: tag push is a post-approval maintainer action, and the actual
+ * npm publish outcome is post-publish audit evidence, excluded from this gate.
+ * On a tag push (`GITHUB_REF`) or in the direct publisher, the tag ref, version
+ * and checked-out HEAD must still agree.
  *
  * Default state (`approved: false`) and any unchecked item, missing/duplicate
- * row, non-PASS evidence status, approval drift or tag mismatch => exit 1.
+ * row, non-PASS evidence status, misplaced post-publish/post-approval content,
+ * approval drift or tag mismatch => exit 1. Post-publish audit rows are parsed
+ * separately and reported without affecting the pre-publish gate or its hash.
  * Offline dry-run and `workflow_dispatch` do not call this gate, so they stay
  * usable while the release is unapproved.
  *
@@ -24,27 +29,40 @@ export const RELEASE_GUIDE = 'docs/guide/releasing.md';
 export const APPROVAL_RECORD = 'docs/guide/release-approval.json';
 export const APPROVAL_VERSION = 1;
 
-export const REQUIRED_CHECKLIST_ITEMS = [
+/** Canonical pre-publish checklist items (sections 1–2 of the release guide). */
+export const PRE_PUBLISH_CHECKLIST_ITEMS = [
   { id: 'naming-identity', anchor: 'Chốt danh tính phân phối' },
   { id: 'npm-scope-claim', anchor: 'Claim npm scope `@doct-velora`' },
   { id: 'trademark-review', anchor: 'Rà soát lại trademark / typosquat' },
   { id: 'beta3-manifest-sync', anchor: 'Đồng bộ **toàn bộ** manifest' },
   { id: 'beta3-changelog-guide', anchor: 'Cập nhật `CHANGELOG.md` và checklist này' },
   { id: 'beta3-technical-gates', anchor: 'Chạy lại các cổng kỹ thuật ở mục 3' },
+] as const;
+
+/** Post-approval maintainer actions: must never become checked pre-publish gate items. */
+export const POST_APPROVAL_ACTIONS = [
   { id: 'beta3-merge-tag', anchor: 'Sau khi merge (maintainer' },
 ] as const;
 
-export const REQUIRED_EVIDENCE_ROWS = [
+/** Canonical pre-publish evidence rows (section 6 of the release guide). */
+export const PRE_PUBLISH_EVIDENCE_ROWS = [
   { id: 'example-vite-hmr-bun150', label: '`example-vite-hmr-bun150`' },
   { id: 'pack-dryrun-consumer', label: '`pack-dryrun-consumer`' },
   { id: 'beta-publish-config', label: '`beta-publish-config`' },
   { id: 'publish-yml-remote-ci', label: '`publish.yml` trên GitHub Actions (`ubuntu-latest`)' },
   { id: 'npm-beta-environment', label: 'Cấu hình protection của Environment `npm-beta` và `NPM_TOKEN`' },
-  { id: 'real-npm-publish', label: 'Publish thực tế lên npm' },
   { id: 'external-managed-proxy-sse', label: '`external-managed-proxy-sse`' },
   { id: 'orchestrator-oom-soak', label: '`orchestrator-oom-soak`' },
   { id: 'gate-c-live-ablation', label: '`gate-c-live-ablation`' },
 ] as const;
+
+/** Post-publish outcome rows (section 6.1): audit only, excluded from pre-publish gate/hash. */
+export const POST_PUBLISH_EVIDENCE_ROWS = [
+  { id: 'real-npm-publish', label: 'Publish thực tế lên npm' },
+] as const;
+
+export const REQUIRED_CHECKLIST_ITEMS = PRE_PUBLISH_CHECKLIST_ITEMS;
+export const REQUIRED_EVIDENCE_ROWS = PRE_PUBLISH_EVIDENCE_ROWS;
 
 export interface ParsedChecklistItem {
   id: string;
@@ -62,66 +80,86 @@ export interface ParsedEvidenceRow {
 export interface ParsedChecklist {
   items: ParsedChecklistItem[];
   evidence: ParsedEvidenceRow[];
+  postPublishEvidence: ParsedEvidenceRow[];
 }
 
 const CHECKBOX_LINE = /^\s*(?:\d+\.\s*)?(?:-\s*)?\[([ xX])\]\s+(.+?)\s*$/;
 const SHA256_HEX = /^[0-9a-f]{64}$/;
 const BETA_TAG = /^v\d+\.\d+\.\d+-beta\.\d+$/;
+const GATING_CHECKBOX_SECTION = /^##\s+[12]\.\s+/;
+const PRE_PUBLISH_EVIDENCE_SECTION = /^##\s+6\.\s+Các mục bằng chứng trước publish/;
+const POST_PUBLISH_SECTION = /^##\s+6\.1\s+/;
+
+type GuideSection = 'gating-checklist' | 'pre-publish-evidence' | 'post-publish-evidence' | 'other';
 
 function normalizeStatus(raw: string): string {
   return raw.replace(/[*`\s]+/g, ' ').trim().toUpperCase();
 }
 
-/** Parse every checkbox item and every evidence table row from the release guide. */
+/** Parse gating checkboxes/evidence and post-publish audit rows from their explicit sections. */
 export function parseChecklist(source: string): ParsedChecklist {
   const lines = source.replace(/\r\n/g, '\n').split('\n');
   const items: ParsedChecklistItem[] = [];
   const evidence: ParsedEvidenceRow[] = [];
-  let inEvidenceSection = false;
+  const postPublishEvidence: ParsedEvidenceRow[] = [];
+  let section: GuideSection = 'other';
 
   for (const line of lines) {
-    if (/^##\s+\d+\.\s+Các mục bằng chứng/.test(line)) {
-      inEvidenceSection = true;
+    if (/^##\s+/.test(line)) {
+      if (GATING_CHECKBOX_SECTION.test(line)) section = 'gating-checklist';
+      else if (PRE_PUBLISH_EVIDENCE_SECTION.test(line)) section = 'pre-publish-evidence';
+      else if (POST_PUBLISH_SECTION.test(line)) section = 'post-publish-evidence';
+      else section = 'other';
       continue;
-    }
-    if (inEvidenceSection && /^##\s+/.test(line)) {
-      inEvidenceSection = false;
     }
 
     const checkbox = CHECKBOX_LINE.exec(line);
     if (checkbox) {
       const text = checkbox[2]!;
-      const canonical = REQUIRED_CHECKLIST_ITEMS.find((item) => text.includes(item.anchor));
+      const canonical = section === 'gating-checklist'
+        ? PRE_PUBLISH_CHECKLIST_ITEMS.find((item) => text.includes(item.anchor))
+        : undefined;
+      const postApproval = POST_APPROVAL_ACTIONS.find((action) => text.includes(action.anchor));
       items.push({
-        id: canonical?.id ?? `unexpected:${text}`,
+        id: canonical?.id ?? (postApproval ? `post-approval:${postApproval.id}` : `unexpected:${text}`),
         checked: checkbox[1]!.toLowerCase() === 'x',
         text,
       });
       continue;
     }
 
-    if (inEvidenceSection && line.trimStart().startsWith('|')) {
+    if ((section === 'pre-publish-evidence' || section === 'post-publish-evidence') && line.trimStart().startsWith('|')) {
       const cells = line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim());
       if (cells.length < 2) continue;
       const [label, status, note = ''] = cells;
       if (!label || /^---+$/.test(label) || label === 'Mục') continue;
-      const canonical = REQUIRED_EVIDENCE_ROWS.find((row) => row.label === label);
-      evidence.push({
-        id: canonical?.id ?? `unexpected:${label}`,
+      const row: ParsedEvidenceRow = {
+        id: `unexpected:${label}`,
         label: label!,
         status: normalizeStatus(status ?? ''),
         note,
-      });
+      };
+      if (section === 'pre-publish-evidence') {
+        const pre = PRE_PUBLISH_EVIDENCE_ROWS.find((required) => required.label === label);
+        const post = POST_PUBLISH_EVIDENCE_ROWS.find((required) => required.label === label);
+        row.id = pre?.id ?? (post ? `post-publish:${post.id}` : row.id);
+        evidence.push(row);
+      } else {
+        const post = POST_PUBLISH_EVIDENCE_ROWS.find((required) => required.label === label);
+        const pre = PRE_PUBLISH_EVIDENCE_ROWS.find((required) => required.label === label);
+        row.id = post?.id ?? (pre ? `pre-publish:${pre.id}` : row.id);
+        postPublishEvidence.push(row);
+      }
     }
   }
-  return { items, evidence };
+  return { items, evidence, postPublishEvidence };
 }
 
-/** SHA-256 over the parsed canonical checklist items and evidence rows (statuses included). */
+/** SHA-256 over parsed gating checklist items and pre-publish evidence rows (statuses included). */
 export function computeChecklistHash(source: string): string {
-  const parsed = parseChecklist(source);
+  const { items, evidence } = parseChecklist(source);
   return createHash('sha256')
-    .update(JSON.stringify(parsed))
+    .update(JSON.stringify({ items, evidence }))
     .digest('hex');
 }
 
@@ -129,7 +167,7 @@ export function checkChecklist(source: string): { failures: string[]; checklistS
   const parsed = parseChecklist(source);
   const failures: string[] = [];
 
-  for (const required of REQUIRED_CHECKLIST_ITEMS) {
+  for (const required of PRE_PUBLISH_CHECKLIST_ITEMS) {
     const matches = parsed.items.filter((item) => item.id === required.id);
     if (matches.length === 0) {
       failures.push(`checklist: missing required item ${required.id} (${required.anchor})`);
@@ -140,12 +178,14 @@ export function checkChecklist(source: string): { failures: string[]; checklistS
     }
   }
   for (const item of parsed.items) {
-    if (item.id.startsWith('unexpected:') && !item.checked) {
-      failures.push(`checklist: unexpected unchecked item "${item.text}"`);
+    if (item.id.startsWith('post-approval:')) {
+      failures.push(`checklist: post-approval action ${item.id.slice('post-approval:'.length)} must not be a checked pre-publish gate item`);
+    } else if (item.id.startsWith('unexpected:')) {
+      failures.push(`checklist: unexpected item "${item.text}"`);
     }
   }
 
-  for (const required of REQUIRED_EVIDENCE_ROWS) {
+  for (const required of PRE_PUBLISH_EVIDENCE_ROWS) {
     const matches = parsed.evidence.filter((row) => row.id === required.id);
     if (matches.length === 0) {
       failures.push(`evidence: missing required row ${required.id} (${required.label})`);
@@ -155,8 +195,37 @@ export function checkChecklist(source: string): { failures: string[]; checklistS
       failures.push(`evidence: row ${required.id} status is "${matches[0]!.status || '<empty>'}", expected PASS`);
     }
   }
+  for (const row of parsed.evidence) {
+    if (row.id.startsWith('post-publish:')) {
+      failures.push(`evidence: post-publish row ${row.id.slice('post-publish:'.length)} must stay in the post-publish section (excluded from pre-publish gate)`);
+    } else if (row.id.startsWith('unexpected:')) {
+      failures.push(`evidence: unexpected row "${row.label}" in pre-publish section`);
+    }
+  }
 
   return { failures, checklistSha256: computeChecklistHash(source) };
+}
+
+/** Audit-only check for post-publish evidence; never affects the pre-publish gate or hash. */
+export function checkPostPublishAudit(source: string): string[] {
+  const { postPublishEvidence } = parseChecklist(source);
+  const failures: string[] = [];
+  for (const required of POST_PUBLISH_EVIDENCE_ROWS) {
+    const matches = postPublishEvidence.filter((row) => row.id === required.id);
+    if (matches.length === 0) {
+      failures.push(`post-publish audit: missing row ${required.id} (${required.label})`);
+    } else if (matches.length > 1) {
+      failures.push(`post-publish audit: duplicate row ${required.id} (${matches.length} rows)`);
+    }
+  }
+  for (const row of postPublishEvidence) {
+    if (row.id.startsWith('pre-publish:')) {
+      failures.push(`post-publish audit: pre-publish row ${row.id.slice('pre-publish:'.length)} must stay in the pre-publish evidence section`);
+    } else if (row.id.startsWith('unexpected:')) {
+      failures.push(`post-publish audit: unexpected row "${row.label}"`);
+    }
+  }
+  return failures;
 }
 
 export interface ReleaseApprovalRecord {
@@ -227,7 +296,9 @@ export interface ReadinessResult {
     evidence: 'pass' | 'fail';
     approval: 'pass' | 'fail';
     tagConsistency: 'pass' | 'fail' | 'not-applicable';
+    postPublishAudit: 'pass' | 'fail';
   };
+  postPublishAudit: string[];
   failures: string[];
 }
 
@@ -238,6 +309,7 @@ export async function verifyReleaseReadiness(options: ReadinessOptions): Promise
   const expectedTag = `v${releaseVersion}`;
   const guide = readFileSync(join(root, RELEASE_GUIDE), 'utf8');
   const { failures: checklistFailures, checklistSha256 } = checkChecklist(guide);
+  const postPublishAudit = checkPostPublishAudit(guide);
   const checklistFailuresOnly = checklistFailures.filter((f) => f.startsWith('checklist:'));
   const evidenceFailures = checklistFailures.filter((f) => f.startsWith('evidence:'));
 
@@ -294,7 +366,9 @@ export async function verifyReleaseReadiness(options: ReadinessOptions): Promise
       tagConsistency: tagFailures.length > 0
         ? 'fail'
         : (tagRef !== undefined || requireTagRef ? 'pass' : 'not-applicable'),
+      postPublishAudit: postPublishAudit.length === 0 ? 'pass' : 'fail',
     },
+    postPublishAudit,
     failures,
   };
 }
@@ -316,6 +390,7 @@ async function main(): Promise<void> {
     checklistSha256: result.checklistSha256,
     tagRef: result.tagRef,
     checks: result.checks,
+    postPublishAudit: result.postPublishAudit,
     failures: result.failures,
     pass: result.pass,
   }, null, 2));

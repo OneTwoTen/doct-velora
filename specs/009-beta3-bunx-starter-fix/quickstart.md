@@ -42,7 +42,7 @@ Expected: `/api/health` JSON, `/` zero-JS SSR HTML with app title, `/interactive
 ```bash
 bun install --frozen-lockfile
 bun run scripts/verify-publish-config.ts
-bun run scripts/verify-release-readiness.ts   # expected exit 1 until checklist/evidence complete and explicitly approved
+bun run scripts/verify-release-readiness.ts   # expected exit 1 until 6 pre-publish items + 8 pre-publish evidence rows PASS and explicitly approved
 bun run scripts/verify-pack-dryrun.ts --out /tmp/velora-pack.json
 bun run typecheck
 bun run test
@@ -50,6 +50,6 @@ bun test packages/cli/tests/bin-executable.test.ts packages/cli/tests/init-start
 git diff --check
 ```
 
-`bun run scripts/publish-beta.ts --dry-run` and `workflow_dispatch` stay usable while unapproved; tag-push publish and the direct publisher guard require `docs/guide/release-approval.json` (`approved: true`) bound to the current checklist SHA-256, release version and tag (see `docs/guide/releasing.md` §5.1).
+`bun run scripts/publish-beta.ts --dry-run` and `workflow_dispatch` stay usable while unapproved; the pre-publish gate requires `docs/guide/release-approval.json` (`approved: true`) bound to the current gating SHA-256, release version and intended tag, and can pass before the tag exists. Tag push is then a post-approval maintainer action, while the actual npm publish result is recorded in §6.1 post-publish audit (`postPublishAudit`), excluded from the pre-publish gate/hash; tag/version/HEAD remain mandatory in the tag workflow and direct publisher (see `docs/guide/releasing.md` §2, §5.1, §6, §6.1).
 
 See [verification.md](verification.md) for exact recorded commands, statuses, environment, and raw output.
