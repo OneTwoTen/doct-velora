@@ -44,4 +44,4 @@ Các script scaffold và router ghi kết quả vào `docs/research/gate-{f,g}/r
 
 - Chỉ cho phép dependency **MIT-compatible** (MIT, Apache-2.0, BSD, ISC) theo Constitution Additional Constraints.
 - Không được thêm LLM SDK hoặc runtime bắt buộc vào ứng dụng người dùng (Constitution Principle III).
-- Cập nhật `CHANGELOG.md` trước mỗi tag phát hành (`0.1.0-alpha.0`, ...).
+- Cập nhật `CHANGELOG.md` trước mỗi tag phát hành (`0.0.1-beta.1`, ...).
