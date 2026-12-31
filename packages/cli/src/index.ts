@@ -174,8 +174,8 @@ function isKnownCommand(raw: string | undefined): raw is CliCommand {
   return raw === 'check' || raw === 'test' || raw === 'verify' || raw === 'build' || raw === 'context' || raw === 'diagnostics' || raw === 'init';
 }
 
-/** Binary entry point: schema v1 JSON by default, or opt-in --format ndjson; human logs on stderr. */
-async function main(argv: readonly string[]): Promise<void> {
+/** CLI argument parser and dispatcher, invoked only from `src/bin.ts` (schema v1 JSON or NDJSON on stdout; human logs on stderr). */
+export async function main(argv: readonly string[]): Promise<void> {
   const [rawCommand, ...rest] = argv;
   const command: CliCommand = isKnownCommand(rawCommand) ? rawCommand : 'check';
   let invalidFlag = !isKnownCommand(rawCommand);
@@ -262,10 +262,6 @@ async function main(argv: readonly string[]): Promise<void> {
     process.stdout.write(serializeReport(result.report));
   }
   process.exit(result.exitCode);
-}
-
-if (import.meta.main) {
-  await main(process.argv.slice(2));
 }
 
 export { buildReport, serializeReport, sortDiagnostics } from './report';

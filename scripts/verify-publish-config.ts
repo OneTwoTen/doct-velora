@@ -9,6 +9,8 @@
  *  - .github/workflows/publish.yml guardrails (100% Bun, beta tag, Environment secret,
  *    packaging dry-run + offline Bun dry-run before resumable publish, dispatch dry-run only)
  *  - scripts/publish-beta.ts guardrails (Bun-only, registry 200/404/fail-closed)
+ *  - scripts/verify-release-readiness.ts guardrails (pre-publish checklist/evidence/approval
+ *    gate, separated post-approval tag action and post-publish audit evidence, tag gate)
  *  - real `bun publish --offline --dry-run` behavior with a placeholder token
  *
  * No real credentials, no network publish, no `node` binary.
@@ -52,6 +54,9 @@ export const EXPECTED_TAG = 'beta';
 export const ENVIRONMENT_NAME = 'npm-beta';
 export const PACK_DRYRUN_COMMAND = 'bun run scripts/verify-pack-dryrun.ts --out /tmp/velora-pack.json';
 export const RESUMABLE_PUBLISHER = 'scripts/publish-beta.ts';
+export const RELEASE_READINESS_GATE = 'scripts/verify-release-readiness.ts';
+export const RELEASE_GUIDE = 'docs/guide/releasing.md';
+export const APPROVAL_RECORD = 'docs/guide/release-approval.json';
 
 export interface ManifestInputs {
   root: PackageManifest;
@@ -234,6 +239,70 @@ export function checkPublisherScript(source: string): string[] {
   if (!activeSource.includes("readFileSync(join(root, 'package.json')") && !activeSource.includes('deriveRootVersion')) {
     failures.push('publisher must derive version from root package.json');
   }
+  const gateCall = activeSource.indexOf('await deps.gate()');
+  const gateReject = activeSource.indexOf('release readiness gate failed (fail closed)');
+  const registryCall = activeSource.indexOf('deps.checkVersion(');
+  const publishCall = activeSource.indexOf('deps.publishOne(');
+  if (
+    gateCall < 0 || gateReject <= gateCall ||
+    registryCall <= gateReject || publishCall <= gateReject
+  ) {
+    failures.push('publisher must fail closed on the release readiness gate before registry checks and publishing');
+  }
+  if (
+    !activeSource.includes('verifyReleaseReadiness') ||
+    !activeSource.includes('checkReleaseReadinessGate') ||
+    !activeSource.includes('requireTagRef: true')
+  ) {
+    failures.push('publisher guard must use the shared readiness verifier and require a tag push ref');
+  }
+  return failures;
+}
+
+/** Static guardrails for the shared release readiness gate script. */
+export function checkReadinessScript(source: string): string[] {
+  const failures: string[] = [];
+  const activeSource = source
+    .split('\n')
+    .filter((line) => {
+      const trimmed = line.trimStart();
+      return !trimmed.startsWith('*') && !trimmed.startsWith('/**') && !trimmed.startsWith('//');
+    })
+    .join('\n');
+
+  // Match command invocations, not prose inside canonical checklist anchors (e.g. "Claim npm scope").
+  if (
+    /(?:^|[\s;&|])['"`]?(?:node|npm)['"`]?\s+(?:--[\w-]+|\.?[\w./-]+\.(?:js|ts|mjs|cjs)|publish|install|run|test|ci|exec|pack|add)\b/m.test(activeSource) ||
+    activeSource.includes('actions/' + 'setup-node')
+  ) {
+    failures.push('readiness gate must not invoke a Node/npm binary');
+  }
+  for (const token of [
+    'PRE_PUBLISH_CHECKLIST_ITEMS',
+    'PRE_PUBLISH_EVIDENCE_ROWS',
+    'POST_APPROVAL_ACTIONS',
+    'POST_PUBLISH_EVIDENCE_ROWS',
+    'checkPostPublishAudit',
+    'computeChecklistHash',
+    'approved !== true',
+    'checkApproval',
+    'checkGitTagCommit',
+    'requireTagRef',
+    'createHash',
+    "'sha256'",
+    'process.exit(1)',
+  ]) {
+    if (!activeSource.includes(token)) failures.push(`readiness gate must include ${token}`);
+  }
+  if (!activeSource.includes('PRE_PUBLISH_EVIDENCE_SECTION') || !activeSource.includes('POST_PUBLISH_SECTION')) {
+    failures.push('readiness gate must parse pre-publish evidence and post-publish audit sections separately');
+  }
+  if (!activeSource.includes('JSON.stringify({ items, evidence })')) {
+    failures.push('readiness gate hash must cover gating content only (items and pre-publish evidence)');
+  }
+  if (!activeSource.includes("'docs/guide/releasing.md'") || !activeSource.includes("'docs/guide/release-approval.json'")) {
+    failures.push('readiness gate must bind to the canonical guide and approval record paths');
+  }
   return failures;
 }
 
@@ -341,6 +410,9 @@ export function checkWorkflow(source: string): string[] {
   const realPublishes = indexedSteps.filter(({ step }) =>
     typeof step.run === 'string' && step.run.includes(RESUMABLE_PUBLISHER),
   );
+  const readinessGates = indexedSteps.filter(({ step }) =>
+    typeof step.run === 'string' && step.run.includes(RELEASE_READINESS_GATE),
+  );
   const packDryRuns = indexedSteps.filter(({ step }) =>
     typeof step.run === 'string' && step.run.includes('scripts/verify-pack-dryrun.ts'),
   );
@@ -353,6 +425,9 @@ export function checkWorkflow(source: string): string[] {
     failures.push(`expected exactly 1 resumable publish step running ${RESUMABLE_PUBLISHER}, got ${realPublishes.length}`);
   }
   if (packDryRuns.length !== 1) failures.push(`expected exactly 1 packaging dry-run step, got ${packDryRuns.length}`);
+  if (readinessGates.length !== 1) {
+    failures.push(`expected exactly 1 release readiness gate step running ${RELEASE_READINESS_GATE}, got ${readinessGates.length}`);
+  }
   if (packDryRuns[0] && !packDryRuns[0].step.run!.includes(PACK_DRYRUN_COMMAND)) {
     failures.push(`packaging step must run ${PACK_DRYRUN_COMMAND}`);
   }
@@ -385,6 +460,19 @@ export function checkWorkflow(source: string): string[] {
   const realIf = real?.if ?? '';
   if (!realIf.includes("github.event_name == 'push'") || !realIf.includes('refs/tags/v')) {
     failures.push('real publish step must be restricted to tag pushes (workflow_dispatch is dry-run only)');
+  }
+  const gate = readinessGates[0]?.step;
+  if (gate) {
+    const gateIf = gate.if ?? '';
+    if (!gateIf.includes("github.event_name == 'push'") || !gateIf.includes('refs/tags/v')) {
+      failures.push('release readiness gate must be restricted to tag pushes (workflow_dispatch stays dry-run only)');
+    }
+    if (
+      dryRuns.length === 1 && realPublishes.length === 1 &&
+      !(dryRuns[0]!.index < readinessGates[0]!.index && readinessGates[0]!.index < realPublishes[0]!.index)
+    ) {
+      failures.push('offline Bun dry-run must precede the release readiness gate, which must precede the real publish step');
+    }
   }
 
   return failures;
@@ -508,6 +596,11 @@ async function main(): Promise<void> {
   );
   failures.push(...publisherFailures.map((f) => `publisher: ${f}`));
 
+  const readinessFailures = checkReadinessScript(
+    readFileSync(join(root, RELEASE_READINESS_GATE), 'utf8'),
+  );
+  failures.push(...readinessFailures.map((f) => `readiness gate: ${f}`));
+
   const tagName = tagRef?.startsWith('refs/tags/v') ? tagRef.slice('refs/tags/'.length) : undefined;
   const tagCommitFailures = tagName ? await checkGitTagCommit(root, tagName) : [];
   failures.push(...tagCommitFailures.map((f) => `git tag: ${f}`));
@@ -534,6 +627,7 @@ async function main(): Promise<void> {
       manifests: manifests.length === 0 ? 'pass' : 'fail',
       workflow: workflowFailures.length === 0 ? 'pass' : 'fail',
       publisher: publisherFailures.length === 0 ? 'pass' : 'fail',
+      readinessGate: readinessFailures.length === 0 ? 'pass' : 'fail',
       gitTagCommit: tagName ? (tagCommitFailures.length === 0 ? 'pass' : 'fail') : 'not-applicable',
       dryRun: dryRun.exitCode === 0 && checkDryRunOutput(dryRun.stdout, dryRun.stderr, EXPECTED_ORDER, expectedVersion).length === 0
         ? 'pass'

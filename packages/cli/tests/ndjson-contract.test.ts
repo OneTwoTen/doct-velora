@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { buildNdjsonStream, serializeCliEvent } from '../src/ndjson';
 import type { CliEvent } from '../src/ndjson';
 
-const CLI_ENTRY = resolve(import.meta.dir, '../src/index.ts');
+const CLI_ENTRY = resolve(import.meta.dir, '../src/bin.ts');
 const FIXTURE_PKG = resolve(import.meta.dir, '../../../examples/gate-c-fixture/package.json');
 
 describe('Gate C US3 — NDJSON Streaming & Backward Compatibility', () => {

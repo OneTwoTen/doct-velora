@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { runCli, runInit } from '../src/index';
 
-const CLI_ENTRY = resolve(import.meta.dir, '../src/index.ts');
+const CLI_ENTRY = resolve(import.meta.dir, '../src/bin.ts');
 const tempDirs: string[] = [];
 
 function makeTempDir(): string {
@@ -44,13 +44,46 @@ describe('doct-velora init (Gate F US1)', () => {
     const pkg = JSON.parse(readFileSync(join(targetA, 'package.json'), 'utf8')) as {
       name: string;
       private: boolean;
+      scripts: Record<string, string>;
       dependencies: Record<string, string>;
+      devDependencies: Record<string, string>;
       velora?: { env?: { singleSource?: string } };
     };
     expect(pkg.name).toBe('my-velora-app');
     expect(pkg.private).toBe(true);
     expect(pkg.velora?.env?.singleSource).toBe('bun');
+    const cliVersion = JSON.parse(readFileSync(resolve(import.meta.dir, '../package.json'), 'utf8')) as { version: string };
+    expect(pkg.dependencies['@doct-velora/core']).toBe(cliVersion.version);
+    expect(pkg.dependencies['@doct-velora/renderer-react']).toBe(cliVersion.version);
+    expect(pkg.dependencies['@doct-velora/transport-elysia']).toBe(cliVersion.version);
+    expect(pkg.devDependencies['@doct-velora/cli']).toBe(cliVersion.version);
+    expect(pkg.dependencies['elysia']).toBe('1.4.34');
+    expect(pkg.dependencies['react']).toBe('19.3.1');
+    expect(pkg.devDependencies['vite']).toBe('8.4.6');
+    expect(pkg.scripts['build:vite']).toContain('bun --bun --no-env-file');
+    expect(pkg.scripts['start']).toBe('bun server/index.ts');
+    expect(pkg.scripts['typecheck']).toContain('tsc --noEmit');
     expect(Object.keys(pkg.dependencies).some((d) => /openai|anthropic|langchain|ai$/i.test(d))).toBe(false);
+
+    // Real Velora starter wiring and typed SSR routes.
+    const server = readFileSync(join(targetA, 'server/index.ts'), 'utf8');
+    expect(server).toContain('loadConfig');
+    expect(server).toContain('createRouteRegistryAsync');
+    expect(server).toContain('createApp');
+    expect(server).toContain("'/api/health'");
+    expect(server).toContain("'/assets/:file'");
+    const home = readFileSync(join(targetA, 'app/routes/home.tsx'), 'utf8');
+    const interactive = readFileSync(join(targetA, 'app/routes/interactive.tsx'), 'utf8');
+    for (const source of [home, interactive]) {
+      expect(source).toContain('export const config');
+      expect(source).toContain('export const metadata');
+      expect(source).toContain('export const loader');
+      expect(source).toContain('export const Page');
+    }
+    expect(home).toContain('hydration: false');
+    expect(interactive).toContain('hydration: true');
+    expect(readFileSync(join(targetA, 'app/client/entry.tsx'), 'utf8')).toContain('hydrateRoot');
+    expect(readFileSync(join(targetA, 'vite.config.ts'), 'utf8')).toContain("'.vite/manifest.json'");
   });
 
   it('refuses missing target directory, non-empty directory, and invalid package names (exit 2)', () => {

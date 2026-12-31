@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
 
 const fixtureRoot = resolve(import.meta.dir, '..');
-const cliEntry = resolve(fixtureRoot, '../../packages/cli/src/index.ts');
+const cliEntry = resolve(fixtureRoot, '../../packages/cli/src/bin.ts');
 
 function invoke(args: readonly string[]) {
   const proc = spawnSync('bun', [cliEntry, ...args], { cwd: fixtureRoot, encoding: 'utf8' });

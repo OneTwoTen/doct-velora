@@ -4,6 +4,18 @@ All notable changes to **doct-velora** (`@doct-velora/*`) are documented in this
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The four `@doct-velora/*` framework packages declare `publishConfig: { "access": "public", "tag": "beta" }` for beta distribution; the root `doct-velora` and all examples/spikes remain `"private": true`. Public npm publishing is gated by the checklist in [`docs/guide/releasing.md`](docs/guide/releasing.md).
 
+## [0.0.1-beta.3] — 2026-12-31
+
+> Beta release fix. Aligns root, all four `@doct-velora/*` packages, workspace example manifests, internal dependency pins, and `bun.lock` to `0.0.1-beta.3`; fixes the published `doct-velora` executable for Bunx and upgrades `doct-velora init` to generate a real Velora starter with working `/`, `/interactive`, and `/api/health` routes. Verified from packed tarballs outside the monorepo. No npm publish, GitHub Release/tag creation or mutation, or GitHub Environment/secret change was performed; v0.0.1-beta.1 and v0.0.1-beta.2 tags remain untouched.
+
+### Fixed
+- **Bunx executable (`specs/009-beta3-bunx-starter-fix`)**: added Bun-shebang executable `packages/cli/src/bin.ts` (`chmod +x`) mapped by `bin.doct-velora` in `@doct-velora/cli` and root `doct-velora`; `packages/cli/src/index.ts` now exports the library/CLI runner without `import.meta.main` side effects, so importing the package never parses argv or calls `process.exit`. Packed `doct-velora` now runs through `bunx --bun doct-velora` and direct installed-bin invocation.
+- **`doct-velora init` real Velora starter**: generated projects now pin `@doct-velora/core`, `@doct-velora/renderer-react`, and `@doct-velora/transport-elysia` (version derived from the installed CLI package), include Vite 8 client build config and Bun-only scripts (`dev`, `start`, `build:vite`, `typecheck`, `check`, `context`), and boot through `loadConfig` + `createRouteRegistryAsync` + `createApp(...).plugin()`. Serves `/` (zero-JS React SSR), `/interactive` (opt-in hydrated SSR via `dist/client/.vite/manifest.json`), `/api/health`, `/__velora/data?path=`, and `/assets/:file`.
+
+### Changed
+- Aligned root, `@doct-velora/*`, workspace example manifests, `bun.lock`, and all internal `@doct-velora/*` dependency pins to **`0.0.1-beta.3`**; updated `CHANGELOG.md` and `docs/guide/releasing.md` for beta.3 verification. Privacy gates unchanged: root/examples/spikes stay `private: true`, four framework packages keep `publishConfig: { "access": "public", "tag": "beta" }`.
+- Added executable, init-template, and packed external regression tests (`packages/cli/tests/bin-executable.test.ts`, `packages/cli/tests/init-starter-integration.test.ts`) and extended pack smoke to invoke the packed CLI executable.
+
 ## [0.0.1-beta.2] — 2026-12-31
 
 > Beta release preparation. Root `doct-velora`, all four `@doct-velora/*` packages, and workspace example manifests are aligned to `0.0.1-beta.2`; `bun.lock` workspace entries and every internal `@doct-velora/*` dependency pin are updated to match. No npm publish, git tag creation/move/push, or GitHub Environment/secret change was performed. The existing `v0.0.1-beta.1` tag at `60a835f` remains untouched; `v0.0.1-beta.2` is the first candidate tag for the beta publish workflow after merge.

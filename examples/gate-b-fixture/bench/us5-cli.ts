@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 
 const repoRoot = resolve(import.meta.dirname ?? '.', '../../..');
 const fixtureRoot = resolve(repoRoot, 'examples/gate-b-fixture');
-const cliEntry = resolve(repoRoot, 'packages/cli/src/index.ts');
+const cliEntry = resolve(repoRoot, 'packages/cli/src/bin.ts');
 const warmupRuns = 2;
 const runs = 7;
 
@@ -74,7 +74,7 @@ const report = {
     '@doct-velora/cli': '0.1.0',
   },
   uname: execFileSync('uname', ['-a'], { encoding: 'utf8' }).trim(),
-  workload: { warmupRuns, runs, command: 'bun packages/cli/src/index.ts check --json', cwd: 'examples/gate-b-fixture' },
+  workload: { warmupRuns, runs, command: 'bun packages/cli/src/bin.ts check --json', cwd: 'examples/gate-b-fixture' },
   baseline: { ...baseline, reportBytes: baselineBytes },
   veloraCli: { ...velora, reportBytes },
   overheadPercent: {

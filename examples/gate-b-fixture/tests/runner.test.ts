@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
 
 const fixtureRoot = resolve(import.meta.dir, '..');
-const cliEntry = resolve(fixtureRoot, '../../packages/cli/src/index.ts');
+const cliEntry = resolve(fixtureRoot, '../../packages/cli/src/bin.ts');
 
 describe('T6 CLI runner stdout pollution guard', () => {
   test('runner writing incidental stdout logs yields 0 stdout pollution and one schema v1 JSON document', () => {
