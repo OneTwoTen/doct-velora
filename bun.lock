@@ -34,6 +34,27 @@
         "vite": "8.4.6",
       },
     },
+    "examples/sample-app": {
+      "name": "velora-sample-app",
+      "version": "0.1.0",
+      "dependencies": {
+        "@doct-velora/core": "0.1.0",
+        "@doct-velora/renderer-react": "0.1.0",
+        "@doct-velora/transport-elysia": "0.1.0",
+        "@elysiajs/eden": "1.4.9",
+        "elysia": "1.4.34",
+        "react": "19.3.1",
+        "react-dom": "19.3.1",
+      },
+      "devDependencies": {
+        "@types/bun": "1.5.0",
+        "@types/react": "19.3.4",
+        "@types/react-dom": "19.3.0",
+        "@vitejs/plugin-react": "6.4.0",
+        "typescript": "7.1.2",
+        "vite": "8.4.6",
+      },
+    },
     "packages/cli": {
       "name": "@doct-velora/cli",
       "version": "0.1.0",
@@ -605,6 +626,8 @@
     "unist-util-visit": ["unist-util-visit@5.2.0", "", { "dependencies": { "@types/unist": "^3.0.0", "unist-util-is": "^6.0.0", "unist-util-visit-parents": "^6.1.0" } }, "sha512-fpsYs/VVoZxfGY9/j3FQpZmN8wdLJaV1Pt38AaJNZu9uKIHcFU3halCdBveEq1HGKO1OEfJY65w1zvoFV1b3qQ=="],
 
     "unist-util-visit-parents": ["unist-util-visit-parents@6.1.0", "", { "dependencies": { "@types/unist": "^3.0.0", "unist-util-is": "^6.0.0" } }, "sha512-vKXxz6O38sKDj1mtx/k2cWvkkFBuYGx6uGrlzBkVeWCRF/F8sdI0j3Wbkz/5rVNRRuVc8UrgRdbCxNhmYXgP3w=="],
+
+    "velora-sample-app": ["velora-sample-app@workspace:examples/sample-app"],
 
     "vfile": ["vfile@6.0.3", "", { "dependencies": { "@types/unist": "^3.0.0", "vfile-message": "^4.0.0" } }, "sha512-KzIbH/9tXat2u30jf+smMwFCsno4wHVdNmzFyL+T/L3UGqqk6JKfVqOFOZEpZSHADH1k40ab6NUIXZq422ov3Q=="],
 
