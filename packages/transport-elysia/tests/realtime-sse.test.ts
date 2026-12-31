@@ -31,6 +31,15 @@ describe('Gate D — US3 SSE Channel & Abort Cancellation', () => {
     expect(out).toBe('id: 1foo\nevent: tickbar\ndata: line1\ndata: line2\n\n');
   });
 
+  test('V04: formatSseEvent normalizes bare CR in id, event, and data', () => {
+    const out = formatSseEvent({
+      id: '1\rfoo',
+      event: 'tick\rbar',
+      data: 'line1\rline2\r\nline3\nline4',
+    });
+    expect(out).toBe('id: 1foo\nevent: tickbar\ndata: line1\ndata: line2\ndata: line3\ndata: line4\n\n');
+  });
+
   test('enforces pre-stream auth policy returning 401/403 JSON (never partial SSE)', async () => {
     const app = createApp({
       config: testConfig,
@@ -76,6 +85,52 @@ describe('Gate D — US3 SSE Channel & Abort Cancellation', () => {
     expect(body).toContain('data: world');
     expect(sse.metrics.cleanupCalls).toBe(1);
     expect(sse.metrics.activeStreams).toBe(0);
+  });
+
+  test('named SSE policies still require a hook even when the principal has the role', async () => {
+    const app = createApp({ config: testConfig });
+    registerSseChannel(app, {
+      path: '/sse/private', delivery: 'local', policy: 'admin',
+      resolvePrincipal: () => ({ id: 'u1', roles: ['admin'] }),
+      onSubscribe: () => { throw new Error('Unexpected subscription'); },
+    });
+    expect((await app.handle(new Request('http://localhost/sse/private'))).status).toBe(403);
+  });
+
+  test('V01: shared policy hook is authoritative for authenticated SSE and null denies', async () => {
+    const app = createApp({
+      config: testConfig,
+      policy: ({ principal }) => principal !== null && principal.id === 'allowed',
+    });
+    registerSseChannel(app, {
+      path: '/sse/auth-check',
+      delivery: 'local',
+      policy: 'authenticated',
+      resolvePrincipal(req) {
+        const id = req.headers.get('x-principal');
+        return id ? { id, roles: ['admin'] } : null;
+      },
+      onSubscribe(ctx) {
+        ctx.send({ data: 'ok' });
+        ctx.close();
+      },
+    });
+
+    const anonymous = await app.handle(new Request('http://localhost/sse/auth-check'));
+    expect(anonymous.status).toBe(401);
+    expect((await anonymous.json() as { message: string }).message).toContain('Authentication is required');
+
+    const blocked = await app.handle(new Request('http://localhost/sse/auth-check', {
+      headers: { 'x-principal': 'blocked' },
+    }));
+    expect(blocked.status).toBe(403);
+    expect((await blocked.json() as { message: string }).message).toContain('lacks the required policy');
+
+    const allowed = await app.handle(new Request('http://localhost/sse/auth-check', {
+      headers: { 'x-principal': 'allowed' },
+    }));
+    expect(allowed.status).toBe(200);
+    expect(await allowed.text()).toContain('data: ok');
   });
 
   test('runs cleanup exactly once on client abort with zero leaked timers', async () => {

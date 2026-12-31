@@ -22,7 +22,13 @@ PATH="$HOME/.bun/bin:$PATH" bun run scripts/verify-signal-shutdown.ts
 PATH="$HOME/.bun/bin:$PATH" bun run scripts/verify-pack-dryrun.ts
 PATH="$HOME/.bun/bin:$PATH" bun run scripts/verify-ablation-closure.ts
 PATH="$HOME/.bun/bin:$PATH" bun run scripts/verify-init-scaffold.ts
+bun test packages/cli/tests/cli-schema-validation.test.ts
+bunx --bun playwright install chromium
+bun run scripts/verify-client-router.ts
+bun run scripts/verify-client-router-e2e.ts
 ```
+
+Các script scaffold và router ghi kết quả vào `docs/research/gate-{f,g}/raw`. Chạy trong bản sao tạm nếu cần giữ nguyên số liệu đã lưu. Đối chiếu riêng RTR-B03 với mục tiêu 5% trong [báo cáo Gate G](/research/gate-g/evidence). Mã thoát của benchmark chỉ kiểm tra ngân sách bundle và trang không có JavaScript. ADR-15 vẫn ở trạng thái tạm thời.
 
 ## 3. Các mục bằng chứng cần lưu ý
 

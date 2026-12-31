@@ -42,7 +42,7 @@ const config = {
   cli: DEFAULT_CLI_CONFIG,
 };
 
-function makeRoutes(): RouteModule[] {
+function makeRoutes(onSignal?: (signal: AbortSignal) => void): RouteModule[] {
   return [
     {
       config: {
@@ -95,6 +95,7 @@ function makeRoutes(): RouteModule[] {
       },
       metadata: { policy: 'public' },
       loader: async ({ signal }) => {
+        onSignal?.(signal);
         await new Promise((resolve, reject) => {
           const t = setTimeout(resolve, 250);
           signal.addEventListener('abort', () => {
@@ -236,5 +237,137 @@ describe('Gate G — Soft-Nav Server Endpoint & Security (RTR-I01..I10, RTR-S04.
     expect(result.ok).toBe(true);
     expect(result.boundaryDiagnostics).toEqual([]);
     expect(result.secretLeakDiagnostics).toEqual([]);
+  });
+
+  test('V01: hook is authoritative for authenticated on soft-nav and null denies', async () => {
+    const registry = createRouteRegistry({ ...config, routes: makeRoutes() });
+    const app = new Elysia()
+      .derive(({ request }) => ({
+        principal: request.headers.get('x-test-role')
+          ? { id: 'u1', roles: [request.headers.get('x-test-role')!] }
+          : null,
+      }))
+      .use(veloraPlugin({
+        routes: registry.routes,
+        config,
+        policyHook: ({ principal, policy }) =>
+          principal !== null && (policy !== 'authenticated' || principal.roles.includes('admin')),
+      }));
+
+    const denied = await app.handle(new Request('http://localhost/secret-page', {
+      headers: { 'x-velora-data': '1', 'x-test-role': 'user' },
+    }));
+    expect(denied.status).toBe(403);
+    expect((await denied.json()).code).toBe('VELORA_POLICY_DENIED');
+
+    const anonymous = await app.handle(new Request('http://localhost/secret-page', {
+      headers: { 'x-velora-data': '1' },
+    }));
+    expect(anonymous.status).toBe(401);
+
+    const allowed = await app.handle(new Request('http://localhost/secret-page', {
+      headers: { 'x-velora-data': '1', 'x-test-role': 'admin' },
+    }));
+    expect(allowed.status).toBe(200);
+    expect((await allowed.json()).data).toEqual({ ok: true });
+  });
+
+  test('V02: /__velora/data dispatches through parent derive and guards with parity', async () => {
+    const registry = createRouteRegistry({ ...config, routes: makeRoutes() });
+    const app = new Elysia()
+      .derive(({ request }) => {
+        const role = request.headers.get('x-test-role');
+        return { principal: role ? { id: 'u1', roles: [role] } : null };
+      })
+      .onBeforeHandle(({ request, path }) => {
+        if (path === '/admin' && request.headers.get('x-parent-guard') !== 'allow') {
+          return new Response(JSON.stringify({ code: 'VELORA_PARENT_DENIED' }), { status: 403 });
+        }
+      })
+      .use(veloraPlugin({
+        routes: registry.routes,
+        config,
+        policyHook: ({ principal, policy }) =>
+          principal !== null && (policy !== 'authenticated' || principal.roles.includes('admin')),
+      }));
+
+    const direct = await app.handle(new Request('http://localhost/secret-page', {
+      headers: { 'x-velora-data': '1', 'x-test-role': 'admin' },
+    }));
+    const viaQuery = await app.handle(new Request('http://localhost/__velora/data?path=/secret-page', {
+      headers: { 'x-test-role': 'admin' },
+    }));
+    expect(viaQuery.status).toBe(direct.status);
+    expect(await viaQuery.json()).toEqual(await direct.json());
+
+    const directDenied = await app.handle(new Request('http://localhost/secret-page', {
+      headers: { 'x-velora-data': '1', 'x-test-role': 'user' },
+    }));
+    const queryDenied = await app.handle(new Request('http://localhost/__velora/data?path=/secret-page', {
+      headers: { 'x-test-role': 'user' },
+    }));
+    expect(queryDenied.status).toBe(directDenied.status);
+    expect(await queryDenied.json()).toEqual(await directDenied.json());
+
+    const guardDirect = await app.handle(new Request('http://localhost/admin', {
+      headers: { 'x-velora-data': '1', 'x-test-role': 'admin' },
+    }));
+    const guardQuery = await app.handle(new Request('http://localhost/__velora/data?path=/admin', {
+      headers: { 'x-test-role': 'admin' },
+    }));
+    expect(guardDirect.status).toBe(403);
+    expect(guardQuery.status).toBe(403);
+    expect((await guardQuery.json()).code).toBe('VELORA_PARENT_DENIED');
+
+    const guardPass = await app.handle(new Request('http://localhost/__velora/data?path=/admin', {
+      headers: { 'x-test-role': 'admin', 'x-parent-guard': 'allow' },
+    }));
+    expect(guardPass.status).toBe(200);
+
+    const recursive = await app.handle(new Request(
+      `http://localhost/__velora/data?path=${encodeURIComponent('/__velora/data?path=/users/1')}`,
+    ));
+    expect(recursive.status).toBe(400);
+    expect((await recursive.json()).code).toBe('VELORA_ROUTE_INVALID');
+
+    const marker = await app.handle(new Request('http://localhost/__velora/data?path=/users/1', {
+      headers: { 'x-velora-data-dispatch': '1' },
+    }));
+    expect(marker.status).toBe(400);
+  });
+
+  test('V02: nested mounts inherit the outer principal and exclude native GET handlers', async () => {
+    let nativeCalls = 0;
+    const { routes } = createRouteRegistry({ ...config, routes: makeRoutes() });
+    const group = new Elysia().use(veloraPlugin({ routes, config }));
+    const app = new Elysia()
+      .derive(() => ({ principal: { id: 'outer', roles: [] } }))
+      .get('/native', () => { nativeCalls++; return 'native'; })
+      .use(group);
+    const request = (path: string) => app.handle(new Request('http://localhost/__velora/data?path=' + path));
+    expect((await request('/secret-page')).status).toBe(200);
+    expect((await request('/native')).status).toBe(404);
+    expect(nativeCalls).toBe(0);
+  });
+
+  test('V03: client disconnect aborts actual ctx.signal inside loader', async () => {
+    const started = Promise.withResolvers<AbortSignal>();
+    const registry = createRouteRegistry({
+      ...config,
+      routes: makeRoutes(started.resolve),
+    });
+    const app = new Elysia()
+      .use(veloraPlugin({ routes: registry.routes, config }));
+    const controller = new AbortController();
+    const pending = app.handle(new Request('http://localhost/hang', {
+      headers: { 'x-velora-data': '1' },
+      signal: controller.signal,
+    }));
+    const capturedSignal = await started.promise;
+    controller.abort('client-disconnected');
+    const res = await pending;
+    expect(res.status).toBe(408);
+    expect(capturedSignal?.aborted).toBe(true);
+    expect(capturedSignal?.reason).toBe('client-disconnected');
   });
 });

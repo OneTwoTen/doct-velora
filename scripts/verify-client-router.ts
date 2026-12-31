@@ -185,7 +185,7 @@ async function main() {
         softVsHardMedianSpeedupPct: softVsHardSpeedupPct,
       },
       playwrightE2E: {
-        status: 'PASS (separate script)',
+        status: 'NOT RUN (separate script)',
         script: 'scripts/verify-client-router-e2e.ts',
         raw: 'docs/research/gate-g/raw/router-e2e.json',
       },

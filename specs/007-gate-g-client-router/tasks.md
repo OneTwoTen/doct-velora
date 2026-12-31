@@ -2,6 +2,8 @@
 
 **Spec**: [`spec.md`](spec.md) | **Plan**: [`plan.md`](plan.md) | **ADR**: [`ADR-15.md`](../../docs/adr/ADR-15.md)
 
+**Exit review** — Adjust. ADR-15 remains provisional pending RTR-B03. See [Gate G evidence](../../docs/research/gate-g/evidence.md).
+
 ## Phase 0–1: Governance & Design
 - [x] **T001** Write `docs/adr/ADR-15.md` and register in `docs/adr/README.md` + roadmap note.
 - [x] **T002** Write `specs/007-gate-g-client-router/spec.md` with full `RTR-*` test matrix.

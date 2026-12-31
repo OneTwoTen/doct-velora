@@ -7,6 +7,10 @@ on:
       - "002-*"
       - "003-*"
       - "004-*"
+      - "005-*"
+      - "006-*"
+      - "007-*"
+      - "008-*"
       - "feat/*"
       - "ci/*"
       - "chore/*"
@@ -36,35 +40,16 @@ jobs:
         with:
           bun-version: "1.5.0"
 
-      - name: Validate CLI JSON Schema contracts (Gate B & Gate C)
-        shell: bash
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Print versions
         run: |
-          set -euo pipefail
-          schemas=(
-            "specs/002-gate-b-minimal-framework/contracts/cli-json-v1.schema.json"
-            "specs/003-gate-c-ai-dx-slice/contracts/context-manifest-v1.schema.json"
-            "specs/003-gate-c-ai-dx-slice/contracts/diagnostics-catalog-v1.schema.json"
-            "specs/003-gate-c-ai-dx-slice/contracts/cli-ndjson-v1.schema.json"
-          )
-          for schema in "${schemas[@]}"; do
-            if [ -f "$schema" ]; then
-              bun -e '
-                const fs = require("node:fs");
-                const file = process.argv[1];
-                const schema = JSON.parse(fs.readFileSync(file, "utf8"));
-                if (!schema || typeof schema !== "object" || Array.isArray(schema)) {
-                  throw new Error(`${file}: expected a JSON object`);
-                }
-                const constValue = schema.properties?.schemaVersion?.const;
-                if (constValue !== 1) {
-                  throw new Error(`${file}: expected properties.schemaVersion.const === 1, got ${JSON.stringify(constValue)}`);
-                }
-                console.log(`${file}: valid JSON contract (schemaVersion.const === 1)`);
-              ' "$schema"
-            else
-              echo "$schema: not present, skipping schema validation"
-            fi
-          done
+          bun --version
+          bun -e 'console.log(`ajv ${require("ajv/package.json").version}`)'
+
+      - name: Validate real CLI JSON & NDJSON contracts
+        run: bun test packages/cli/tests/cli-schema-validation.test.ts
 
       - name: Check specs and plans for unresolved placeholders
         shell: bash
@@ -164,6 +149,15 @@ jobs:
 
       - name: Install Playwright Chromium
         run: bunx playwright install --with-deps chromium
+
+      - name: Verify deterministic init scaffold
+        run: bun run ./scripts/verify-init-scaffold.ts
+
+      - name: Verify client router benchmark
+        run: bun run ./scripts/verify-client-router.ts
+
+      - name: Verify client router E2E
+        run: bun run ./scripts/verify-client-router-e2e.ts
 
       - name: Full Gate B verification (T1–T8, builds, CLI JSON, SBOM, R1–R5)
         run: bash examples/gate-b-fixture/scripts/run-all.sh

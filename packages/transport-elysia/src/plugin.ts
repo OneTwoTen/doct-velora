@@ -11,6 +11,7 @@ export interface VeloraPluginState {
 }
 
 const VARY_HEADER = 'x-velora-data, Accept';
+const DATA_DISPATCH_HEADER = 'x-velora-data-dispatch';
 
 const htmlResponseInit = {
   status: 200,
@@ -50,6 +51,40 @@ function isUnsafeDataPath(rawPath: string): boolean {
   return false;
 }
 
+function isDataEndpointPath(rawPath: string): boolean {
+  if (rawPath.startsWith('/__velora/data')) return true;
+  try {
+    return decodeURIComponent(rawPath).startsWith('/__velora/data');
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * Elysia 1.4.x assigns `getParent` to a plugin during `.use()`.
+ * Dispatching through the mounted parent runs the full middleware chain
+ * (derived principals, parent guards) for the rewritten target request.
+ */
+function mountedApp(plugin: Elysia): Elysia {
+  let app = plugin;
+  // getParent is internal to Elysia 1.4.34. Cover nested mounts in the integration suite.
+  const seen = new Set<Elysia>();
+  while (!seen.has(app)) {
+    seen.add(app);
+    const parent = (app as unknown as { getParent(): Elysia | null }).getParent();
+    if (!parent) return app;
+    app = parent;
+  }
+  throw new Error('Circular Elysia plugin mount');
+}
+
+function dataRouteInvalid(status: 400 | 404, message: string): Response {
+  return new Response(
+    JSON.stringify({ code: 'VELORA_ROUTE_INVALID', status, message }),
+    { status, headers: jsonResponseHeaders },
+  );
+}
+
 /**
  * Framework Elysia plugin with `.as('scoped')` default (ADR-01 / ADR-08).
  * Static route registration delegates entirely to Elysia; no custom HTTP router.
@@ -59,6 +94,8 @@ function isUnsafeDataPath(rawPath: string): boolean {
 export function veloraPlugin(state: VeloraPluginState = { routes: [] }): Elysia {
   const plugin = new Elysia({ name: 'doct-velora-plugin' }).as('scoped');
   const renderer = createReactRenderer();
+  // Match inside this plugin first. A query must never invoke unrelated native GET handlers.
+  const pendingTargets = new WeakSet<Request>();
 
   const registerRoute = (route: RegisteredRoute) => {
     const path = route.config.path;
@@ -68,6 +105,10 @@ export function veloraPlugin(state: VeloraPluginState = { routes: [] }): Elysia 
       params?: Record<string, string | undefined>;
       principal?: unknown;
     }) => {
+      if (pendingTargets.delete(ctx.request)) {
+        const app = mountedApp(plugin);
+        if (app !== plugin) return app.handle(ctx.request);
+      }
       let normalizedParams: Record<string, string> | undefined;
       if (ctx.params) {
         const entries = Object.entries(ctx.params);
@@ -128,36 +169,27 @@ export function veloraPlugin(state: VeloraPluginState = { routes: [] }): Elysia 
 
   // Optional query-based soft-nav endpoint delegating directly to Elysia's own router.
   plugin.get('/__velora/data', async ({ request }) => {
+    if (request.headers.get(DATA_DISPATCH_HEADER) === '1') {
+      return dataRouteInvalid(400, 'Recursive soft-navigation data dispatch is not allowed.');
+    }
     const reqUrl = new URL(request.url);
     const targetPath = reqUrl.searchParams.get('path') ?? '';
-    if (isUnsafeDataPath(targetPath) || targetPath.startsWith('/__velora/data')) {
-      return new Response(
-        JSON.stringify({
-          code: 'VELORA_ROUTE_INVALID',
-          status: 400,
-          message: 'Invalid or unsafe soft-navigation data path.',
-        }),
-        { status: 400, headers: jsonResponseHeaders },
-      );
+    if (isUnsafeDataPath(targetPath) || isDataEndpointPath(targetPath)) {
+      return dataRouteInvalid(400, 'Invalid or unsafe soft-navigation data path.');
     }
     const headers = new Headers(request.headers);
     headers.set('x-velora-data', '1');
+    headers.set(DATA_DISPATCH_HEADER, '1');
     const delegatedUrl = new URL(targetPath, reqUrl.origin).toString();
     const delegated = new Request(delegatedUrl, {
       method: 'GET',
       headers,
       signal: request.signal,
     });
+    pendingTargets.add(delegated);
     const res = await plugin.handle(delegated);
     if (res.status === 404) {
-      return new Response(
-        JSON.stringify({
-          code: 'VELORA_ROUTE_INVALID',
-          status: 404,
-          message: 'The requested route was not found.',
-        }),
-        { status: 404, headers: jsonResponseHeaders },
-      );
+      return dataRouteInvalid(404, 'The requested route was not found.');
     }
     return res;
   });
