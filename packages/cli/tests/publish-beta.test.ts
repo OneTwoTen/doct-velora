@@ -18,6 +18,11 @@ import {
   type PublishTarget,
   type RegistryCheck,
 } from '../../../scripts/publish-beta.ts';
+import {
+  createFakeBunDryRun,
+  DRY_RUN_PLACEHOLDER_TOKEN,
+  EXPECTED_DRY_RUN_ARGS,
+} from './fake-bun-dry-run.ts';
 
 const ROOT = resolve(import.meta.dir, '../../..');
 const VERSION = deriveExpectedVersion(ROOT);
@@ -169,19 +174,31 @@ describe('resumable beta publisher', () => {
       await Bun.file(join(ROOT, 'scripts/publish-beta.ts')).text(),
     )).toEqual([]);
 
-    const proc = Bun.spawn([process.execPath, join(ROOT, 'scripts/publish-beta.ts'), '--dry-run'], {
-      cwd: ROOT,
-      stdout: 'pipe',
-      stderr: 'pipe',
-      env: { ...process.env, NPM_CONFIG_TOKEN: '' },
-    });
-    const [stdout, stderr, exitCode] = await Promise.all([
-      new Response(proc.stdout).text(),
-      new Response(proc.stderr).text(),
-      proc.exited,
-    ]);
-    expect(exitCode).toBe(0);
-    expect(stderr).toBe('');
-    for (const name of EXPECTED_ORDER) expect(stdout).toContain(` + ${name}@${VERSION} (dry-run)`);
+    const fake = createFakeBunDryRun();
+    try {
+      const proc = Bun.spawn(
+        [process.execPath, '--preload', fake.preload, join(ROOT, 'scripts/publish-beta.ts'), '--dry-run'],
+        {
+          cwd: ROOT,
+          stdout: 'pipe',
+          stderr: 'pipe',
+          env: { ...process.env, NPM_CONFIG_TOKEN: '' },
+        },
+      );
+      const [stdout, stderr, exitCode] = await Promise.all([
+        new Response(proc.stdout).text(),
+        new Response(proc.stderr).text(),
+        proc.exited,
+      ]);
+      const invocation = fake.invocation();
+      expect(invocation.cwd).toBe(ROOT);
+      expect(invocation.token).toBe(DRY_RUN_PLACEHOLDER_TOKEN);
+      expect(invocation.args).toEqual([...EXPECTED_DRY_RUN_ARGS]);
+      expect(exitCode).toBe(0);
+      expect(stderr).toBe('');
+      for (const name of EXPECTED_ORDER) expect(stdout).toContain(` + ${name}@${VERSION} (dry-run)`);
+    } finally {
+      fake.cleanup();
+    }
   });
 });

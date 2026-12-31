@@ -19,6 +19,7 @@ import { join, resolve } from 'node:path';
 export const REGISTRY_BASE = 'https://registry.npmjs.org';
 export const EXPECTED_TAG = 'beta';
 export const PLACEHOLDER_TOKEN = 'dry-run-validation-placeholder';
+import { redactSecrets, verifyPostPublishRelease, type PostPublishSummary } from './verify-post-publish.ts';
 
 export const PACKAGE_ORDER = [
   { name: '@doct-velora/core', dir: 'packages/core' },
@@ -40,6 +41,8 @@ export type RegistryCheck =
 export interface PublisherDeps {
   checkVersion: (name: string, version: string) => Promise<RegistryCheck>;
   publishOne: (name: string, version: string) => Promise<void>;
+  verifyPostPublish?: (version: string) => Promise<PostPublishSummary | void>;
+  secrets?: readonly string[];
   log?: (line: string) => void;
 }
 
@@ -57,6 +60,7 @@ export interface PublishSummary {
   order: string[];
   steps: PublishStepResult[];
   pass: boolean;
+  postPublish?: PostPublishSummary | null;
   error?: string;
 }
 
@@ -144,6 +148,7 @@ export async function runResumablePublish(
 ): Promise<PublishSummary> {
   const log = deps.log ?? (() => {});
   const steps: PublishStepResult[] = [];
+  let postPublish: PostPublishSummary | null = null;
   const version = targets[0]?.version ?? '';
   const summary = (pass: boolean, error?: string): PublishSummary => ({
     bunVersion: Bun.version,
@@ -152,6 +157,7 @@ export async function runResumablePublish(
     order: targets.map((t) => t.name),
     steps,
     pass,
+    ...(postPublish ? { postPublish } : {}),
     ...(error ? { error } : {}),
   });
 
@@ -181,6 +187,27 @@ export async function runResumablePublish(
     }
   }
   log(`all ${targets.length} packages resolved (published or already present)`);
+  if (targets.length > 0 && deps.verifyPostPublish) {
+    try {
+      const result = await deps.verifyPostPublish(version);
+      if (result && typeof result === 'object' && 'pass' in result) {
+        postPublish = result as PostPublishSummary;
+      }
+      if (postPublish && !postPublish.pass) {
+        const error = redactSecrets(
+          `post-publish verification failed (fail closed): ${postPublish.error ?? postPublish.failures.join('; ')}`,
+          deps.secrets,
+        );
+        log(error);
+        return summary(false, error);
+      }
+    } catch (error) {
+      const detail = redactSecrets(error instanceof Error ? error.message : String(error), deps.secrets);
+      const message = `post-publish verification failed (fail closed): ${detail}`;
+      log(message);
+      return summary(false, message);
+    }
+  }
   return summary(true);
 }
 
@@ -228,9 +255,11 @@ async function main(): Promise<void> {
   const result = await runResumablePublish(targets, {
     checkVersion: checkRegistryVersion,
     publishOne: (name) => publishBunPackage(root, name, token),
-    log: (line) => console.log(line),
+    verifyPostPublish: (ver) => verifyPostPublishRelease(ver),
+    secrets: [token],
+    log: (line) => console.log(redactSecrets(line, [token])),
   });
-  console.log(JSON.stringify(result, null, 2));
+  console.log(redactSecrets(JSON.stringify(result, null, 2), [token]));
   if (!result.pass) process.exit(1);
 }
 

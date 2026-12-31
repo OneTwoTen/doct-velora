@@ -51,6 +51,8 @@ Các cổng Gate E/F/G đã được xác nhận ở các lần phát hành trư
 
 ## 5. Publisher tuần tự có thể khôi phục (`scripts/publish-beta.ts`)
 
+Sau khi publish hoàn tất, workflow chạy kiểm tra metadata, `beta` dist-tag, tarball và CLI từ thư mục sạch. Chi tiết, giới hạn retry và lệnh tái hiện ở [Post-publish verification](./post-publish-verification.md). Việc kiểm tra này ghi nhận trạng thái phân phối thực tế; nó không thay thế release approval hay đánh dấu các điều kiện readiness chưa có bằng chứng.
+
 Thay vì một lệnh publish tất cả cùng lúc, bước publish thật chạy script Bun-only theo đúng thứ tự phụ thuộc:
 
 `@doct-velora/core` → `@doct-velora/renderer-react` → `@doct-velora/transport-elysia` → `@doct-velora/cli`
