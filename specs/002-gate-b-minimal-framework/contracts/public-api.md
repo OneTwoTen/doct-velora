@@ -309,6 +309,7 @@ export interface CliVerificationReport {
 | Command | Behavior | Integrated checks |
 | --- | --- | --- |
 | `doct-velora check --json` | Static config + route registry + AST transitive boundary guard + static env reference scan + bundle/SSR HTML secret scan | `scanBoundary` (R-04), registry validation (FR-006) |
+| `doct-velora build --json` | Pre-build AST boundary scan, Bun-only Vite build (`bun --bun --no-env-file ./node_modules/vite/bin/vite.js build`), post-build client artifact scan | `scanBoundary` (R-04), `BuildConfig.viteCommand` |
 | `doct-velora test --json` | Executes T1–T8 verification suites, capturing runner stdout to stderr | Unit, integration, E2E; 0 skipped/disabled |
 | `doct-velora verify --json` | End-to-end verification: `check` + `test` + build/baseline + 4-pillar completeness matrix | All of the above + SBOM/license + ADR-08/ADR-07 criteria |
 

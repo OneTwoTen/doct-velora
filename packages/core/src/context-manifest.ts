@@ -1,5 +1,5 @@
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
-import { dirname, extname, isAbsolute, relative, resolve } from 'node:path';
+import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
+import { dirname, extname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { SyntaxKind } from 'typescript/ast';
 import { createScanner } from 'typescript/ast/scanner';
 import { IMMUTABLE_BOUNDARY_POLICY } from './config.ts';
@@ -48,6 +48,19 @@ export interface ContextManifest {
 export interface BuildContextManifestOptions {
   readonly rootDir: string;
   readonly scope?: string;
+  readonly appDir?: string;
+  readonly serverDir?: string;
+  readonly sharedDir?: string;
+  readonly routeGlob?: string | readonly string[];
+  /** Structured config errors that must fail the manifest instead of falling back to defaults. */
+  readonly configDiagnostics?: readonly GenericDiagnostic[];
+}
+
+interface ContextZoneDirs {
+  readonly app: string;
+  readonly server: string;
+  readonly shared: string;
+  readonly routeDirs: readonly string[];
 }
 
 const SOURCE_EXTENSIONS = new Set(['.ts', '.tsx', '.js', '.jsx', '.mts', '.cts', '.mjs', '.cjs']);
@@ -62,24 +75,76 @@ function isSecretOrEnvFile(name: string): boolean {
   return name === '.env' || name.startsWith('.env.') || name.endsWith('.pem') || name.endsWith('.key');
 }
 
-function classifyRole(relPath: string): ContextRole {
+function isExcludedSegment(name: string): boolean {
+  return EXCLUDED_DIRS.has(name) || EXCLUDED_FILES.has(name) || isSecretOrEnvFile(name);
+}
+
+function isExcludedPath(relPath: string): boolean {
+  return toPosix(relPath).split('/').some(isExcludedSegment);
+}
+
+function normalizeZoneDir(dir: string | undefined, fallback: string): string {
+  const value = dir === undefined ? fallback : toPosix(dir);
+  return value.replace(/^\.\//, '').replace(/\/+$/, '') || fallback;
+}
+
+function normalizeRouteDir(glob: string): string | null {
+  const star = glob.indexOf('*');
+  const dir = toPosix(star === -1 ? glob : glob.slice(0, star))
+    .replace(/^\.\//, '')
+    .replace(/\/+$/, '');
+  return dir.length > 0 ? dir : null;
+}
+
+function contextZoneDirs(options: BuildContextManifestOptions): ContextZoneDirs {
+  const app = normalizeZoneDir(options.appDir, 'app');
+  const globs = options.routeGlob === undefined
+    ? []
+    : typeof options.routeGlob === 'string' ? [options.routeGlob] : [...options.routeGlob];
+  const fromGlobs = globs.map(normalizeRouteDir).filter((dir): dir is string => dir !== null);
+  return {
+    app,
+    server: normalizeZoneDir(options.serverDir, 'server'),
+    shared: normalizeZoneDir(options.sharedDir, 'shared'),
+    routeDirs: fromGlobs.length > 0 ? [...new Set(fromGlobs)] : [`${app}/routes`],
+  };
+}
+
+function inZone(relPath: string, dir: string): boolean {
+  const norm = toPosix(relPath);
+  return norm === dir || norm.startsWith(`${dir}/`);
+}
+
+/** Resolve the real path of `abs` and confirm it stays inside the real project root. */
+function canonicalWithinRoot(rootReal: string, abs: string): string | null {
+  try {
+    const real = realpathSync(abs);
+    const rel = relative(rootReal, real);
+    if (rel === '' || rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel)) return null;
+    return toPosix(rel);
+  } catch {
+    return null;
+  }
+}
+
+function classifyRole(relPath: string, dirs: ContextZoneDirs): ContextRole {
   const norm = toPosix(relPath);
   if (norm === 'velora.config.ts' || norm === 'package.json' || norm.endsWith('.config.ts')) return 'config';
-  if (norm.startsWith('app/routes/') || norm.includes('/app/routes/')) return 'route';
-  if (norm.startsWith('server/') || norm.includes('/server/')) return 'server';
-  if (norm.startsWith('shared/') || norm.includes('/shared/')) return 'shared';
-  if (norm.startsWith('app/') || norm.includes('/app/')) return 'app';
+  if (dirs.routeDirs.some((dir) => inZone(norm, dir) || norm.includes(`/${dir}/`))) return 'route';
+  if (inZone(norm, dirs.server) || norm.includes(`/${dirs.server}/`)) return 'server';
+  if (inZone(norm, dirs.shared) || norm.includes(`/${dirs.shared}/`)) return 'shared';
+  if (inZone(norm, dirs.app) || norm.includes(`/${dirs.app}/`)) return 'app';
   return 'entry';
 }
 
-function isClientLike(relPath: string): boolean {
+function isClientLike(relPath: string, dirs: ContextZoneDirs): boolean {
   const norm = toPosix(relPath);
-  return norm.startsWith('app/') || norm.includes('/app/');
+  return inZone(norm, dirs.app) || norm.includes(`/${dirs.app}/`);
 }
 
-function isServerOnly(relPath: string): boolean {
+function isServerOnly(relPath: string, dirs: ContextZoneDirs): boolean {
   const norm = toPosix(relPath);
-  return norm.startsWith('server/') || norm.includes('/server/');
+  return inZone(norm, dirs.server) || norm.includes(`/${dirs.server}/`);
 }
 
 function computeLineStarts(text: string): number[] {
@@ -132,7 +197,7 @@ function extractStaticImports(text: string): { specifier: string; line: number }
   return edges;
 }
 
-function resolveImportPath(fromAbs: string, specifier: string, rootDir: string): string | null {
+function resolveImportPath(fromAbs: string, specifier: string, rootDir: string, rootReal: string): string | null {
   if (!specifier.startsWith('.')) return null;
   const base = resolve(dirname(fromAbs), specifier);
   const candidates = [
@@ -150,9 +215,12 @@ function resolveImportPath(fromAbs: string, specifier: string, rootDir: string):
   for (const candidate of candidates) {
     const rel = relative(rootDir, candidate);
     if (rel.startsWith('..') || isAbsolute(rel)) continue;
+    if (isExcludedPath(rel)) continue;
+    const canonical = canonicalWithinRoot(rootReal, candidate);
+    if (canonical === null || isExcludedPath(canonical)) continue;
     try {
       if (existsSync(candidate) && statSync(candidate).isFile()) {
-        return toPosix(rel);
+        return canonical;
       }
     } catch {
       // ignore unreadable candidates
@@ -196,24 +264,14 @@ function computeDigest(payload: unknown): string {
   return hasher.digest('hex');
 }
 
-function makeInvalidManifest(
+function makeInvalidManifestFromDiagnostics(
   scope: string | null,
-  message: string,
-  hint: string,
+  diagnostics: readonly GenericDiagnostic[],
+  code: VeloraErrorCode,
   durationMs: number,
 ): ContextManifest {
-  const diagnostics: GenericDiagnostic[] = [
-    {
-      code: 'VELORA_CONTEXT_SCOPE_INVALID',
-      severity: 'error',
-      file: scope,
-      line: null,
-      message,
-      hint,
-    },
-  ];
   const boundaryRules = [...IMMUTABLE_BOUNDARY_POLICY.forbidden].sort((a, b) => a.localeCompare(b));
-  const relevantDiagnosticCodes: VeloraErrorCode[] = ['VELORA_CONTEXT_SCOPE_INVALID'];
+  const relevantDiagnosticCodes: VeloraErrorCode[] = [code];
   const digest = computeDigest({
     scope,
     entries: [],
@@ -243,13 +301,49 @@ function makeInvalidManifest(
   };
 }
 
+function makeInvalidManifest(
+  scope: string | null,
+  message: string,
+  hint: string,
+  durationMs: number,
+): ContextManifest {
+  return makeInvalidManifestFromDiagnostics(
+    scope,
+    [{
+      code: 'VELORA_CONTEXT_SCOPE_INVALID',
+      severity: 'error',
+      file: scope,
+      line: null,
+      message,
+      hint,
+    }],
+    'VELORA_CONTEXT_SCOPE_INVALID',
+    durationMs,
+  );
+}
+
 /**
  * Build a deterministic, cycle-safe scoped context manifest for coding agents.
  * Strictly excludes .env/secret files, lockfiles, and build outputs; rejects path traversal.
  */
 export function buildContextManifest(options: BuildContextManifestOptions): ContextManifest {
   const started = performance.now();
+  if (options.configDiagnostics !== undefined && options.configDiagnostics.length > 0) {
+    return makeInvalidManifestFromDiagnostics(
+      null,
+      options.configDiagnostics,
+      'VELORA_CONFIG_INVALID',
+      performance.now() - started,
+    );
+  }
   const rootDir = resolve(options.rootDir);
+  const dirs = contextZoneDirs(options);
+  let rootReal: string;
+  try {
+    rootReal = realpathSync(rootDir);
+  } catch {
+    rootReal = rootDir;
+  }
   const boundaryRules = [...IMMUTABLE_BOUNDARY_POLICY.forbidden].sort((a, b) => a.localeCompare(b));
 
   const { sourceFiles, excludedCount } = walkProjectFiles(rootDir);
@@ -269,16 +363,33 @@ export function buildContextManifest(options: BuildContextManifestOptions): Cont
         performance.now() - started,
       );
     }
-    const baseName = relScope.split(/[/\\]/).pop() ?? '';
-    if (isSecretOrEnvFile(baseName)) {
+    if (isExcludedPath(relScope)) {
       return makeInvalidManifest(
         toPosix(relScope),
-        'Secret or .env files cannot be included in a context manifest.',
+        'Secret, lockfile, or build-output files cannot be included in a context manifest.',
         'Scope context to source files under app/, shared/, or server/ contracts.',
         performance.now() - started,
       );
     }
-    if (!existsSync(absScope) || !statSync(absScope).isFile()) {
+    const canonicalScope = canonicalWithinRoot(rootReal, absScope);
+    if (canonicalScope === null) {
+      return makeInvalidManifest(
+        toPosix(relScope),
+        'Context scope resolves outside project root directory.',
+        'Pass a relative source file path inside the project root via --scope <path>.',
+        performance.now() - started,
+      );
+    }
+    if (isExcludedPath(canonicalScope)) {
+      return makeInvalidManifest(
+        toPosix(relScope),
+        'Secret, lockfile, or build-output files cannot be included in a context manifest.',
+        'Scope context to source files under app/, shared/, or server/ contracts.',
+        performance.now() - started,
+      );
+    }
+    const canonicalScopeAbs = resolve(rootReal, canonicalScope);
+    if (!existsSync(canonicalScopeAbs) || !statSync(canonicalScopeAbs).isFile()) {
       return makeInvalidManifest(
         toPosix(relScope),
         'Context scope target does not exist or is not a file.',
@@ -296,7 +407,7 @@ export function buildContextManifest(options: BuildContextManifestOptions): Cont
     queue.push({ rel: normalizedScope, reason: 'target' });
   } else {
     for (const rel of sourceFiles) {
-      queue.push({ rel, reason: classifyRole(rel) === 'config' ? 'config' : 'entry' });
+      queue.push({ rel, reason: classifyRole(rel, dirs) === 'config' ? 'config' : 'entry' });
     }
   }
 
@@ -309,9 +420,11 @@ export function buildContextManifest(options: BuildContextManifestOptions): Cont
     visited.add(current.rel);
 
     const abs = resolve(rootDir, current.rel);
+    const canonical = canonicalWithinRoot(rootReal, abs);
+    if (canonical === null || isExcludedPath(current.rel) || isExcludedPath(canonical)) continue;
     let text = '';
     try {
-      text = readFileSync(abs, 'utf8');
+      text = readFileSync(resolve(rootReal, canonical), 'utf8');
     } catch {
       continue;
     }
@@ -320,13 +433,12 @@ export function buildContextManifest(options: BuildContextManifestOptions): Cont
     const resolvedImports = new Set<string>();
 
     for (const edge of rawEdges) {
-      const targetRel = resolveImportPath(abs, edge.specifier, rootDir);
+      const targetRel = resolveImportPath(abs, edge.specifier, rootDir, rootReal);
       if (targetRel === null) continue;
-      const targetBase = targetRel.split('/').pop() ?? '';
-      if (isSecretOrEnvFile(targetBase)) continue;
+      if (isExcludedPath(targetRel)) continue;
       resolvedImports.add(targetRel);
 
-      if (isClientLike(current.rel) && isServerOnly(targetRel)) {
+      if (isClientLike(current.rel, dirs) && isServerOnly(targetRel, dirs)) {
         boundaryFlags.push({
           from: current.rel,
           to: targetRel,
@@ -342,7 +454,7 @@ export function buildContextManifest(options: BuildContextManifestOptions): Cont
 
     entriesMap.set(current.rel, {
       file: current.rel,
-      role: classifyRole(current.rel),
+      role: classifyRole(current.rel, dirs),
       reason: current.reason,
       imports: [...resolvedImports].sort((a, b) => a.localeCompare(b)),
     });

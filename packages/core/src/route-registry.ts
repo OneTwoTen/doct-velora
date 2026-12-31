@@ -1,5 +1,6 @@
 import { readdirSync } from 'node:fs';
 import { isAbsolute, relative, resolve } from 'node:path';
+import { sanitizeDiagnostic } from './errors.ts';
 import type { Diagnostic } from './errors.ts';
 import type { VeloraConfig } from './config.ts';
 import type {
@@ -14,14 +15,22 @@ import type {
 } from './types.ts';
 
 function invalidDiagnostic(file: string, message: string): Diagnostic {
-  return {
+  return sanitizeDiagnostic({
     code: 'VELORA_ROUTE_INVALID',
     severity: 'error',
     file,
     line: null,
     message,
     hint: 'Export all four required symbols (config, metadata, loader, Page) and ensure (path, method) is unique.',
-  };
+  });
+}
+
+/** Never echo raw resolver, package-manager, network, or stack text from a failed import. */
+function routeLoadDiagnostic(file: string): Diagnostic {
+  return invalidDiagnostic(
+    file,
+    `Failed to load route module ${file}. Check syntax and ensure all route dependencies are installed.`,
+  );
 }
 
 function hasValidRouteParams(path: string): boolean {
@@ -158,16 +167,28 @@ export async function createRouteRegistryAsync(
   const globFiles = patterns.flatMap((pattern) => collectGlobFiles(config.rootDir, pattern));
   const uniqueFiles = [...new Set(globFiles)].sort();
   for (const file of uniqueFiles) {
-    candidates.push({ file: isAbsolute(file) ? relative(config.rootDir, file) : file, module: await loadRouteModule(file) });
+    const routeFile = isAbsolute(file) ? relative(config.rootDir, file) : file;
+    try {
+      candidates.push({ file: routeFile, module: await loadRouteModule(file) });
+    } catch {
+      diagnostics.push(routeLoadDiagnostic(routeFile));
+    }
   }
 
   const inline = config.routes ?? [];
-  for (const entry of inline) {
-    const module = typeof entry === 'function' ? await entry() : entry;
-    candidates.push({
-      file: `<inline:${String(module.config?.path ?? 'unknown')}:${String(module.config?.method ?? 'GET')}>`,
-      module: module as unknown as Record<string, unknown>,
-    });
+  for (const [index, entry] of inline.entries()) {
+    try {
+      const module = typeof entry === 'function' ? await entry() : entry;
+      candidates.push({
+        file: `<inline:${String(module.config?.path ?? 'unknown')}:${String(module.config?.method ?? 'GET')}>`,
+        module: module as unknown as Record<string, unknown>,
+      });
+    } catch {
+      diagnostics.push(invalidDiagnostic(
+        `<route-factory:${index}>`,
+        `Failed to resolve route factory at index ${index}.`,
+      ));
+    }
   }
 
   candidates.sort((a, b) => a.file.localeCompare(b.file));
@@ -268,16 +289,19 @@ export function createRouteRegistry(
     ? collectGlobFiles(config.rootDir, config.routeGlob)
     : (config.routeGlob ?? []).flatMap((pattern) => collectGlobFiles(config.rootDir, pattern));
   const globFilesSorted = [...new Set(globFiles)].sort();
-  const allEntries: { file: string; module: Record<string, unknown> }[] = [
-    ...globFilesSorted.map((file) => ({
-      file: isAbsolute(file) ? relative(config.rootDir, file) : file,
-      module: require(file) as Record<string, unknown>,
-    })),
-    ...inlineEntries.map((entry) => ({
+  const allEntries: { file: string; module: Record<string, unknown> }[] = [];
+  for (const file of globFilesSorted) {
+    const routeFile = isAbsolute(file) ? relative(config.rootDir, file) : file;
+    try {
+      allEntries.push({ file: routeFile, module: require(file) as Record<string, unknown> });
+    } catch {
+      diagnostics.push(routeLoadDiagnostic(routeFile));
+    }
+  }
+  allEntries.push(...inlineEntries.map((entry) => ({
       file: entry.file ?? `<inline:${String(entry.config?.path ?? 'unknown')}:${String(entry.config?.method ?? 'GET')}>`,
       module: entry as unknown as Record<string, unknown>,
-    })),
-  ];
+    })));
 
   for (const { file, module: entry } of allEntries) {
     const module = entry as unknown as Record<string, unknown>;

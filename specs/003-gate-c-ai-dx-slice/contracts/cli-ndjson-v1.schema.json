@@ -8,7 +8,7 @@
   "properties": {
     "schemaVersion": { "const": 1 },
     "seq": { "type": "integer", "minimum": 1 },
-    "command": { "enum": ["check", "test", "verify", "context", "diagnostics", "init"] },
+    "command": { "enum": ["check", "test", "verify", "build", "context", "diagnostics", "init"] },
     "type": { "enum": ["start", "check", "diagnostic", "summary"] },
     "phase": { "type": "string", "minLength": 1 },
     "data": { "type": "object" },

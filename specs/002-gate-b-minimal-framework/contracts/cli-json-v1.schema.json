@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/OneTwoTen/doct-velora/specs/002-gate-b-minimal-framework/contracts/cli-json-v1.schema.json",
   "title": "doct-velora CLI Verification Report v1",
-  "description": "Strict contract for the single JSON document emitted on stdout by `doct-velora check|test|verify --json` (ADR-09, FR-012, FR-013, SC-006). Human logs belong on stderr only.",
+  "description": "Strict contract for the single JSON document emitted on stdout by `doct-velora check|test|verify|build --json` (ADR-09, FR-012, FR-013, SC-006). Human logs belong on stderr only.",
   "type": "object",
   "additionalProperties": false,
   "required": ["schemaVersion", "command", "status", "exitCode", "diagnostics", "summary"],
@@ -13,7 +13,7 @@
     },
     "command": {
       "type": "string",
-      "enum": ["check", "test", "verify"]
+      "enum": ["check", "test", "verify", "build"]
     },
     "status": {
       "type": "string",

@@ -1,5 +1,5 @@
-import { existsSync, readdirSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { existsSync, readdirSync, realpathSync, statSync } from 'node:fs';
+import { extname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { scanBoundary, createRouteRegistryAsync } from '@doct-velora/core';
 import type { Diagnostic, VeloraConfig } from '@doct-velora/core';
 import { loadCliConfig } from '../config-loader';
@@ -10,23 +10,62 @@ export interface CheckOutcome {
   readonly checksPassed: number;
 }
 
-function collectArtifacts(rootDir: string): string[] {
+const ARTIFACT_EXTENSIONS = new Set(['.js', '.html', '.css']);
+
+/** Recursively collect client artifacts without following symlinks outside `dist/client`. */
+export function collectArtifacts(rootDir: string): string[] {
   const out: string[] = [];
-  const dirs = [resolve(rootDir, 'dist/client/assets'), resolve(rootDir, 'dist/client')];
-  for (const dir of dirs) {
-    if (!existsSync(dir)) continue;
-    try {
-      for (const entry of readdirSync(dir, { withFileTypes: true })) {
-        const full = resolve(dir, entry.name);
-        if (entry.isFile() && (entry.name.endsWith('.js') || entry.name.endsWith('.html') || entry.name.endsWith('.css'))) {
-          out.push(full);
-        }
-      }
-    } catch {
-      // Unreadable artifact dir is ignored; boundary guard still scans source tree.
-    }
+  const root = resolve(rootDir, 'dist/client');
+  if (!existsSync(root)) return [];
+  let rootReal: string;
+  try {
+    rootReal = realpathSync(root);
+  } catch {
+    return [];
   }
-  return [...new Set(out)].sort();
+  const found = new Set<string>();
+  const visitedDirs = new Set<string>();
+  const walk = (dir: string): void => {
+    let realDir: string;
+    try {
+      realDir = realpathSync(dir);
+    } catch {
+      return;
+    }
+    const relDir = relative(rootReal, realDir);
+    if (relDir === '..' || relDir.startsWith(`..${sep}`) || isAbsolute(relDir)) return;
+    if (visitedDirs.has(realDir)) return;
+    visitedDirs.add(realDir);
+    let entries;
+    try {
+      entries = readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      const full = resolve(dir, entry.name);
+      const isArtifact = ARTIFACT_EXTENSIONS.has(extname(entry.name));
+      if (entry.isSymbolicLink()) {
+        let targetReal: string;
+        let info;
+        try {
+          targetReal = realpathSync(full);
+          info = statSync(full);
+        } catch {
+          continue;
+        }
+        const rel = relative(rootReal, targetReal);
+        if (rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel)) continue;
+        if (info.isDirectory()) walk(full);
+        else if (info.isFile() && isArtifact) found.add(full);
+        continue;
+      }
+      if (entry.isDirectory()) walk(full);
+      else if (entry.isFile() && isArtifact) found.add(full);
+    }
+  };
+  walk(root);
+  return [...found].sort();
 }
 
 export async function runCheck(options: {

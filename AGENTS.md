@@ -53,6 +53,7 @@ These fixes do not change the Gate G exit decision.
 - `doct-velora init [target-dir] [--name <pkg>] [--json] [--format json|ndjson]` — deterministic starter app scaffolder (refuses non-empty dirs, `private: true`, zero LLM deps; exit `0` pass, `2` invalid).
 - `doct-velora context [--scope <path>] [--json]` — deterministic scoped context manifest (excludes `.env`/secrets/lockfiles/build output; exit `0` pass, `2` invalid scope).
 - `doct-velora diagnostics [--code <code>] [--json]` — authoritative `VELORA_*` catalog (`17` codes; exit `0` pass, `2` unknown code).
+- `doct-velora build [--json] [--format json|ndjson] [--config <path>]` — AST boundary guard before build, Bun-only Vite build (`bun --bun --no-env-file ...`), and post-build client artifact scan (`stdout` JSON/NDJSON only, `stderr` human logs; exit `0` pass, `1` fail, `2` invalid).
 - `doct-velora check|test|verify [--json] [--format json|ndjson] [--config <path>]` — Gate B/C verification (`stdout` JSON/NDJSON only, `stderr` human logs only; exit `0` pass, `1` fail, `2` invalid).
 - Zero mandatory LLM runtime or SDK inside user applications (Constitution Principle III).
 

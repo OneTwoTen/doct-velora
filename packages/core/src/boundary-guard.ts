@@ -1,10 +1,11 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
-import { extname, isAbsolute, relative, resolve } from 'node:path';
+import { extname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { SyntaxKind } from 'typescript/ast';
 import { createScanner } from 'typescript/ast/scanner';
 import type { VeloraConfig, BoundaryConfig } from './config.ts';
 import { IMMUTABLE_BOUNDARY_POLICY } from './config.ts';
 import type { BoundaryDiagnostic, SecretLeakDiagnostic } from './errors.ts';
+import { VeloraConfigError } from './errors.ts';
 
 export interface BoundaryScanOptions {
   readonly config: Readonly<VeloraConfig>;
@@ -24,6 +25,8 @@ interface ImportEdge {
   readonly target: string;
   readonly line: number;
   readonly column?: number;
+  /** True only for top-level `import type ... from` / `export type ... from` declarations. */
+  readonly typeOnly: boolean;
 }
 
 interface ParsedSource {
@@ -33,6 +36,84 @@ interface ParsedSource {
 }
 
 const SOURCE_EXTENSIONS = new Set(['.ts', '.tsx', '.js', '.jsx', '.mts', '.cts', '.mjs', '.cjs']);
+type Zone = 'app' | 'server' | 'shared' | 'other';
+
+interface ZoneDirs {
+  readonly app: string;
+  readonly server: string;
+  readonly shared: string;
+  readonly uniqueBases: ReadonlyMap<string, Zone>;
+}
+
+/** Supported client-safe `@doct-velora/*` entrypoints (workspace/path aliases). */
+const CLIENT_SAFE_WORKSPACE_ENTRIES = new Set([
+  '@doct-velora/renderer-react/router',
+  '@doct-velora/renderer-react/router-core',
+]);
+
+/** `@doct-velora/core` exports server-only APIs; only type-only imports may cross into app/. */
+const CORE_SERVER_ENTRY = '@doct-velora/core';
+
+const MALFORMED_TSCONFIG_PATHS_HINT =
+  'Declare compilerOptions.paths keys as exact names or trailing "/*" wildcards with matching trailing "/*" string targets.';
+
+type ResolvedImport =
+  | { readonly kind: 'path'; readonly target: string; readonly serverZone?: boolean }
+  | { readonly kind: 'computed' }
+  | { readonly kind: 'server-only'; readonly label: string }
+  | { readonly kind: 'ignored' };
+
+function toPosix(path: string): string {
+  return path.replace(/\\/g, '/');
+}
+
+function normalizeDir(dir: string): string {
+  return toPosix(dir).replace(/^\.\//, '').replace(/\/+$/, '');
+}
+
+function relativeInsideRoot(rootDir: string, file: string): string | null {
+  const target = isAbsolute(file) ? file : resolve(rootDir, file);
+  const rel = toPosix(relative(rootDir, target));
+  if (rel === '' || rel === '..' || rel.startsWith('../') || isAbsolute(rel)) return null;
+  return rel;
+}
+
+function zoneDirs(config: Readonly<VeloraConfig>): ZoneDirs {
+  const app = normalizeDir(config.appDir ?? 'app');
+  const server = normalizeDir(config.serverDir ?? 'server');
+  const shared = normalizeDir(config.sharedDir ?? 'shared');
+  const entries: readonly (readonly [string, Zone])[] = [
+    [app.split('/').pop() ?? app, 'app'],
+    [server.split('/').pop() ?? server, 'server'],
+    [shared.split('/').pop() ?? shared, 'shared'],
+  ];
+  const counts = new Map<string, number>();
+  for (const [base] of entries) counts.set(base, (counts.get(base) ?? 0) + 1);
+  const uniqueBases = new Map<string, Zone>();
+  for (const [base, zone] of entries) {
+    if (counts.get(base) === 1) uniqueBases.set(base, zone);
+  }
+  return { app, server, shared, uniqueBases };
+}
+
+function matchesDir(rel: string, dir: string): boolean {
+  return dir !== '' && (rel === dir || rel.startsWith(`${dir}/`));
+}
+
+function isClientSafeWorkspaceEntry(file: string): boolean {
+  const norm = toPosix(file);
+  return (
+    norm.endsWith('/packages/renderer-react/src/router.tsx') ||
+    norm === 'packages/renderer-react/src/router.tsx' ||
+    norm.endsWith('/packages/renderer-react/src/router-core.ts') ||
+    norm === 'packages/renderer-react/src/router-core.ts'
+  );
+}
+
+function isCoreWorkspaceEntry(file: string): boolean {
+  const norm = toPosix(file);
+  return norm.endsWith('/packages/core/src/index.ts') || norm === 'packages/core/src/index.ts';
+}
 
 function walkSourceFiles(rootDir: string): string[] {
   const out: string[] = [];
@@ -68,9 +149,12 @@ function parseSource(text: string, config: Readonly<VeloraConfig>): ParsedSource
   const secretLines: number[] = [];
   const prefixes = config.boundary?.serverOnlyEnvPrefixes ?? ['VELORA_', 'SERVER_', 'DATABASE_'];
   const explicitEnvNames = config.boundary?.secretEnvNames ?? [];
+  const forbiddenEnvNames = config.env?.forbidInClient ?? [];
   const secretLiterals = config.boundary?.secretValues ?? [];
   const isServerEnv = (name: string) =>
-    explicitEnvNames.includes(name) || prefixes.some((prefix) => name.startsWith(prefix));
+    forbiddenEnvNames.includes(name) ||
+    explicitEnvNames.includes(name) ||
+    prefixes.some((prefix) => name.startsWith(prefix));
   const lineStarts = computeLineStarts(text);
   const posToLine = (pos: number) => {
     let lo = 0;
@@ -89,37 +173,117 @@ function parseSource(text: string, config: Readonly<VeloraConfig>): ParsedSource
   let token = scanner.scan();
   let lastWasImportOrFrom = false;
   let lastWasImportKeyword = false;
+  let braceDepth = 0;
+  let expectTypeModifier = false;
+  let expectNamedClause = false;
+  let statementTypeOnly = false;
+  let clauseDepth = -1;
+  let clauseSpecifiers = 0;
+  let clauseAllTypeOnly = true;
+  let clauseExpectSpecifier = false;
+  let clausePendingType = false;
+  const isTrivia = (t: SyntaxKind) =>
+    t === SyntaxKind.WhitespaceTrivia ||
+    t === SyntaxKind.NewLineTrivia ||
+    t === SyntaxKind.SingleLineCommentTrivia ||
+    t === SyntaxKind.MultiLineCommentTrivia;
+  const resetStatement = () => {
+    expectTypeModifier = false;
+    expectNamedClause = false;
+    statementTypeOnly = false;
+    clauseDepth = -1;
+    clauseSpecifiers = 0;
+    clauseAllTypeOnly = true;
+    clauseExpectSpecifier = false;
+    clausePendingType = false;
+  };
+  const finishPendingType = (token: SyntaxKind) => {
+    // `type` is a modifier only when followed by a specifier name; otherwise it is a value binding.
+    clauseSpecifiers += 1;
+    if (token !== SyntaxKind.Identifier && token !== SyntaxKind.StringLiteral) clauseAllTypeOnly = false;
+    clausePendingType = false;
+    clauseExpectSpecifier = token === SyntaxKind.CommaToken;
+  };
 
   let prevStart = -1;
   while (token !== SyntaxKind.EndOfFile && scanner.getTokenStart() !== prevStart) {
     prevStart = scanner.getTokenStart();
     const pos = scanner.getTokenStart();
     const value = scanner.getTokenValue();
+    const prevBraceDepth = braceDepth;
+    if (token === SyntaxKind.OpenBraceToken) braceDepth += 1;
+    else if (token === SyntaxKind.CloseBraceToken) braceDepth = Math.max(0, braceDepth - 1);
 
-    if (token === SyntaxKind.ImportKeyword) {
-      lastWasImportKeyword = true;
+    if (token === SyntaxKind.ImportKeyword || token === SyntaxKind.ExportKeyword) {
+      lastWasImportKeyword = token === SyntaxKind.ImportKeyword;
       lastWasImportOrFrom = false;
+      resetStatement();
+      expectTypeModifier = braceDepth === 0;
+      expectNamedClause = braceDepth === 0;
+    } else if (token === SyntaxKind.OpenBraceToken && expectNamedClause && prevBraceDepth === 0) {
+      expectTypeModifier = false;
+      expectNamedClause = false;
+      if (!statementTypeOnly) {
+        clauseDepth = braceDepth;
+        clauseSpecifiers = 0;
+        clauseAllTypeOnly = true;
+        clauseExpectSpecifier = true;
+        clausePendingType = false;
+      }
+    } else if (token === SyntaxKind.CloseBraceToken && clauseDepth === prevBraceDepth) {
+      if (clausePendingType) finishPendingType(token);
+      clauseDepth = -1;
     } else if (token === SyntaxKind.FromKeyword) {
       lastWasImportOrFrom = true;
       lastWasImportKeyword = false;
+      expectTypeModifier = false;
+      expectNamedClause = false;
     } else if (token === SyntaxKind.StringLiteral && (lastWasImportOrFrom || lastWasImportKeyword)) {
-      imports.push({ target: value, line: posToLine(pos), column: posToColumn(pos) });
+      imports.push({
+        target: value,
+        line: posToLine(pos),
+        column: posToColumn(pos),
+        typeOnly: statementTypeOnly || (clauseSpecifiers > 0 && clauseAllTypeOnly),
+      });
       lastWasImportOrFrom = false;
       lastWasImportKeyword = false;
+      resetStatement();
     } else if (token === SyntaxKind.OpenParenToken && lastWasImportKeyword) {
       // `import(` with a non-literal first token is a computed dynamic specifier (fail-closed).
       const next = scanner.scan();
       if (next !== SyntaxKind.StringLiteral && next !== SyntaxKind.NoSubstitutionTemplateLiteral) {
-        imports.push({ target: '<computed>', line: posToLine(pos), column: posToColumn(pos) });
+        imports.push({ target: '<computed>', line: posToLine(pos), column: posToColumn(pos), typeOnly: false });
       } else {
-        imports.push({ target: scanner.getTokenValue(), line: posToLine(pos), column: posToColumn(pos) });
+        imports.push({ target: scanner.getTokenValue(), line: posToLine(pos), column: posToColumn(pos), typeOnly: false });
       }
       lastWasImportKeyword = false;
+      lastWasImportOrFrom = false;
+      resetStatement();
       token = scanner.scan();
       continue;
-    } else if (!(token === SyntaxKind.WhitespaceTrivia || token === SyntaxKind.NewLineTrivia || token === SyntaxKind.SingleLineCommentTrivia || token === SyntaxKind.MultiLineCommentTrivia)) {
+    } else if (!isTrivia(token)) {
+      if (expectTypeModifier && token === SyntaxKind.TypeKeyword) statementTypeOnly = true;
+      else expectNamedClause = false;
+      expectTypeModifier = false;
+      if (clauseDepth !== -1 && braceDepth === clauseDepth) {
+        if (clausePendingType) {
+          finishPendingType(token);
+        } else if (token === SyntaxKind.CommaToken) {
+          clauseExpectSpecifier = true;
+        } else if (clauseExpectSpecifier) {
+          if (token === SyntaxKind.TypeKeyword) {
+            clausePendingType = true;
+            clauseExpectSpecifier = false;
+          } else {
+            clauseSpecifiers += 1;
+            clauseAllTypeOnly = false;
+            clauseExpectSpecifier = false;
+          }
+        }
+      }
       lastWasImportOrFrom = false;
       lastWasImportKeyword = false;
+      if (token === SyntaxKind.SemicolonToken && braceDepth === 0) resetStatement();
     }
 
     if (token === SyntaxKind.StringLiteral) {
@@ -160,7 +324,7 @@ function computeLineStarts(text: string): number[] {
 function dedupeImports(imports: readonly ImportEdge[]): ImportEdge[] {
   const seen = new Set<string>();
   return imports.filter((edge) => {
-    const key = `${edge.target}:${edge.line}`;
+    const key = `${edge.target}:${edge.line}:${edge.typeOnly ? 'type' : 'value'}`;
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
@@ -177,38 +341,152 @@ function dedupeEnvRefs(refs: readonly { envName: string; line: number }[]): { en
   });
 }
 
-function loadTsconfigAliases(rootDir: string, tsconfigPath?: string): Record<string, string> {
-  const file = tsconfigPath === undefined ? resolve(rootDir, 'tsconfig.json') : (isAbsolute(tsconfigPath) ? tsconfigPath : resolve(rootDir, tsconfigPath));
-  if (!existsSync(file)) return {};
-  try {
-    const raw = readFileSync(file, 'utf8');
-    // Strip single-line and block comments for basic JSONC tsconfig support without executing code.
-    const stripped = raw.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
-    const parsed = JSON.parse(stripped) as { compilerOptions?: { baseUrl?: string; paths?: Record<string, string[]> } };
-    const baseDir = resolve(file, '..', parsed.compilerOptions?.baseUrl ?? '.');
-    const out: Record<string, string> = {};
-    for (const [pattern, targets] of Object.entries(parsed.compilerOptions?.paths ?? {})) {
-      const first = targets[0];
-      if (typeof first !== 'string') continue;
-      const cleanPattern = pattern.replace(/\/\*$/, '');
-      const cleanTarget = first.replace(/\/\*$/, '');
-      out[cleanPattern] = relative(rootDir, resolve(baseDir, cleanTarget));
+/** Strip JSONC comments without treating `/*` or `//` inside quoted strings as comments. */
+function stripJsonComments(text: string): string {
+  let out = '';
+  let inString = false;
+  let escaped = false;
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i] ?? '';
+    if (inString) {
+      out += ch;
+      if (escaped) escaped = false;
+      else if (ch === '\\') escaped = true;
+      else if (ch === '"') inString = false;
+      continue;
     }
-    return out;
-  } catch {
-    return {};
+    if (ch === '"') {
+      inString = true;
+      out += ch;
+      continue;
+    }
+    if (ch === '/' && text[i + 1] === '/') {
+      while (i < text.length && text[i] !== '\n' && text[i] !== '\r') i += 1;
+      if (i < text.length) out += text[i];
+      continue;
+    }
+    if (ch === '/' && text[i + 1] === '*') {
+      i += 2;
+      while (i < text.length && !(text[i] === '*' && text[i + 1] === '/')) i += 1;
+      i += 1;
+      out += ' ';
+      continue;
+    }
+    out += ch;
   }
+  return out;
 }
 
-function resolveAlias(specifier: string, config: Readonly<VeloraConfig>, extraAliases: Record<string, string>): string {
+/** Remove JSONC trailing commas without altering commas inside quoted strings. */
+function stripJsonTrailingCommas(text: string): string {
+  let out = '';
+  let inString = false;
+  let escaped = false;
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i] ?? '';
+    if (inString) {
+      out += ch;
+      if (escaped) escaped = false;
+      else if (ch === '\\') escaped = true;
+      else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+      out += ch;
+      continue;
+    }
+    if (ch === ',') {
+      let next = i + 1;
+      while (next < text.length && /\s/.test(text[next] ?? '')) next += 1;
+      const after = text[next];
+      if (after === '}' || after === ']') continue;
+    }
+    out += ch;
+  }
+  return out;
+}
+
+/** Load tsconfig path aliases strictly; malformed mappings surface as VELORA_CONFIG_INVALID. */
+export function loadTsconfigAliases(rootDir: string, tsconfigPath?: string): Record<string, string> {
+  const file = tsconfigPath === undefined ? resolve(rootDir, 'tsconfig.json') : (isAbsolute(tsconfigPath) ? tsconfigPath : resolve(rootDir, tsconfigPath));
+  if (!existsSync(file)) return {};
+  const malformedPaths = () =>
+    new VeloraConfigError(
+      'Invalid configuration: tsconfig compilerOptions.paths contains an unsupported mapping.',
+      MALFORMED_TSCONFIG_PATHS_HINT,
+    );
+  const validateWildcard = (value: string): void => {
+    const stars = value.split('*').length - 1;
+    if (stars > 1 || (stars === 1 && !value.endsWith('/*'))) throw malformedPaths();
+  };
+
+  let parsed: unknown;
+  try {
+    const raw = readFileSync(file, 'utf8').replace(/^\uFEFF/, '');
+    // Valid JSON first: path/glob values such as "@fixture/*" legitimately contain "/*".
+    // Fall back to string-aware JSONC comment + trailing-comma stripping for annotated tsconfig files.
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      parsed = JSON.parse(stripJsonTrailingCommas(stripJsonComments(raw)));
+    }
+  } catch {
+    throw new VeloraConfigError(
+      'Invalid configuration: tsconfig is not valid JSON.',
+      'Fix tsconfig syntax so compilerOptions.paths can be parsed safely.',
+    );
+  }
+
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+    throw new VeloraConfigError('Invalid configuration: tsconfig must contain a JSON object.', MALFORMED_TSCONFIG_PATHS_HINT);
+  }
+  const compilerOptions = (parsed as { compilerOptions?: unknown }).compilerOptions;
+  if (compilerOptions === undefined) return {};
+  if (typeof compilerOptions !== 'object' || compilerOptions === null || Array.isArray(compilerOptions)) {
+    throw new VeloraConfigError('Invalid configuration: tsconfig compilerOptions must be an object.', MALFORMED_TSCONFIG_PATHS_HINT);
+  }
+  const { baseUrl, paths } = compilerOptions as { baseUrl?: unknown; paths?: unknown };
+  if (baseUrl !== undefined && (typeof baseUrl !== 'string' || baseUrl.trim().length === 0)) {
+    throw new VeloraConfigError('Invalid configuration: tsconfig compilerOptions.baseUrl must be a non-empty string.', MALFORMED_TSCONFIG_PATHS_HINT);
+  }
+  if (paths === undefined) return {};
+  if (typeof paths !== 'object' || paths === null || Array.isArray(paths)) {
+    throw malformedPaths();
+  }
+
+  const baseDir = resolve(file, '..', typeof baseUrl === 'string' ? baseUrl : '.');
+  const out: Record<string, string> = {};
+  for (const [pattern, targets] of Object.entries(paths as Record<string, unknown>)) {
+    if (pattern.trim().length === 0) throw malformedPaths();
+    validateWildcard(pattern);
+    if (!Array.isArray(targets) || targets.length === 0) throw malformedPaths();
+    const first = targets[0];
+    if (typeof first !== 'string' || first.trim().length === 0) throw malformedPaths();
+    validateWildcard(first);
+    if (pattern.includes('*') !== first.includes('*')) throw malformedPaths();
+    const cleanPattern = pattern.replace(/\/\*$/, '');
+    const cleanTarget = first.replace(/\/\*$/, '');
+    out[cleanPattern] = toPosix(relative(rootDir, resolve(baseDir, cleanTarget)));
+  }
+  return out;
+}
+
+function resolveAlias(
+  specifier: string,
+  config: Readonly<VeloraConfig>,
+  extraAliases: Record<string, string>,
+): string | null {
   const aliases = { ...extraAliases, ...(config.boundary?.aliases ?? {}) };
-  for (const [alias, target] of Object.entries(aliases)) {
+  for (const alias of Object.keys(aliases).sort((a, b) => b.length - a.length)) {
+    const target = aliases[alias];
+    if (target === undefined) continue;
     if (specifier === alias || specifier.startsWith(`${alias}/`)) {
       const suffix = specifier.slice(alias.length).replace(/^\//, '');
       return resolve(config.rootDir, target, suffix);
     }
   }
-  return specifier;
+  return null;
 }
 
 function isDirectory(file: string): boolean {
@@ -219,7 +497,7 @@ function isDirectory(file: string): boolean {
   }
 }
 
-function resolveCandidate(base: string): string | null {
+function resolveCandidate(base: string): string {
   const candidates = [
     `${base}.ts`, `${base}.tsx`, `${base}.js`, `${base}.jsx`, `${base}.mts`, `${base}.cts`,
     base,
@@ -237,33 +515,101 @@ function resolveImport(
   specifier: string,
   config: Readonly<VeloraConfig>,
   extraAliases: Record<string, string>,
-): string | null {
-  if (specifier === '<computed>') return '<computed>';
-  if (specifier.startsWith('@doct-velora/')) return null;
-  if (!specifier.startsWith('.') && !specifier.startsWith('/')) {
-    const aliased = resolveAlias(specifier, config, extraAliases);
-    return aliased === specifier ? null : resolveCandidate(aliased);
+  dirs: ZoneDirs,
+  typeOnly = false,
+): ResolvedImport {
+  if (specifier === '<computed>') return { kind: 'computed' };
+
+  // Package specifiers are classified before tsconfig/path aliases: a client-safe
+  // subpath export (e.g. @doct-velora/renderer-react/router) must never be blocked
+  // because its parent package is aliased into a server-side/workspace SSR entry,
+  // and the SSR entry itself must never be allowed from app/.
+  if (specifier.startsWith('@doct-velora/') || specifier === 'doct-velora') {
+    if (specifier === CORE_SERVER_ENTRY) {
+      return typeOnly ? { kind: 'ignored' } : { kind: 'server-only', label: specifier };
+    }
+    return CLIENT_SAFE_WORKSPACE_ENTRIES.has(specifier)
+      ? { kind: 'ignored' }
+      : { kind: 'server-only', label: specifier };
   }
-  return resolveCandidate(isAbsolute(specifier) ? specifier : resolve(fromFile, '..', specifier));
+
+  const aliased = resolveAlias(specifier, config, extraAliases);
+  if (aliased !== null) {
+    const target = resolveCandidate(aliased);
+    const outsideServer = isOutsideRootServerZone(aliased, config, dirs);
+    if (isCoreWorkspaceEntry(target)) {
+      return typeOnly ? { kind: 'ignored' } : { kind: 'server-only', label: specifier };
+    }
+    if (relativeInsideRoot(config.rootDir, aliased) !== null || outsideServer) {
+      return isClientSafeWorkspaceEntry(target)
+        ? { kind: 'ignored' }
+        : { kind: 'path', target, ...(outsideServer ? { serverZone: true } : {}) };
+    }
+    // Genuinely external aliases (e.g. node_modules or vendor tooling) stay ignored.
+    return { kind: 'ignored' };
+  }
+
+  if (!specifier.startsWith('.') && !specifier.startsWith('/')) return { kind: 'ignored' };
+  return { kind: 'path', target: resolveCandidate(isAbsolute(specifier) ? specifier : resolve(fromFile, '..', specifier)) };
 }
 
-function zoneOf(file: string, rootDir: string): 'app' | 'server' | 'shared' | 'other' {
-  const parts = (isAbsolute(file) ? relative(rootDir, file) : file).split('/');
-  const first = parts[0];
-  if (first === 'app' || first === 'server' || first === 'shared') return first;
+function isInsideDir(file: string, dir: string): boolean {
+  const rel = relative(dir, file);
+  return rel === '' || (rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel));
+}
+
+function isOutsideRootServerZone(target: string, config: Readonly<VeloraConfig>, dirs: ZoneDirs): boolean {
+  if (relativeInsideRoot(config.rootDir, target) !== null) return false;
+  const parts = toPosix(relative(config.rootDir, target)).split('/');
+  if (parts.includes('node_modules')) return false;
+  const firstOutside = parts.findIndex((part) => part !== '..' && part !== '.');
+  if (firstOutside === -1) return false;
+
+  // Configured serverDir may live in an ancestor of rootDir (sibling/monorepo layouts).
+  let ancestor = config.rootDir;
+  for (let level = 0; level < firstOutside; level += 1) {
+    if (isInsideDir(target, resolve(ancestor, dirs.server))) return true;
+    ancestor = resolve(ancestor, '..');
+  }
+  if (isInsideDir(target, resolve(ancestor, dirs.server))) return true;
+
+  // Recognized server zone by directory name. Do not drop the final segment: an alias
+  // to the server directory itself resolves to `<server>/index.ts` and is still a
+  // server zone, not an external path.
+  const serverBase = dirs.uniqueBases.get('server');
+  return serverBase !== undefined && parts.slice(firstOutside).includes(serverBase);
+}
+
+function isServerTarget(target: string, config: Readonly<VeloraConfig>, dirs: ZoneDirs): boolean {
+  return zoneOf(target, config.rootDir, dirs) === 'server' || isOutsideRootServerZone(target, config, dirs);
+}
+
+function zoneOf(file: string, rootDir: string, dirs: ZoneDirs): Zone {
+  const rel = relativeInsideRoot(rootDir, file);
+  if (rel !== null) {
+    if (matchesDir(rel, dirs.app)) return 'app';
+    if (matchesDir(rel, dirs.server)) return 'server';
+    if (matchesDir(rel, dirs.shared)) return 'shared';
+  }
+  const parts = (rel ?? toPosix(file)).split('/');
   // Isolated fixtures: tests/fixtures/.../<zone>/... — anchor on segment right after `fixtures`.
   const fixturesIndex = parts.indexOf('fixtures');
   if (fixturesIndex !== -1) {
-    const candidate = parts.slice(fixturesIndex + 1).find((part) => part === 'app' || part === 'server' || part === 'shared');
-    if (candidate === 'app' || candidate === 'server' || candidate === 'shared') return candidate;
+    for (const part of parts.slice(fixturesIndex + 1)) {
+      const zone = dirs.uniqueBases.get(part) ?? 'other';
+      if (zone !== 'other') return zone;
+    }
   }
   // Standalone fixture roots: <tmp>/<zone>/...
-  const zone = parts.find((part) => part === 'app' || part === 'server' || part === 'shared');
-  return zone === 'app' || zone === 'server' || zone === 'shared' ? zone : 'other';
+  for (const part of parts) {
+    const zone = dirs.uniqueBases.get(part) ?? 'other';
+    if (zone !== 'other') return zone;
+  }
+  return 'other';
 }
 
 function rel(file: string, rootDir: string): string {
-  return isAbsolute(file) ? relative(rootDir, file) : file;
+  return relativeInsideRoot(rootDir, file) ?? toPosix(file);
 }
 
 const BOUNDARY_HINT = 'Move shared contracts or serializable types into shared/ and import from there, or move server-only logic into a loader in server/.';
@@ -279,6 +625,7 @@ export async function scanBoundary(options: BoundaryScanOptions): Promise<Bounda
   };
   const configWithBoundary = { ...config, boundary: boundaryPolicy };
   const tsconfigAliases = loadTsconfigAliases(config.rootDir, options.tsconfigPath);
+  const dirs = zoneDirs(config);
 
   const defaultFiles = walkSourceFiles(config.rootDir).filter(
     (file) => !relative(config.rootDir, file).split('/').includes('fixtures'),
@@ -297,59 +644,87 @@ export async function scanBoundary(options: BoundaryScanOptions): Promise<Bounda
   const boundaryDiagnostics: BoundaryDiagnostic[] = [];
   const secretLeakDiagnostics: SecretLeakDiagnostic[] = [];
 
-  for (const [origin, info] of parsed) {
-    if (zoneOf(origin, config.rootDir) !== 'app') continue;
-    const visited = new Set<string>();
-    const dfs = (current: string, chain: string[], originEdge: ImportEdge) => {
-      if (visited.has(current)) return;
+  const boundaryDiagnosticFor = (origin: string, edge: ImportEdge): BoundaryDiagnostic | null => {
+    const resolved = resolveImport(origin, edge.target, configWithBoundary, tsconfigAliases, dirs, edge.typeOnly);
+    const originRel = rel(origin, config.rootDir);
+    const column = edge.column === undefined ? {} : { column: edge.column };
+
+    if (resolved.kind === 'computed' || resolved.kind === 'server-only') {
+      return {
+        code: 'VELORA_BOUNDARY_VIOLATION',
+        severity: 'error',
+        file: originRel,
+        line: edge.line,
+        message: resolved.kind === 'computed'
+          ? 'Fail-closed: computed dynamic import in app/ cannot be statically verified.'
+          : 'Forbidden import from app/ into server/ (direct).',
+        hint: BOUNDARY_HINT,
+        importChain: [originRel, resolved.kind === 'computed' ? '<computed>' : resolved.label],
+        ...column,
+      };
+    }
+    if (resolved.kind === 'ignored') return null;
+
+    const directTarget = rel(resolved.target, config.rootDir);
+    if (resolved.kind === 'path' && (resolved.serverZone === true || isServerTarget(resolved.target, configWithBoundary, dirs))) {
+      return {
+        code: 'VELORA_BOUNDARY_VIOLATION',
+        severity: 'error',
+        file: originRel,
+        line: edge.line,
+        message: 'Forbidden import from app/ into server/ (direct).',
+        hint: BOUNDARY_HINT,
+        importChain: [originRel, directTarget],
+        ...column,
+      };
+    }
+    if (!parsed.has(resolved.target)) return null;
+
+    const visited = new Set<string>([origin]);
+    const dfs = (current: string, chain: readonly string[]): string[] | null => {
+      if (visited.has(current)) return null;
       visited.add(current);
-      for (const edge of parsed.get(current)?.imports ?? []) {
-        const resolved = resolveImport(current, edge.target, configWithBoundary, tsconfigAliases);
-        if (resolved === null) continue;
-        const nextChain = [...chain, resolved];
-        if (resolved === '<computed>' || zoneOf(resolved, config.rootDir) === 'server') {
-          boundaryDiagnostics.push({
-            code: 'VELORA_BOUNDARY_VIOLATION',
-            severity: 'error',
-            file: rel(origin, config.rootDir),
-            line: originEdge.line,
-            message: resolved === '<computed>'
-              ? 'Fail-closed: computed dynamic import in app/ cannot be statically verified.'
-              : `Forbidden import from app/ into server/ (${chain.length === 1 ? 'direct' : 'transitive'}).`,
-            hint: BOUNDARY_HINT,
-            importChain: nextChain.map((c) => rel(c, config.rootDir)),
-            ...(originEdge.column === undefined ? {} : { column: originEdge.column }),
-          });
-        } else if (parsed.has(resolved)) {
-          dfs(resolved, nextChain, originEdge);
+      for (const nextEdge of parsed.get(current)?.imports ?? []) {
+        const next = resolveImport(current, nextEdge.target, configWithBoundary, tsconfigAliases, dirs, nextEdge.typeOnly);
+        if (next.kind === 'computed' || next.kind === 'server-only') {
+          return [...chain, next.kind === 'computed' ? '<computed>' : next.label];
+        }
+        if (next.kind !== 'path') continue;
+        const nextRel = rel(next.target, config.rootDir);
+        if (next.serverZone === true || isServerTarget(next.target, configWithBoundary, dirs)) {
+          return [...chain, nextRel];
+        }
+        if (parsed.has(next.target)) {
+          const found = dfs(next.target, [...chain, nextRel]);
+          if (found !== null) return found;
         }
       }
+      return null;
     };
+    const chain = dfs(resolved.target, [originRel, directTarget]);
+    if (chain === null) return null;
+    return {
+      code: 'VELORA_BOUNDARY_VIOLATION',
+      severity: 'error',
+      file: originRel,
+      line: edge.line,
+      message: 'Forbidden import from app/ into server/ (transitive).',
+      hint: BOUNDARY_HINT,
+      importChain: chain,
+      ...column,
+    };
+  };
+
+  for (const [origin, info] of parsed) {
+    if (zoneOf(origin, config.rootDir, dirs) !== 'app') continue;
     for (const edge of info.imports) {
-      const resolved = resolveImport(origin, edge.target, configWithBoundary, tsconfigAliases);
-      if (resolved === '<computed>' || (resolved !== null && zoneOf(resolved, config.rootDir) === 'server')) {
-        boundaryDiagnostics.push({
-          code: 'VELORA_BOUNDARY_VIOLATION',
-          severity: 'error',
-          file: rel(origin, config.rootDir),
-          line: edge.line,
-          message: resolved === '<computed>'
-            ? 'Fail-closed: computed dynamic import in app/ cannot be statically verified.'
-            : 'Forbidden import from app/ into server/ (direct).',
-          hint: BOUNDARY_HINT,
-          importChain: resolved === '<computed>'
-            ? [rel(origin, config.rootDir), '<computed>']
-            : [rel(origin, config.rootDir), rel(resolved, config.rootDir)],
-          ...(edge.column === undefined ? {} : { column: edge.column }),
-        });
-      } else if (resolved !== null && parsed.has(resolved)) {
-        dfs(resolved, [origin, resolved], edge);
-      }
+      const diagnostic = boundaryDiagnosticFor(origin, edge);
+      if (diagnostic !== null) boundaryDiagnostics.push(diagnostic);
     }
   }
 
   for (const [file, info] of parsed) {
-    if (zoneOf(file, config.rootDir) !== 'app') continue;
+    if (zoneOf(file, config.rootDir, dirs) !== 'app') continue;
     const fileRel = rel(file, config.rootDir);
     for (const ref of info.envRefs) {
       secretLeakDiagnostics.push({
@@ -379,6 +754,7 @@ export async function scanBoundary(options: BoundaryScanOptions): Promise<Bounda
 
   const secretLiterals = boundaryPolicy.secretValues ?? [];
   const serverEnvPrefixes = boundaryPolicy.serverOnlyEnvPrefixes ?? ['VELORA_', 'SERVER_', 'DATABASE_'];
+  const forbiddenEnvNames = new Set(config.env?.forbidInClient ?? []);
   for (const artifact of artifactFiles) {
     if (!existsSync(artifact) || isDirectory(artifact)) continue;
     const text = readFileSync(artifact, 'utf8');
@@ -400,21 +776,25 @@ export async function scanBoundary(options: BoundaryScanOptions): Promise<Bounda
         found = true;
       }
     }
-    for (const match of text.matchAll(/\b(VELORA_[A-Z0-9_]*|SERVER_[A-Z0-9_]*|DATABASE_[A-Z0-9_]*)\b/g)) {
+    const detectedEnvNames = new Set<string>();
+    for (const match of text.matchAll(/\b([A-Z][A-Z0-9_]*)\b/g)) {
       const envName = match[1];
-      if (envName && serverEnvPrefixes.some((p) => envName.startsWith(p))) {
-        secretLeakDiagnostics.push({
-          code: 'VELORA_SECRET_LEAK',
-          severity: 'error',
-          file: fileRel,
-          line: null,
-          message: `Server-only env marker "${envName}" detected in client artifact.`,
-          hint: SECRET_HINT,
-          source,
-          envName,
-        });
-        found = true;
+      if (envName && (forbiddenEnvNames.has(envName) || serverEnvPrefixes.some((p) => envName.startsWith(p)))) {
+        detectedEnvNames.add(envName);
       }
+    }
+    for (const envName of [...detectedEnvNames].sort()) {
+      secretLeakDiagnostics.push({
+        code: 'VELORA_SECRET_LEAK',
+        severity: 'error',
+        file: fileRel,
+        line: null,
+        message: `Server-only env marker "${envName}" detected in client artifact.`,
+        hint: SECRET_HINT,
+        source,
+        envName,
+      });
+      found = true;
     }
     if (!found && /server\/services\/|server\/realtime\/|\n\s+at [A-Za-z0-9_./-]+:\d+:\d+/.test(text)) {
       secretLeakDiagnostics.push({

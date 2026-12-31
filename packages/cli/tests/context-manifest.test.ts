@@ -3,6 +3,7 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { buildContextManifest } from '@doct-velora/core';
+import type { ContextManifest } from '@doct-velora/core';
 import { runCli } from '../src/index';
 
 const FIXTURE_ROOT = resolve(import.meta.dir, '../../../examples/gate-c-fixture');
@@ -87,6 +88,121 @@ describe('Gate C US1 — Scoped Context Manifest', () => {
       const raw = JSON.stringify(res.report);
       expect(raw).toContain('VELORA_BOUNDARY_VIOLATION');
       expect(raw).not.toContain('top-secret-value');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('classifies roles and boundary flags using the configured project structure', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'velora-ctx-configured-'));
+    try {
+      mkdirSync(join(dir, 'src/client/pages'), { recursive: true });
+      mkdirSync(join(dir, 'src/backend'), { recursive: true });
+      mkdirSync(join(dir, 'src/contracts'), { recursive: true });
+      writeFileSync(join(dir, 'package.json'), JSON.stringify({
+        name: '@doct-velora/ctx-configured-fixture',
+        private: true,
+        appDir: 'src/client',
+        serverDir: 'src/backend',
+        sharedDir: 'src/contracts',
+        routeGlob: 'src/client/pages/**/*.{ts,tsx}',
+        env: { singleSource: 'bun', exposeToClientPrefix: 'VITE_', forbidInClient: ['VELORA_SERVER_SECRET'] },
+      }));
+      writeFileSync(join(dir, 'src/contracts/types.ts'), 'export interface Item { id: string }\n');
+      writeFileSync(join(dir, 'src/backend/data.ts'), 'export const data = { id: "1" };\n');
+      writeFileSync(
+        join(dir, 'src/client/pages/home.tsx'),
+        'import type { Item } from "../../contracts/types";\nexport const item: Item | null = null;\n',
+      );
+      writeFileSync(
+        join(dir, 'src/client/pages/bad.tsx'),
+        'import { data } from "../../backend/data";\nexport const Page = () => data;\n',
+      );
+
+      const res = await runCli({ command: 'context', json: true }, dir);
+      expect(res.exitCode).toBe(0);
+      const manifest = res.report as unknown as ContextManifest;
+      const roles = Object.fromEntries(manifest.entries.map((e) => [e.file, e.role]));
+      expect(roles['src/client/pages/home.tsx']).toBe('route');
+      expect(roles['src/client/pages/bad.tsx']).toBe('route');
+      expect(roles['src/backend/data.ts']).toBe('server');
+      expect(roles['src/contracts/types.ts']).toBe('shared');
+      expect(manifest.boundaryFlags).toEqual([
+        { from: 'src/client/pages/bad.tsx', to: 'src/backend/data.ts', line: 1, code: 'VELORA_BOUNDARY_VIOLATION' },
+      ]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('honors --config for context classification when passed explicitly', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'velora-ctx-explicit-config-'));
+    try {
+      mkdirSync(join(dir, 'ui/views'), { recursive: true });
+      mkdirSync(join(dir, 'api'), { recursive: true });
+      writeFileSync(join(dir, 'custom.velora.json'), JSON.stringify({
+        name: '@doct-velora/ctx-explicit-config-fixture',
+        rootDir: dir,
+        appDir: 'ui',
+        serverDir: 'api',
+        routeGlob: 'ui/views/**/*.tsx',
+        env: { singleSource: 'bun', exposeToClientPrefix: 'VITE_', forbidInClient: [] },
+      }));
+      writeFileSync(join(dir, 'ui/views/index.tsx'), 'export const Page = () => null;\n');
+      writeFileSync(join(dir, 'api/service.ts'), 'export const service = 1;\n');
+
+      const res = await runCli({ command: 'context', json: true, configPath: join(dir, 'custom.velora.json') }, dir);
+      expect(res.exitCode).toBe(0);
+      const manifest = res.report as unknown as ContextManifest;
+      const roles = Object.fromEntries(manifest.entries.map((e) => [e.file, e.role]));
+      expect(roles['ui/views/index.tsx']).toBe('route');
+      expect(roles['api/service.ts']).toBe('server');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('returns a structured invalid manifest when --config is missing', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'velora-ctx-missing-config-'));
+    try {
+      const missing = join(dir, 'missing.velora.json');
+      const res = await runCli({ command: 'context', json: true, configPath: missing }, dir);
+      expect(res.exitCode).toBe(2);
+      const manifest = res.report as unknown as ContextManifest;
+      expect(manifest.status).toBe('invalid');
+      expect(manifest.exitCode).toBe(2);
+      expect(manifest.command).toBe('context');
+      expect(manifest.entries).toEqual([]);
+      expect(manifest.digest).toMatch(/^[0-9a-f]{64}$/);
+      expect(manifest.diagnostics[0]?.code).toBe('VELORA_CONFIG_INVALID');
+      expect(manifest.diagnostics[0]?.file).toBe(missing);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('returns a structured invalid manifest for malformed --config and malformed discovered config', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'velora-ctx-malformed-config-'));
+    try {
+      const explicit = join(dir, 'broken.velora.json');
+      writeFileSync(explicit, '{ "name": "@doct-velora/broken", ');
+      const explicitRes = await runCli({ command: 'context', json: true, configPath: explicit }, dir);
+      expect(explicitRes.exitCode).toBe(2);
+      const explicitManifest = explicitRes.report as unknown as ContextManifest;
+      expect(explicitManifest.status).toBe('invalid');
+      expect(explicitManifest.diagnostics[0]?.code).toBe('VELORA_CONFIG_INVALID');
+
+      const discovered = mkdtempSync(join(tmpdir(), 'velora-ctx-discovered-broken-'));
+      try {
+        writeFileSync(join(discovered, 'package.json'), '{ "name": "@doct-velora/broken", ');
+        const discoveredRes = await runCli({ command: 'context', json: true }, discovered);
+        expect(discoveredRes.exitCode).toBe(2);
+        const discoveredManifest = discoveredRes.report as unknown as ContextManifest;
+        expect(discoveredManifest.status).toBe('invalid');
+        expect(discoveredManifest.diagnostics[0]?.code).toBe('VELORA_CONFIG_INVALID');
+      } finally {
+        rmSync(discovered, { recursive: true, force: true });
+      }
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
