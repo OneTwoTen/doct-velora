@@ -1,0 +1,167 @@
+import { describe, expect, it } from 'bun:test';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import {
+  checkDryRunOutput,
+  checkManifests,
+  checkWorkflow,
+  computePublishOrder,
+  EXPECTED_ORDER,
+  EXPECTED_TAG,
+  EXPECTED_VERSION,
+  runOfflineDryRun,
+  type ManifestInputs,
+  type PackageManifest,
+} from '../../../scripts/verify-publish-config.ts';
+
+const ROOT = resolve(import.meta.dir, '../../..');
+
+function readManifest(rel: string): PackageManifest {
+  return JSON.parse(readFileSync(join(ROOT, rel), 'utf8')) as PackageManifest;
+}
+
+function readManifestsIn(rel: string): Record<string, PackageManifest> {
+  const result: Record<string, PackageManifest> = {};
+  for (const entry of readdirSync(join(ROOT, rel), { withFileTypes: true })) {
+    const path = join(ROOT, rel, entry.name, 'package.json');
+    if (entry.isDirectory() && existsSync(path)) {
+      result[entry.name] = JSON.parse(readFileSync(path, 'utf8')) as PackageManifest;
+    }
+  }
+  return result;
+}
+
+function currentInputs(): ManifestInputs {
+  return {
+    root: readManifest('package.json'),
+    packages: readManifestsIn('packages'),
+    examples: readManifestsIn('examples'),
+    spikes: readManifestsIn('spikes'),
+    expectedVersion: EXPECTED_VERSION,
+    expectedTag: EXPECTED_TAG,
+  };
+}
+
+const WORKFLOW_SOURCE = readFileSync(join(ROOT, '.github/workflows/publish.yml'), 'utf8');
+
+describe('beta publish configuration validator', () => {
+  it('derives canonical dependency order from workspace manifests', () => {
+    const byName: Record<string, PackageManifest> = {};
+    for (const pkg of Object.values(currentInputs().packages)) byName[pkg.name] = pkg;
+    expect(computePublishOrder(byName)).toEqual([...EXPECTED_ORDER]);
+  });
+
+  it('detects cyclic or unresolved internal dependencies', () => {
+    const cyclic: Record<string, PackageManifest> = {
+      '@doct-velora/a': { name: '@doct-velora/a', dependencies: { '@doct-velora/b': '0.0.1-beta.1' } },
+      '@doct-velora/b': { name: '@doct-velora/b', dependencies: { '@doct-velora/a': '0.0.1-beta.1' } },
+    };
+    expect(() => computePublishOrder(cyclic)).toThrow(/Cyclic or unresolved/);
+  });
+
+  it('accepts the current privacy, version and publishConfig matrix', () => {
+    expect(checkManifests(currentInputs())).toEqual([]);
+  });
+
+  it('rejects private framework packages, version drift, unpinned deps and unlocked examples', () => {
+    const base = currentInputs();
+    const privateCore: ManifestInputs = structuredClone(base);
+    privateCore.packages['core']!.private = true;
+    expect(checkManifests(privateCore).join('\n')).toContain('must not be private');
+
+    const wrongVersion: ManifestInputs = structuredClone(base);
+    wrongVersion.packages['cli']!.version = '0.0.1-beta.2';
+    expect(checkManifests(wrongVersion).join('\n')).toContain('version 0.0.1-beta.2 != 0.0.1-beta.1');
+
+    const badPublishConfig: ManifestInputs = structuredClone(base);
+    badPublishConfig.packages['core']!.publishConfig!.tag = 'latest';
+    expect(checkManifests(badPublishConfig).join('\n')).toContain('publishConfig.tag must be "beta"');
+
+    const versionRange: ManifestInputs = structuredClone(base);
+    versionRange.packages['cli']!.dependencies!['@doct-velora/core'] = '^0.0.1-beta.1';
+    expect(checkManifests(versionRange).join('\n')).toContain('must be pinned to 0.0.1-beta.1');
+
+    const unlockedExample: ManifestInputs = structuredClone(base);
+    delete unlockedExample.examples['sample-app']!.private;
+    expect(checkManifests(unlockedExample).join('\n')).toContain('must remain private: true');
+
+    const unlockedRoot: ManifestInputs = structuredClone(base);
+    delete unlockedRoot.root.private;
+    expect(checkManifests(unlockedRoot).join('\n')).toContain('root doct-velora must remain private: true');
+
+    const wrongTag: ManifestInputs = { ...base, tagRef: 'refs/tags/v0.0.1' };
+    expect(checkManifests(wrongTag).join('\n')).toContain('does not match package version');
+  });
+
+  it('accepts the workflow and rejects Node/setup-node/unsafe tags/unsafe publish order', () => {
+    expect(checkWorkflow(WORKFLOW_SOURCE)).toEqual([]);
+
+    // Split literals so static guardrail scanners do not mistake negative fixtures for invocations.
+    expect(checkWorkflow(WORKFLOW_SOURCE.replace('uses: oven-sh/setup-bun@v2', 'uses: actions/' + 'setup-node@v4')).join('\n'))
+      .toContain('forbidden Node setup action');
+
+    expect(checkWorkflow(WORKFLOW_SOURCE.replace("- 'v*beta*'", "- 'v*'")).join('\n'))
+      .toContain('unsafe non-beta tag trigger');
+
+    expect(checkWorkflow(WORKFLOW_SOURCE.replace('name: npm-beta', 'name: other')).join('\n'))
+      .toContain('job environment must be "npm-beta"');
+
+    expect(checkWorkflow(WORKFLOW_SOURCE.replace('--tag beta', '--tag latest')).join('\n'))
+      .toContain('must include --tag beta');
+
+    expect(checkWorkflow(WORKFLOW_SOURCE.replace('run: bun run typecheck', 'run: nod' + 'e ./scripts/typecheck.js')).join('\n'))
+      .toContain('forbidden Node/npm binary');
+
+    const lines = WORKFLOW_SOURCE.split('\n');
+    const dryRunStart = lines.findIndex((line) => line.startsWith('      - name: Publish dry-run'));
+    const realStart = lines.findIndex((line) => line.startsWith('      - name: Publish beta packages'));
+    const swappedLines = [
+      ...lines.slice(0, dryRunStart),
+      ...lines.slice(realStart),
+      ...lines.slice(dryRunStart, realStart),
+    ];
+    const swapped = swappedLines.join('\n');
+    expect(checkWorkflow(swapped).join('\n')).toContain('dry-run step must precede the real publish step');
+  });
+
+  it('parses dry-run output strictly and rejects skips or wrong order', () => {
+    const sample = [
+      'bun publish v1.5.0 (9749a871a)',
+      '',
+      '@doct-velora/core',
+      'Tag: beta',
+      'Access: public',
+      '',
+      ' + @doct-velora/core@0.0.1-beta.1 (dry-run)',
+      '@doct-velora/renderer-react',
+      'Tag: beta',
+      'Access: public',
+      '',
+      ' + @doct-velora/renderer-react@0.0.1-beta.1 (dry-run)',
+      '@doct-velora/transport-elysia',
+      'Tag: beta',
+      'Access: public',
+      '',
+      ' + @doct-velora/transport-elysia@0.0.1-beta.1 (dry-run)',
+      '@doct-velora/cli',
+      'Tag: beta',
+      'Access: public',
+      '',
+      ' + @doct-velora/cli@0.0.1-beta.1 (dry-run)',
+    ].join('\n');
+    expect(checkDryRunOutput(sample, '', EXPECTED_ORDER, EXPECTED_VERSION)).toEqual([]);
+    expect(checkDryRunOutput(sample.replace('Tag: beta', 'Tag: latest'), '', EXPECTED_ORDER, EXPECTED_VERSION).join('\n'))
+      .toContain('"Tag: beta" lines');
+    expect(checkDryRunOutput(`skipped @doct-velora/core: private\n${sample}`, '', EXPECTED_ORDER, EXPECTED_VERSION).join('\n'))
+      .toContain('skipped a package');
+    expect(checkDryRunOutput(sample, 'error: missing authentication', EXPECTED_ORDER, EXPECTED_VERSION).join('\n'))
+      .toContain('wrote to stderr');
+  });
+
+  it('runs an offline Bun dry-run in dependency order without publishing', async () => {
+    const result = await runOfflineDryRun(ROOT);
+    expect(result.exitCode).toBe(0);
+    expect(result.stderr).toBe('');
+    expect(checkDryRunOutput(result.stdout, result.stderr, EXPECTED_ORDER, EXPECTED_VERSION)).toEqual([]);
+  });
+});

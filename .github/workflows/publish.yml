@@ -1,0 +1,57 @@
+name: Publish Beta to npm
+
+# 100% Bun toolchain (ADR-13 / ADR-14): Bun-only setup and publish commands.
+# Authentication: GitHub Environment `npm-beta` secret `NPM_TOKEN`, exposed to
+# `bun publish` via `NPM_CONFIG_TOKEN` (https://bun.com/docs/pm/cli/publish).
+
+on:
+  push:
+    tags:
+      - 'v*beta*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-beta
+  cancel-in-progress: false
+
+jobs:
+  publish-beta:
+    name: Publish beta packages (Bun 1.5.0)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: npm-beta
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.5.0'
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Validate publish config, dependency order and offline dry-run
+        run: bun run scripts/verify-publish-config.ts
+
+      - name: Typecheck
+        run: bun run typecheck
+
+      - name: Tests
+        run: bun run test
+
+      - name: Publish dry-run (dependency order, beta tag)
+        run: bun publish --no-env-file --dry-run --filter "@doct-velora/*" --tag beta --access public
+        env:
+          NPM_CONFIG_TOKEN: dry-run-validation-placeholder
+
+      - name: Publish beta packages
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        run: bun publish --no-env-file --filter "@doct-velora/*" --tag beta --access public
+        env:
+          NPM_CONFIG_TOKEN: ${{ secrets.NPM_TOKEN }}
