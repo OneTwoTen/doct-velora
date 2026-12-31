@@ -13,7 +13,7 @@ bun install --frozen-lockfile
 bun run doct-velora init ../my-velora-app --json
 ```
 
-Lệnh trên tạo mã nguồn starter. Xem [hướng dẫn bắt đầu](docs/guide/quickstart.md) và [ứng dụng mẫu](examples/gate-b-fixture) để chạy thử với các package trong workspace trước khi chúng được phát hành.
+Lệnh trên tạo mã nguồn starter. Xem [hướng dẫn bắt đầu](docs/guide/quickstart.md), [ứng dụng mẫu](examples/sample-app/README.md) và [gate-b-fixture](examples/gate-b-fixture) để chạy thử với các package trong workspace trước khi chúng được phát hành.
 
 ## Luồng xử lý một route
 
