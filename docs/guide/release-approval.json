@@ -1,10 +1,14 @@
 {
   "approvalVersion": 1,
-  "approved": false,
-  "approvedBy": null,
-  "approvedAt": null,
+  "approved": true,
+  "approvedBy": "OneTwoTen",
+  "approvedAt": "2027-01-01T12:20:04.545Z",
   "releaseTier": "beta",
-  "releaseVersion": "0.0.1-beta.4",
-  "tag": "v0.0.1-beta.4",
-  "checklistSha256": "85b11eb540f8aafbe86af0c00fd2012c509f542b69a56d3a2ab78f7d6430de9b"
+  "releaseVersion": "0.0.1-beta.5",
+  "tag": "v0.0.1-beta.5",
+  "checklistSha256": "85b11eb540f8aafbe86af0c00fd2012c509f542b69a56d3a2ab78f7d6430de9b",
+  "approvalSource": "github-environment",
+  "environment": "npm-beta",
+  "workflowRunId": "53137373641",
+  "workflowRunUrl": "https://github.com/OneTwoTen/doct-velora/actions/runs/53137373641"
 }

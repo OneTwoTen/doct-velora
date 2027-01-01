@@ -4,6 +4,13 @@ All notable changes to **doct-velora** (`@doct-velora/*`) are documented in this
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The four `@doct-velora/*` framework packages declare `publishConfig: { "access": "public", "tag": "beta" }` for beta distribution; the root `doct-velora` and all examples/spikes remain `"private": true`. Public npm publishing is gated by the checklist in [`docs/guide/releasing.md`](docs/guide/releasing.md).
 
+## [0.0.1-beta.5] — 2027-01-01
+
+> Automated beta release prepared by the `Release Beta` workflow. Approval binding is recorded after explicit GitHub Environment approval.
+
+### Changed
+- Synchronized root and workspace manifests, internal `@doct-velora/*` pins, and `bun.lock` to `0.0.1-beta.5`.
+- Approval binding recorded after explicit GitHub Environment approval.
 ## [0.0.1-beta.4] — 2026-12-31
 
 > Beta release preparation. Aligns root `package.json`, all four `@doct-velora/*` framework packages, workspace example manifests, all internal `@doct-velora/*` pins, and `bun.lock` to `0.0.1-beta.4`; updates `CHANGELOG.md`, `docs/guide/releasing.md`, `docs/guide/release-approval.json` (still `approved: false`), and directly affected release verification artifacts. Preserves the tiered pre-publish readiness gate (`specs/010-release-readiness-tier-policy`), the Bun `bun check -p` typecheck script, and the existing privacy/publish matrix. No npm publish, Git tag/Release creation or mutation, or GitHub Environment/secret change was performed; `v0.0.1-beta.1`, `v0.0.1-beta.2`, and `v0.0.1-beta.3` remain untouched.
