@@ -1,20 +1,28 @@
 /**
- * Fail-closed PRE-PUBLISH release readiness gate for beta publishing (ADR-13 / ADR-14).
+ * Fail-closed PRE-PUBLISH release readiness gate with tiered evidence policy
+ * (ADR-13 / ADR-14; specs/010-release-readiness-tier-policy).
  *
  * Reads only the canonical pre-publish checklist items and pre-publish evidence
  * rows in `docs/guide/releasing.md`, computes a SHA-256 over that gating content,
  * and requires an explicit versioned approval record at
  * `docs/guide/release-approval.json` bound to that exact hash, the root-derived
- * release version and the intended beta tag. This gate can therefore open BEFORE
- * the tag exists: tag push is a post-approval maintainer action, and the actual
- * npm publish outcome is post-publish audit evidence, excluded from this gate.
+ * release version, the explicit release tier and the intended tier-appropriate
+ * tag. Tier is derived from the root `package.json` version (`beta` for
+ * `X.Y.Z-beta.N`, `stable` for `X.Y.Z`) and must agree with `releaseTier` in the
+ * approval record; unsupported versions or missing/mismatched tiers fail closed.
+ * This gate can therefore open BEFORE the tag exists: tag push is a post-approval
+ * maintainer action, and the actual npm publish outcome is post-publish audit
+ * evidence, excluded from this gate.
  * On a tag push (`GITHUB_REF`) or in the direct publisher, the tag ref, version
  * and checked-out HEAD must still agree.
  *
  * Default state (`approved: false`) and any unchecked item, missing/duplicate
  * row, non-PASS evidence status, misplaced post-publish/post-approval content,
- * approval drift or tag mismatch => exit 1. Post-publish audit rows are parsed
- * separately and reported without affecting the pre-publish gate or its hash.
+ * misplaced/duplicated canonical evidence row, approval drift or tag mismatch
+ * => exit 1. Baseline evidence rows are required PASS at both tiers; the three
+ * external stable-only rows are optional for beta (truthful statuses preserved)
+ * and required PASS for stable. Post-publish audit rows are parsed separately
+ * and reported without affecting the pre-publish gate or its hash.
  * Offline dry-run and `workflow_dispatch` do not call this gate, so they stay
  * usable while the release is unapproved.
  *
@@ -28,6 +36,8 @@ import { checkGitTagCommit, deriveExpectedVersion } from './verify-publish-confi
 export const RELEASE_GUIDE = 'docs/guide/releasing.md';
 export const APPROVAL_RECORD = 'docs/guide/release-approval.json';
 export const APPROVAL_VERSION = 1;
+
+export type ReleaseTier = 'beta' | 'stable';
 
 /** Canonical pre-publish checklist items (sections 1–2 of the release guide). */
 export const PRE_PUBLISH_CHECKLIST_ITEMS = [
@@ -44,16 +54,26 @@ export const POST_APPROVAL_ACTIONS = [
   { id: 'beta3-merge-tag', anchor: 'Sau khi merge (maintainer' },
 ] as const;
 
-/** Canonical pre-publish evidence rows (section 6 of the release guide). */
-export const PRE_PUBLISH_EVIDENCE_ROWS = [
+/** Baseline pre-publish evidence rows required PASS at both beta and stable tiers. */
+export const BASELINE_EVIDENCE_ROWS = [
   { id: 'example-vite-hmr-bun150', label: '`example-vite-hmr-bun150`' },
   { id: 'pack-dryrun-consumer', label: '`pack-dryrun-consumer`' },
   { id: 'beta-publish-config', label: '`beta-publish-config`' },
   { id: 'publish-yml-remote-ci', label: '`publish.yml` trên GitHub Actions (`ubuntu-latest`)' },
   { id: 'npm-beta-environment', label: 'Cấu hình protection của Environment `npm-beta` và `NPM_TOKEN`' },
+] as const;
+
+/** External evidence rows deferred for beta and required PASS for stable. */
+export const STABLE_ONLY_EVIDENCE_ROWS = [
   { id: 'external-managed-proxy-sse', label: '`external-managed-proxy-sse`' },
   { id: 'orchestrator-oom-soak', label: '`orchestrator-oom-soak`' },
   { id: 'gate-c-live-ablation', label: '`gate-c-live-ablation`' },
+] as const;
+
+/** Canonical pre-publish evidence rows (section 6 of the release guide). */
+export const PRE_PUBLISH_EVIDENCE_ROWS = [
+  ...BASELINE_EVIDENCE_ROWS,
+  ...STABLE_ONLY_EVIDENCE_ROWS,
 ] as const;
 
 /** Post-publish outcome rows (section 6.1): audit only, excluded from pre-publish gate/hash. */
@@ -63,6 +83,28 @@ export const POST_PUBLISH_EVIDENCE_ROWS = [
 
 export const REQUIRED_CHECKLIST_ITEMS = PRE_PUBLISH_CHECKLIST_ITEMS;
 export const REQUIRED_EVIDENCE_ROWS = PRE_PUBLISH_EVIDENCE_ROWS;
+
+const BETA_VERSION = /^\d+\.\d+\.\d+-beta\.\d+$/;
+const STABLE_VERSION = /^\d+\.\d+\.\d+$/;
+const BETA_TAG = /^v\d+\.\d+\.\d+-beta\.\d+$/;
+const STABLE_TAG = /^v\d+\.\d+\.\d+$/;
+
+/** Derive the explicit release tier from root version; unsupported versions fail closed. */
+export function deriveReleaseTier(version: string): ReleaseTier | null {
+  if (BETA_VERSION.test(version)) return 'beta';
+  if (STABLE_VERSION.test(version)) return 'stable';
+  return null;
+}
+
+/** Stable-only rows are required when tier is stable or unknown (fail-closed strictness). */
+export function requiredEvidenceRowsFor(tier: ReleaseTier | null): readonly { id: string; label: string }[] {
+  return tier === 'beta' ? BASELINE_EVIDENCE_ROWS : PRE_PUBLISH_EVIDENCE_ROWS;
+}
+
+/** Stable-only rows are optional only for an explicitly derived beta tier. */
+export function optionalEvidenceRowsFor(tier: ReleaseTier | null): readonly { id: string; label: string }[] {
+  return tier === 'beta' ? STABLE_ONLY_EVIDENCE_ROWS : [];
+}
 
 export interface ParsedChecklistItem {
   id: string;
@@ -85,7 +127,6 @@ export interface ParsedChecklist {
 
 const CHECKBOX_LINE = /^\s*(?:\d+\.\s*)?(?:-\s*)?\[([ xX])\]\s+(.+?)\s*$/;
 const SHA256_HEX = /^[0-9a-f]{64}$/;
-const BETA_TAG = /^v\d+\.\d+\.\d+-beta\.\d+$/;
 const GATING_CHECKBOX_SECTION = /^##\s+[12]\.\s+/;
 const PRE_PUBLISH_EVIDENCE_SECTION = /^##\s+6\.\s+Các mục bằng chứng trước publish/;
 const POST_PUBLISH_SECTION = /^##\s+6\.1\s+/;
@@ -163,7 +204,10 @@ export function computeChecklistHash(source: string): string {
     .digest('hex');
 }
 
-export function checkChecklist(source: string): { failures: string[]; checklistSha256: string } {
+export function checkChecklist(
+  source: string,
+  tier: ReleaseTier | null = null,
+): { failures: string[]; checklistSha256: string } {
   const parsed = parseChecklist(source);
   const failures: string[] = [];
 
@@ -185,7 +229,8 @@ export function checkChecklist(source: string): { failures: string[]; checklistS
     }
   }
 
-  for (const required of PRE_PUBLISH_EVIDENCE_ROWS) {
+  const requiredRows = requiredEvidenceRowsFor(tier);
+  for (const required of requiredRows) {
     const matches = parsed.evidence.filter((row) => row.id === required.id);
     if (matches.length === 0) {
       failures.push(`evidence: missing required row ${required.id} (${required.label})`);
@@ -193,6 +238,24 @@ export function checkChecklist(source: string): { failures: string[]; checklistS
       failures.push(`evidence: duplicate required row ${required.id} (${matches.length} rows)`);
     } else if (matches[0]!.status !== 'PASS') {
       failures.push(`evidence: row ${required.id} status is "${matches[0]!.status || '<empty>'}", expected PASS`);
+    }
+  }
+  // Every canonical pre-publish row (including beta-optional rows) must appear at
+  // most once in section 6 and must never be relocated to section 6.1.
+  for (const canonical of PRE_PUBLISH_EVIDENCE_ROWS) {
+    const inPre = parsed.evidence.filter((row) => row.id === canonical.id);
+    if (inPre.length > 1 && !requiredRows.some((row) => row.id === canonical.id)) {
+      failures.push(`evidence: duplicate canonical row ${canonical.id} (${inPre.length} rows)`);
+    }
+    const inPost = parsed.postPublishEvidence.filter((row) => row.id === `pre-publish:${canonical.id}`);
+    for (const row of inPost) {
+      failures.push(`evidence: pre-publish row ${canonical.id} must stay in the pre-publish evidence section`);
+    }
+    if (inPost.length > 1) {
+      failures.push(`evidence: duplicate canonical row ${canonical.id} (${inPost.length} rows in post-publish section)`);
+    }
+    if (inPre.length > 0 && inPost.length > 0) {
+      failures.push(`evidence: duplicate canonical row ${canonical.id} (${inPre.length + inPost.length} rows across pre-publish and post-publish sections)`);
     }
   }
   for (const row of parsed.evidence) {
@@ -233,6 +296,7 @@ export interface ReleaseApprovalRecord {
   approved?: unknown;
   approvedBy?: unknown;
   approvedAt?: unknown;
+  releaseTier?: unknown;
   checklistSha256?: unknown;
   releaseVersion?: unknown;
   tag?: unknown;
@@ -245,6 +309,7 @@ export function checkApproval(
   checklistSha256: string,
   releaseVersion: string,
   tag: string,
+  tier: ReleaseTier | null = null,
 ): string[] {
   if (!record || typeof record !== 'object' || Array.isArray(record)) {
     return [`approval: ${APPROVAL_RECORD} must contain a JSON object`];
@@ -262,6 +327,11 @@ export function checkApproval(
   if (typeof record.approvedAt !== 'string' || !record.approvedAt.trim() || Number.isNaN(Date.parse(record.approvedAt))) {
     failures.push('approval: approvedAt must be an ISO-8601 timestamp');
   }
+  if (tier === null) {
+    failures.push(`approval: release tier cannot be derived from "${releaseVersion}" (only X.Y.Z-beta.N and X.Y.Z are supported)`);
+  } else if (record.releaseTier !== tier) {
+    failures.push(`approval: releaseTier ${String(record.releaseTier ?? '<missing>')} != ${tier ?? '<unsupported>'} (explicit ${tier ?? 'beta/stable'} tier required)`);
+  }
   if (typeof record.checklistSha256 !== 'string' || !SHA256_HEX.test(record.checklistSha256)) {
     failures.push('approval: checklistSha256 must be a lowercase 64-char SHA-256 hex digest');
   } else if (record.checklistSha256 !== checklistSha256) {
@@ -272,8 +342,9 @@ export function checkApproval(
   if (record.releaseVersion !== releaseVersion) {
     failures.push(`approval: releaseVersion ${String(record.releaseVersion ?? '<missing>')} != ${releaseVersion}`);
   }
-  if (record.tag !== tag || !BETA_TAG.test(String(record.tag ?? ''))) {
-    failures.push(`approval: tag ${String(record.tag ?? '<missing>')} != ${tag} (beta tag binding required)`);
+  const tagPattern = tier === 'stable' ? STABLE_TAG : BETA_TAG;
+  if (record.tag !== tag || !tagPattern.test(String(record.tag ?? ''))) {
+    failures.push(`approval: tag ${String(record.tag ?? '<missing>')} != ${tag} (${tier === 'stable' ? 'stable' : 'beta'} tag binding required)`);
   }
   return failures;
 }
@@ -289,9 +360,13 @@ export interface ReadinessResult {
   pass: boolean;
   releaseVersion: string;
   expectedTag: string;
+  releaseTier: ReleaseTier | null;
+  requiredEvidenceIds: string[];
+  optionalEvidenceIds: string[];
   checklistSha256: string;
   tagRef: string | null;
   checks: {
+    tier: 'pass' | 'fail';
     checklist: 'pass' | 'fail';
     evidence: 'pass' | 'fail';
     approval: 'pass' | 'fail';
@@ -307,8 +382,12 @@ export async function verifyReleaseReadiness(options: ReadinessOptions): Promise
   const { root, tagRef, requireTagRef = false } = options;
   const releaseVersion = deriveExpectedVersion(root);
   const expectedTag = `v${releaseVersion}`;
+  const releaseTier = deriveReleaseTier(releaseVersion);
+  const tierFailures = releaseTier === null
+    ? [`tier: unsupported release version "${releaseVersion}" (only X.Y.Z-beta.N and X.Y.Z are supported)`]
+    : [];
   const guide = readFileSync(join(root, RELEASE_GUIDE), 'utf8');
-  const { failures: checklistFailures, checklistSha256 } = checkChecklist(guide);
+  const { failures: checklistFailures, checklistSha256 } = checkChecklist(guide, releaseTier);
   const postPublishAudit = checkPostPublishAudit(guide);
   const checklistFailuresOnly = checklistFailures.filter((f) => f.startsWith('checklist:'));
   const evidenceFailures = checklistFailures.filter((f) => f.startsWith('evidence:'));
@@ -323,13 +402,13 @@ export async function verifyReleaseReadiness(options: ReadinessOptions): Promise
     checklistFailures.push(`approval: cannot read valid JSON from ${APPROVAL_RECORD}: ${error instanceof Error ? error.message : String(error)}`);
   }
   const approvalFailures = approvalRecord
-    ? checkApproval(approvalRecord, checklistSha256, releaseVersion, expectedTag)
+    ? checkApproval(approvalRecord, checklistSha256, releaseVersion, expectedTag, releaseTier)
     : [`approval: ${APPROVAL_RECORD} must contain a JSON object`];
   // Preserve read/parse failure alongside schema failures.
   const parseApprovalFailure = checklistFailures.filter((f) => f.startsWith('approval:'));
   const combinedApprovalFailures = [...parseApprovalFailure, ...approvalFailures];
 
-  const failures = [...checklistFailuresOnly, ...evidenceFailures, ...combinedApprovalFailures];
+  const failures = [...tierFailures, ...checklistFailuresOnly, ...evidenceFailures, ...combinedApprovalFailures];
   const tagFailures: string[] = [];
   if (tagRef !== undefined || requireTagRef) {
     if (!tagRef || !tagRef.startsWith('refs/tags/v')) {
@@ -357,9 +436,13 @@ export async function verifyReleaseReadiness(options: ReadinessOptions): Promise
     pass: failures.length === 0,
     releaseVersion,
     expectedTag,
+    releaseTier,
+    requiredEvidenceIds: requiredEvidenceRowsFor(releaseTier).map((row) => row.id),
+    optionalEvidenceIds: optionalEvidenceRowsFor(releaseTier).map((row) => row.id),
     checklistSha256,
     tagRef: tagRef ?? null,
     checks: {
+      tier: tierFailures.length === 0 ? 'pass' : 'fail',
       checklist: checklistFailuresOnly.length === 0 ? 'pass' : 'fail',
       evidence: evidenceFailures.length === 0 ? 'pass' : 'fail',
       approval: combinedApprovalFailures.length === 0 ? 'pass' : 'fail',
@@ -384,6 +467,9 @@ async function main(): Promise<void> {
     bunVersion: Bun.version,
     releaseVersion: result.releaseVersion,
     expectedTag: result.expectedTag,
+    releaseTier: result.releaseTier,
+    requiredEvidenceIds: result.requiredEvidenceIds,
+    optionalEvidenceIds: result.optionalEvidenceIds,
     checklistPath: RELEASE_GUIDE,
     approvalPath: APPROVAL_RECORD,
     approvalVersion: APPROVAL_VERSION,
