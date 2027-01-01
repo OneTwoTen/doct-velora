@@ -1,0 +1,182 @@
+{
+  "scenario": "Fresh re-benchmark: fixture build head-to-head (Vite default vs pure Vite vs doct-velora build CLI vs Bun.build control)",
+  "recordedAt": "2027-01-01T09:06:52.016Z",
+  "environment": {
+    "platform": "win32",
+    "arch": "x64",
+    "osVersion": "Windows 11 Pro",
+    "osRelease": "10.0.26200",
+    "cpuModel": "AMD Ryzen 7 5700U with Radeon Graphics         ",
+    "cpuCount": 16,
+    "totalMemBytes": 15915732992
+  },
+  "versions": {
+    "bun": "1.5.0",
+    "bunRevision": "9749a871ac9f4fec0bc51eea60116890314e5e37",
+    "vite": "8.4.6",
+    "pluginReact": "6.4.0",
+    "react": "19.3.1",
+    "typescript": "7.1.2"
+  },
+  "workload": {
+    "warmupRuns": 3,
+    "measuredRuns": 15,
+    "alternatingOrder": true,
+    "freshProcessPerRun": true
+  },
+  "fixture": {
+    "entry": "app/client/entry.tsx",
+    "fixtureSourceFiles": 11
+  },
+  "results": {
+    "vite": {
+      "label": "Vite 8.4.6 default (fixture config incl. boundary guard)",
+      "command": "C:\\Users\\caodo\\AppData\\Local\\Temp\\opencode\\velora-build-perf\\bun-v1.5.0\\bun-windows-x64\\bun.exe --bun --no-env-file ./node_modules/vite/bin/vite.js build",
+      "cwd": "C:\\Users\\caodo\\.local\\share\\opencode\\worktree\\0deb83\\mighty-lagoon\\examples\\gate-b-fixture",
+      "exitCodes": [
+        0
+      ],
+      "wall": {
+        "samples": 15,
+        "minMs": 376.1751000000004,
+        "p50Ms": 428.58590000000004,
+        "p95Ms": 485.47729999999865,
+        "p99Ms": 485.47729999999865,
+        "maxMs": 485.47729999999865,
+        "meanMs": 423.44909333333334,
+        "stdevMs": 34.48366326730072
+      },
+      "inner": null,
+      "artifact": {
+        "files": 2,
+        "totalBytes": 218330,
+        "gzipBytes": 67895,
+        "relativeFiles": [
+          ".vite\\manifest.json",
+          "assets\\entry-Bw1XgvBX.js"
+        ]
+      },
+      "errors": []
+    },
+    "vitePure": {
+      "label": "Vite 8.4.6 pure (no boundary guard hooks)",
+      "command": "C:\\Users\\caodo\\AppData\\Local\\Temp\\opencode\\velora-build-perf\\bun-v1.5.0\\bun-windows-x64\\bun.exe --bun --no-env-file ./node_modules/vite/bin/vite.js build --config vite.bench-pure.config.ts",
+      "cwd": "C:\\Users\\caodo\\.local\\share\\opencode\\worktree\\0deb83\\mighty-lagoon\\examples\\gate-b-fixture",
+      "exitCodes": [
+        0
+      ],
+      "wall": {
+        "samples": 15,
+        "minMs": 319.5603999999985,
+        "p50Ms": 362.4297000000006,
+        "p95Ms": 388.72290000000066,
+        "p99Ms": 388.72290000000066,
+        "maxMs": 388.72290000000066,
+        "meanMs": 353.8225399999999,
+        "stdevMs": 20.392108662905773
+      },
+      "inner": null,
+      "artifact": {
+        "files": 2,
+        "totalBytes": 218330,
+        "gzipBytes": 67895,
+        "relativeFiles": [
+          ".vite\\manifest.json",
+          "assets\\entry-Bw1XgvBX.js"
+        ]
+      },
+      "errors": []
+    },
+    "cliBuild": {
+      "label": "doct-velora build --json --config package.json (end-to-end)",
+      "command": "C:\\Users\\caodo\\AppData\\Local\\Temp\\opencode\\velora-build-perf\\bun-v1.5.0\\bun-windows-x64\\bun.exe run ../../packages/cli/src/bin.ts build --json --config package.json",
+      "cwd": "C:\\Users\\caodo\\.local\\share\\opencode\\worktree\\0deb83\\mighty-lagoon\\examples\\gate-b-fixture",
+      "exitCodes": [
+        0
+      ],
+      "wall": {
+        "samples": 15,
+        "minMs": 466.9377000000022,
+        "p50Ms": 517.5582000000004,
+        "p95Ms": 561.6925999999985,
+        "p99Ms": 561.6925999999985,
+        "maxMs": 561.6925999999985,
+        "meanMs": 508.1016266666665,
+        "stdevMs": 29.492643626356703
+      },
+      "inner": {
+        "samples": 15,
+        "minMs": 412.36310000000003,
+        "p50Ms": 457.3842,
+        "p95Ms": 495.823,
+        "p99Ms": 495.823,
+        "maxMs": 495.823,
+        "meanMs": 448.7928333333333,
+        "stdevMs": 27.376128229649677
+      },
+      "artifact": {
+        "files": 2,
+        "totalBytes": 218330,
+        "gzipBytes": 67895,
+        "relativeFiles": [
+          ".vite\\manifest.json",
+          "assets\\entry-Bw1XgvBX.js"
+        ]
+      },
+      "errors": []
+    },
+    "bunBuild": {
+      "label": "Bun.build control (same entry/options, minify:false)",
+      "command": "C:\\Users\\caodo\\AppData\\Local\\Temp\\opencode\\velora-build-perf\\bun-v1.5.0\\bun-windows-x64\\bun.exe C:\\Users\\caodo\\AppData\\Local\\Temp\\opencode\\velora-build-perf\\bun-build-child.ts C:\\Users\\caodo\\.local\\share\\opencode\\worktree\\0deb83\\mighty-lagoon\\examples\\gate-b-fixture C:\\Users\\caodo\\AppData\\Local\\Temp\\opencode\\velora-build-perf\\bun-out",
+      "cwd": "C:\\Users\\caodo\\.local\\share\\opencode\\worktree\\0deb83\\mighty-lagoon\\examples\\gate-b-fixture",
+      "exitCodes": [
+        0
+      ],
+      "wall": {
+        "samples": 15,
+        "minMs": 61.774600000000646,
+        "p50Ms": 67.57420000000002,
+        "p95Ms": 80.3778999999995,
+        "p99Ms": 80.3778999999995,
+        "maxMs": 80.3778999999995,
+        "meanMs": 68.09865333333322,
+        "stdevMs": 5.050061214924681
+      },
+      "inner": {
+        "samples": 15,
+        "minMs": 29.2275,
+        "p50Ms": 34.1142,
+        "p95Ms": 47.8266,
+        "p99Ms": 47.8266,
+        "maxMs": 47.8266,
+        "meanMs": 34.56897333333334,
+        "stdevMs": 4.250267819556263
+      },
+      "artifact": {
+        "files": 1,
+        "totalBytes": 613975,
+        "gzipBytes": 115762,
+        "relativeFiles": [
+          "entry.js"
+        ]
+      },
+      "errors": []
+    }
+  },
+  "firstRunWallMs": {
+    "vite": 456.1707000000001,
+    "vitePure": 367.41989999999987,
+    "cliBuild": 526.7058999999999,
+    "bunBuild": 80.3778999999995
+  },
+  "checks": {
+    "viteManifestPresent": true,
+    "manifestEntry": null,
+    "bunManifestPresent": false,
+    "cliBuildStdoutSample": "{\"schemaVersion\":1,\"command\":\"build\",\"status\":\"pass\",\"exitCode\":0,\"diagnostics\":[],\"summary\":{\"errors\":0,\"warnings\":0,\"checksRun\":3,\"checksPassed\":3,\"durationMs\":413.9698}}",
+    "cliBuildAllExitZero": true,
+    "viteAllExitZero": true,
+    "vitePureAllExitZero": true,
+    "bunBuildAllExitZero": true
+  }
+}

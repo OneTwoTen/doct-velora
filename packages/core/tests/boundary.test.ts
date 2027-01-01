@@ -546,3 +546,130 @@ describe('Alias outside rootDir and JSONC trailing commas', () => {
     }
   });
 });
+
+describe('Boundary scan discovery pruning and parse cache (Gate H perf)', () => {
+  function writeAt(root: string, rel: string, content: string): string {
+    const full = resolve(root, rel);
+    mkdirSync(resolve(full, '..'), { recursive: true });
+    writeFileSync(full, content, 'utf8');
+    return full;
+  }
+
+  test('default discovery skips non-application top-level dirs and build/tool dirs at any depth', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'velora-boundary-prune-'));
+    try {
+      writeAt(root, 'app/routes/page.ts', "import { helper } from '../../shared/helper';\nexport const page = helper;\n");
+      writeAt(root, 'shared/helper.ts', 'export const helper = 1;\n');
+      writeAt(root, 'server/secret.ts', 'export const secret = 1;\n');
+      writeAt(root, 'vite.config.ts', 'export default {};\n');
+
+      // Top-level non-application directories (including an app-shaped leak inside tests/).
+      writeAt(root, 'tests/app/routes/evil.ts', "import { secret } from '../../../server/secret';\nexport const x = secret;\n");
+      writeAt(root, 'test/evil.ts', 'export const x = 1;\n');
+      writeAt(root, 'bench/evil.ts', 'export const x = 1;\n');
+      writeAt(root, 'scripts/evil.ts', 'export const x = 1;\n');
+      writeAt(root, 'spikes/evil.ts', 'export const x = 1;\n');
+
+      // Always-skipped build/tool directories at any depth.
+      for (const dir of ['node_modules', 'dist', '.git', '.vite', 'coverage', '.turbo', '.next', '.nuxt', '.cache', '.output', 'build']) {
+        writeAt(root, `${dir}/nested/evil.ts`, 'export const x = 1;\n');
+        writeAt(root, `app/${dir}/nested/evil.ts`, 'export const x = 1;\n');
+      }
+
+      const config = loadConfig({
+        name: '@doct-velora/prune-test',
+        rootDir: root,
+        routeGlob: 'app/routes/**/*.ts',
+        boundary: { forbidden: ['app/ -> server/'], allowed: ['server/ -> app/'] },
+        env: { singleSource: 'bun', exposeToClientPrefix: 'VITE_', forbidInClient: ['VELORA_SERVER_SECRET'] },
+      });
+      const result = await scanBoundary({ config });
+      expect(result.ok).toBe(true);
+      expect(result.boundaryDiagnostics).toEqual([]);
+      expect(result.secretLeakDiagnostics).toEqual([]);
+      expect(result.filesScanned).toBe(4);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test('transitive violation through a skipped top-level directory is still detected fail-closed', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'velora-boundary-lazy-'));
+    try {
+      writeAt(root, 'app/routes/page.ts', "import { secret } from '../../tests/helpers/bridge';\nexport const page = secret;\n");
+      writeAt(root, 'tests/helpers/bridge.ts', "export { secret } from '../../server/secret';\n");
+      writeAt(root, 'server/secret.ts', 'export const secret = 1;\n');
+
+      const config = loadConfig({
+        name: '@doct-velora/lazy-test',
+        rootDir: root,
+        routeGlob: 'app/routes/**/*.ts',
+        boundary: { forbidden: ['app/ -> server/'], allowed: ['server/ -> app/'] },
+        env: { singleSource: 'bun', exposeToClientPrefix: 'VITE_', forbidInClient: ['VELORA_SERVER_SECRET'] },
+      });
+      const result = await scanBoundary({ config });
+      expect(result.ok).toBe(false);
+      expect(result.boundaryDiagnostics).toHaveLength(1);
+      const diagnostic = result.boundaryDiagnostics[0];
+      expect(diagnostic?.code).toBe('VELORA_BOUNDARY_VIOLATION');
+      expect(diagnostic?.file).toBe('app/routes/page.ts');
+      expect(diagnostic?.message).toContain('transitive');
+      expect(diagnostic?.importChain).toContain('tests/helpers/bridge.ts');
+      expect(diagnostic?.importChain?.at(-1)).toBe('server/secret.ts');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test('parse cache invalidates on file change and scan-relevant config change', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'velora-boundary-cache-'));
+    try {
+      const appRoute = writeAt(root, 'app/routes/page.ts', 'export const token = "config-secret-one";\n');
+      writeAt(root, 'server/secret.ts', 'export const secret = 1;\n');
+      const baseConfig = {
+        name: '@doct-velora/cache-test',
+        rootDir: root,
+        routeGlob: 'app/routes/**/*.ts',
+        boundary: {
+          forbidden: ['app/ -> server/'] as const,
+          allowed: ['server/ -> app/'] as const,
+        },
+        env: {
+          singleSource: 'bun' as const,
+          exposeToClientPrefix: 'VITE_' as const,
+          forbidInClient: ['VELORA_SERVER_SECRET'],
+        },
+      };
+      const config = loadConfig(baseConfig);
+      const first = await scanBoundary({ config });
+      expect(first.ok).toBe(true);
+
+      const secretConfig = loadConfig({
+        ...baseConfig,
+        boundary: { ...baseConfig.boundary, secretValues: ['config-secret-one'] },
+      });
+      const configChanged = await scanBoundary({ config: secretConfig });
+      expect(configChanged.ok).toBe(false);
+      expect(configChanged.secretLeakDiagnostics.some((d) => d.file === 'app/routes/page.ts' && d.line === 1)).toBe(true);
+
+      // Rewrite the same file (new size/mtime) with clean content: stale cached parse must not be reused.
+      writeFileSync(appRoute, 'export const token = "safe";\n', 'utf8');
+      const fileChanged = await scanBoundary({ config: secretConfig });
+      expect(fileChanged.ok).toBe(true);
+
+      // Rewrite again to introduce a boundary violation under the same in-process cache.
+      writeFileSync(
+        appRoute,
+        "import { secret } from '../../server/secret';\nexport const x = secret;\n",
+        'utf8',
+      );
+      const violation = await scanBoundary({ config: secretConfig });
+      expect(violation.ok).toBe(false);
+      expect(violation.boundaryDiagnostics.map((d) => [d.file, d.code])).toEqual([
+        ['app/routes/page.ts', 'VELORA_BOUNDARY_VIOLATION'],
+      ]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
