@@ -10,6 +10,8 @@
   "scripts": {
     "typecheck": "bun check -p tsconfig.json && bun check -p packages/core/tsconfig.json && bun check -p packages/transport-elysia/tsconfig.json && bun check -p packages/renderer-react/tsconfig.json && bun check -p packages/cli/tsconfig.json && bun check -p examples/gate-b-fixture/tsconfig.json && bun check -p examples/gate-c-fixture/tsconfig.json && bun check -p examples/gate-d-fixture/tsconfig.json && bun check -p examples/sample-app/tsconfig.json",
     "test": "bun test packages/core/tests packages/transport-elysia/tests packages/renderer-react/tests packages/cli/tests examples/gate-c-fixture/tests",
+    "lint": "bun run scripts/lint.ts",
+    "build": "bun run docs:build",
     "doct-velora": "bun run ./packages/cli/src/bin.ts",
     "docs:dev": "bun --bun --no-env-file ./node_modules/vitepress/bin/vitepress.js dev docs",
     "docs:build": "bun --bun --no-env-file ./node_modules/vitepress/bin/vitepress.js build docs",

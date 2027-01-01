@@ -57,6 +57,15 @@ export const RESUMABLE_PUBLISHER = 'scripts/publish-beta.ts';
 export const RELEASE_READINESS_GATE = 'scripts/verify-release-readiness.ts';
 export const RELEASE_GUIDE = 'docs/guide/releasing.md';
 export const APPROVAL_RECORD = 'docs/guide/release-approval.json';
+export const RELEASE_WORKFLOW = '.github/workflows/release-beta.yml';
+export const CONCURRENCY_GROUP = 'npm-release';
+export const RELEASE_AUTOMATION_SCRIPTS = [
+  'scripts/release-version.ts',
+  'scripts/prepare-release.ts',
+  'scripts/commit-release.ts',
+  'scripts/record-release-approval.ts',
+  'scripts/create-github-release.ts',
+] as const;
 
 export interface ManifestInputs {
   root: PackageManifest;
@@ -199,6 +208,32 @@ export function checkManifests(input: ManifestInputs): string[] {
   return failures;
 }
 
+/** `bun.lock` must carry the same version for every workspace and internal pin. */
+export function checkLockfile(lockSource: string, expectedVersion: string): string[] {
+  const failures: string[] = [];
+  const workspaceVersions = [...lockSource.matchAll(/^\s*"version"\s*:\s*"([^"]+)"/gm)].map((m) => m[1]!);
+  const internalPins = [...lockSource.matchAll(/^\s*"(@doct-velora\/[^"]+)"\s*:\s*"([^"]+)"/gm)]
+    .map((m) => ({ name: m[1]!, spec: m[2]! }));
+  if (workspaceVersions.length === 0) {
+    failures.push('bun.lock has no workspace version entries');
+  }
+  for (const version of workspaceVersions) {
+    if (version !== expectedVersion) {
+      failures.push(`bun.lock workspace version ${version} != ${expectedVersion}`);
+    }
+  }
+  for (const pin of internalPins) {
+    if (pin.spec !== expectedVersion) {
+      failures.push(`bun.lock internal pin ${pin.name} must be ${expectedVersion}, got ${pin.spec}`);
+    }
+  }
+  const expectedInternal = FRAMEWORK_PACKAGES.length;
+  if (internalPins.length < expectedInternal) {
+    failures.push(`bun.lock must pin all ${expectedInternal} framework packages, found ${internalPins.length}`);
+  }
+  return failures;
+}
+
 /** Static guardrails for the Bun-only resumable publisher script. */
 export function checkPublisherScript(source: string): string[] {
   const failures: string[] = [];
@@ -256,6 +291,19 @@ export function checkPublisherScript(source: string): string[] {
   ) {
     failures.push('publisher guard must use the shared readiness verifier and require a tag push ref');
   }
+  for (const token of [
+    '--tag-ref',
+    'RELEASE_TAG_REF',
+    'checkRegistryDistTags',
+    'dist-tag guard failed',
+    'expectedLatest',
+    'getDistTags',
+  ]) {
+    if (!activeSource.includes(token)) failures.push(`publisher must include ${token}`);
+  }
+  if (!/tag-ref[\s\S]{0,300}RELEASE_TAG_REF[\s\S]{0,300}GITHUB_REF/.test(activeSource)) {
+    failures.push('publisher must resolve the tag ref as --tag-ref > RELEASE_TAG_REF > GITHUB_REF');
+  }
   return failures;
 }
 
@@ -290,6 +338,9 @@ export function checkReadinessScript(source: string): string[] {
     'requireTagRef',
     'createHash',
     "'sha256'",
+    'policyOnly',
+    '--policy-only',
+    '--tag-ref',
     'process.exit(1)',
   ]) {
     if (!activeSource.includes(token)) failures.push(`readiness gate must include ${token}`);
@@ -332,104 +383,142 @@ function getWorkflowOn(parsed: Record<string, unknown>): Record<string, unknown>
 
 interface WorkflowStep {
   name?: string;
+  id?: string;
   uses?: string;
   run?: string;
   if?: string;
   with?: Record<string, unknown>;
   env?: Record<string, unknown>;
+  shell?: string;
+  'continue-on-error'?: unknown;
 }
 
-export function checkWorkflow(source: string): string[] {
-  const failures: string[] = [];
-  const yaml = (Bun as unknown as { YAML: { parse(text: string): unknown } }).YAML;
-  let parsed: Record<string, unknown>;
-  try {
-    parsed = yaml.parse(source) as Record<string, unknown>;
-  } catch (error) {
-    return [`workflow YAML parse failed: ${error instanceof Error ? error.message : String(error)}`];
-  }
+interface WorkflowJob {
+  name?: string;
+  if?: string;
+  environment?: unknown;
+  permissions?: Record<string, unknown>;
+  steps?: WorkflowStep[];
+}
 
-  const activeSource = source
+function parseWorkflowYaml(source: string, label: string): { parsed?: Record<string, unknown>; failures: string[] } {
+  const yaml = (Bun as unknown as { YAML: { parse(text: string): unknown } }).YAML;
+  try {
+    return { parsed: yaml.parse(source) as Record<string, unknown>, failures: [] };
+  } catch (error) {
+    return { failures: [`${label} YAML parse failed: ${error instanceof Error ? error.message : String(error)}`] };
+  }
+}
+
+function activeWorkflowSource(source: string): string {
+  return source
     .split('\n')
     .filter((line) => !line.trimStart().startsWith('#'))
     .join('\n');
+}
 
-  // Split literals so static guardrail scanners cannot mistake this validator for a forbidden invocation.
-  if (activeSource.includes('actions/' + 'setup-node')) {
-    failures.push('workflow must not use the forbidden Node setup action (ADR-14)');
+function getJobEnvironmentName(job: WorkflowJob): string | undefined {
+  const environment = job.environment;
+  if (typeof environment === 'string') return environment;
+  if (environment && typeof environment === 'object') {
+    const name = (environment as Record<string, unknown>).name;
+    return typeof name === 'string' ? name : undefined;
   }
-  if (/npm\s+publish\b/.test(activeSource)) {
-    failures.push('workflow must not invoke npm publish (ADR-13 / ADR-14)');
-  }
+  return undefined;
+}
 
-  const on = getWorkflowOn(parsed);
-  const push = on.push as Record<string, unknown> | undefined;
-  const tags = (push?.tags ?? []) as unknown[];
-  const tagPatterns = tags.map(String);
-  if (!tagPatterns.includes('v*beta*')) failures.push('workflow push.tags must include v*beta*');
-  for (const pattern of tagPatterns) {
-    if (!pattern.includes('beta')) failures.push(`unsafe non-beta tag trigger: ${pattern}`);
-  }
-  if (!('workflow_dispatch' in on)) {
-    failures.push('workflow must expose workflow_dispatch for manual dry-run');
-  }
+function indexedSteps(steps: WorkflowStep[]): Array<{ step: WorkflowStep; index: number }> {
+  return steps.map((step, index) => ({ step, index }));
+}
 
-  const permissions = parsed.permissions as Record<string, unknown> | undefined;
-  if (permissions?.contents !== 'read') failures.push('workflow permissions.contents must be "read"');
+function stepsRunning(steps: WorkflowStep[], needle: string): Array<{ step: WorkflowStep; index: number }> {
+  return indexedSteps(steps).filter(({ step }) => typeof step.run === 'string' && step.run.includes(needle));
+}
 
-  const jobs = parsed.jobs as Record<string, Record<string, unknown>> | undefined;
-  const job = jobs?.['publish-beta'];
-  if (!job) {
-    failures.push('workflow missing publish-beta job');
-    return failures;
+function checkJobPermissions(
+  job: WorkflowJob,
+  expected: Record<string, string>,
+  label: string,
+  failures: string[],
+): void {
+  const permissions = job.permissions ?? {};
+  for (const [key, value] of Object.entries(expected)) {
+    if (permissions[key] !== value) failures.push(`${label} permissions.${key} must be "${value}"`);
   }
-  const environment = job.environment as Record<string, unknown> | string | undefined;
-  const envName = typeof environment === 'string' ? environment : environment?.name;
-  if (envName !== ENVIRONMENT_NAME) {
-    failures.push(`job environment must be "${ENVIRONMENT_NAME}"`);
+  for (const key of Object.keys(permissions)) {
+    if (!(key in expected)) failures.push(`${label} permissions must be minimal (unexpected "${key}")`);
   }
+}
 
-  const steps = (job.steps ?? []) as WorkflowStep[];
+function checkCommonValidationSteps(
+  steps: WorkflowStep[],
+  label: string,
+  options: { dryRun: boolean; requirePrepare: boolean; requireLintBuild: boolean },
+  failures: string[],
+): void {
+  const { dryRun, requirePrepare, requireLintBuild } = options;
   const setupBun = steps.find((s) => s.uses === 'oven-sh/setup-bun@v2');
   if ((setupBun?.with as Record<string, unknown> | undefined)?.['bun-version'] !== '1.5.0') {
-    failures.push('workflow must pin oven-sh/setup-bun@v2 to Bun 1.5.0');
+    failures.push(`${label} must pin oven-sh/setup-bun@v2 to Bun 1.5.0`);
   }
-
-  for (const [index, step] of steps.entries()) {
-    if (step.run && /(?:^|[\s;&|])(?:node|npm)(?:\s|$)/m.test(step.run)) {
-      failures.push(`step ${index} invokes a forbidden Node/npm binary directly`);
+  const checkout = steps.find((s) => typeof s.uses === 'string' && s.uses.startsWith('actions/checkout@'));
+  if (!checkout) {
+    failures.push(`${label} must use actions/checkout`);
+  } else {
+    if ((checkout.with as Record<string, unknown> | undefined)?.['fetch-depth'] !== 0) {
+      failures.push(`${label} checkout must use fetch-depth: 0`);
     }
   }
-
-  const indexedSteps = steps.map((step, index) => ({ step, index }));
-  const bunPublishSteps = indexedSteps.filter(({ step }) =>
+  for (const [{ step, index }] of indexedSteps(steps).map((entry) => [entry] as const)) {
+    if (step.run && /(?:^|[\s;&|])(?:node|npm)(?:\s|$)/m.test(step.run)) {
+      failures.push(`${label} step ${index} invokes a forbidden Node/npm binary directly`);
+    }
+  }
+  const installs = stepsRunning(steps, 'bun install --frozen-lockfile --no-env-file');
+  if (installs.length < 1) {
+    failures.push(`${label} must run a frozen-lockfile install`);
+  }
+  if (requirePrepare && installs.length < 2) {
+    failures.push(`${label} must run frozen-lockfile install before and after the version bump`);
+  }
+  const prepare = requirePrepare ? stepsRunning(steps, 'scripts/prepare-release.ts') : [];
+  if (requirePrepare) {
+    if (prepare.length !== 1) {
+      failures.push(`${label} must have exactly 1 prepare-release step, got ${prepare.length}`);
+    } else {
+      const run = prepare[0]!.step.run!;
+      if (!run.includes('--apply')) failures.push(`${label} prepare-release step must include --apply`);
+      if (dryRun && !run.includes('--dry-run')) failures.push(`${label} prepare-release step must include --dry-run`);
+      if (!dryRun && run.includes('--dry-run')) failures.push(`${label} prepare-release step must not be a dry-run`);
+    }
+  }
+  const requiredCommands: Array<[string, string]> = [
+    ['bun run typecheck', 'typecheck'],
+    ['bun run test', 'test'],
+    ...(requireLintBuild
+      ? [
+          ['bun run lint', 'lint'] as [string, string],
+          ['bun run build', 'build'] as [string, string],
+        ]
+      : []),
+  ];
+  for (const [needle, message] of requiredCommands) {
+    if (stepsRunning(steps, needle).length !== 1) failures.push(`${label} must run ${message} exactly once via "${needle}"`);
+  }
+  const packDryRuns = stepsRunning(steps, 'scripts/verify-pack-dryrun.ts');
+  if (packDryRuns.length !== 1) {
+    failures.push(`${label} expected exactly 1 packaging dry-run step, got ${packDryRuns.length}`);
+  } else if (!packDryRuns[0]!.step.run!.includes(PACK_DRYRUN_COMMAND)) {
+    failures.push(`${label} packaging step must run ${PACK_DRYRUN_COMMAND}`);
+  }
+  const bunPublishSteps = indexedSteps(steps).filter(({ step }) =>
     typeof step.run === 'string' && /\bbun publish\b/.test(step.run),
   );
   const dryRuns = bunPublishSteps.filter(({ step }) => step.run!.includes('--dry-run'));
   const directPublishes = bunPublishSteps.filter(({ step }) => !step.run!.includes('--dry-run'));
-  const realPublishes = indexedSteps.filter(({ step }) =>
-    typeof step.run === 'string' && step.run.includes(RESUMABLE_PUBLISHER),
-  );
-  const readinessGates = indexedSteps.filter(({ step }) =>
-    typeof step.run === 'string' && step.run.includes(RELEASE_READINESS_GATE),
-  );
-  const packDryRuns = indexedSteps.filter(({ step }) =>
-    typeof step.run === 'string' && step.run.includes('scripts/verify-pack-dryrun.ts'),
-  );
-
-  if (dryRuns.length !== 1) failures.push(`expected exactly 1 bun publish --dry-run step, got ${dryRuns.length}`);
+  if (dryRuns.length !== 1) failures.push(`${label} expected exactly 1 bun publish --dry-run step, got ${dryRuns.length}`);
   if (directPublishes.length !== 0) {
-    failures.push('workflow must replace one all-at-once bun publish with the resumable publisher');
-  }
-  if (realPublishes.length !== 1) {
-    failures.push(`expected exactly 1 resumable publish step running ${RESUMABLE_PUBLISHER}, got ${realPublishes.length}`);
-  }
-  if (packDryRuns.length !== 1) failures.push(`expected exactly 1 packaging dry-run step, got ${packDryRuns.length}`);
-  if (readinessGates.length !== 1) {
-    failures.push(`expected exactly 1 release readiness gate step running ${RELEASE_READINESS_GATE}, got ${readinessGates.length}`);
-  }
-  if (packDryRuns[0] && !packDryRuns[0].step.run!.includes(PACK_DRYRUN_COMMAND)) {
-    failures.push(`packaging step must run ${PACK_DRYRUN_COMMAND}`);
+    failures.push(`${label} must never call a direct all-at-once bun publish (use the resumable publisher)`);
   }
   const dry = dryRuns[0]?.step;
   if (dry) {
@@ -441,38 +530,471 @@ export function checkWorkflow(source: string): string[] {
       '--tag beta',
       '--access public',
     ]) {
-      if (!dry.run!.includes(flag)) failures.push(`dry-run step must include ${flag}`);
+      if (!dry.run!.includes(flag)) failures.push(`${label} dry-run step must include ${flag}`);
     }
     if (String(dry.env?.['NPM_CONFIG_TOKEN'] ?? '') !== 'dry-run-validation-placeholder') {
-      failures.push('dry-run step must use a placeholder token, not secrets.NPM_TOKEN');
+      failures.push(`${label} dry-run step must use a placeholder token, not secrets.NPM_TOKEN`);
     }
   }
+  const prepareIndex = prepare[0]?.index ?? -1;
+  const secondInstall = installs.length >= 2 ? installs[installs.length - 1]!.index : -1;
+  if (requirePrepare && prepareIndex >= 0 && secondInstall >= 0 && !(prepareIndex < secondInstall)) {
+    failures.push(`${label} must re-run frozen install after prepare-release`);
+  }
+  const packIndex = packDryRuns[0]?.index ?? -1;
+  const dryIndex = dryRuns[0]?.index ?? -1;
+  if (packIndex >= 0 && dryIndex >= 0 && !(packIndex < dryIndex)) {
+    failures.push(`${label} packaging dry-run must precede the offline Bun dry-run`);
+  }
+  void PACK_DRYRUN_COMMAND;
+}
+
+/** Static guardrails for the tag-push publisher workflow (`publish.yml`). */
+export function checkPublishWorkflow(source: string): string[] {
+  const failures: string[] = [];
+  const { parsed, failures: parseFailures } = parseWorkflowYaml(source, 'publish workflow');
+  if (!parsed) return parseFailures;
+  const activeSource = activeWorkflowSource(source);
+
+  // Split literals so static guardrail scanners cannot mistake this validator for a forbidden invocation.
+  if (activeSource.includes('actions/' + 'setup-node')) {
+    failures.push('workflow must not use the forbidden Node setup action (ADR-14)');
+  }
+  const on = getWorkflowOn(parsed);
+  if ('workflow_dispatch' in on) {
+    failures.push('publish.yml must not expose workflow_dispatch; Release Beta is the manual entry point');
+  }
+  const push = on.push as Record<string, unknown> | undefined;
+  const tagPatterns = ((push?.tags ?? []) as unknown[]).map(String);
+  if (!tagPatterns.includes('v*beta*')) failures.push('workflow push.tags must include v*beta*');
+  for (const pattern of tagPatterns) {
+    if (!pattern.includes('beta')) failures.push(`unsafe non-beta tag trigger: ${pattern}`);
+  }
+
+  const permissions = parsed.permissions as Record<string, unknown> | undefined;
+  if (permissions?.contents !== 'read') failures.push('workflow permissions.contents must be "read"');
+  const concurrency = parsed.concurrency as Record<string, unknown> | undefined;
+  if (concurrency?.group !== CONCURRENCY_GROUP) {
+    failures.push(`publish workflow concurrency.group must be "${CONCURRENCY_GROUP}"`);
+  }
+  if (concurrency?.['cancel-in-progress'] !== false) {
+    failures.push('publish workflow concurrency.cancel-in-progress must be false');
+  }
+
+  const jobs = parsed.jobs as Record<string, WorkflowJob> | undefined;
+  const job = jobs?.['publish-beta'];
+  if (!job) {
+    failures.push('workflow missing publish-beta job');
+    return failures;
+  }
+  if (getJobEnvironmentName(job) !== ENVIRONMENT_NAME) {
+    failures.push(`job environment must be "${ENVIRONMENT_NAME}"`);
+  }
+  const steps = job.steps ?? [];
+  checkCommonValidationSteps(
+    steps,
+    'publish workflow',
+    { dryRun: false, requirePrepare: false, requireLintBuild: false },
+    failures,
+  );
+
+  const realPublishes = stepsRunning(steps, RESUMABLE_PUBLISHER);
+  const readinessGates = stepsRunning(steps, RELEASE_READINESS_GATE);
+  const postVerifies = stepsRunning(steps, 'scripts/verify-post-publish.ts');
+  const packDryRuns = stepsRunning(steps, 'scripts/verify-pack-dryrun.ts');
+  const dryRuns = indexedSteps(steps).filter(({ step }) =>
+    typeof step.run === 'string' && /\bbun publish\b/.test(step.run) && step.run.includes('--dry-run'),
+  );
+  if (realPublishes.length !== 1) {
+    failures.push(`expected exactly 1 resumable publish step running ${RESUMABLE_PUBLISHER}, got ${realPublishes.length}`);
+  }
+  if (readinessGates.length !== 1) {
+    failures.push(`expected exactly 1 release readiness gate step running ${RELEASE_READINESS_GATE}, got ${readinessGates.length}`);
+  }
+  if (postVerifies.length !== 1) failures.push(`expected exactly 1 post-publish verification step, got ${postVerifies.length}`);
   const real = realPublishes[0]?.step;
-  if (real && String(real.env?.['NPM_CONFIG_TOKEN'] ?? '') !== '${{ secrets.NPM_TOKEN }}') {
-    failures.push('real publish step must use secrets.NPM_TOKEN');
-  }
-  if (
-    packDryRuns.length === 1 && dryRuns.length === 1 && realPublishes.length === 1 &&
-    !(packDryRuns[0]!.index < dryRuns[0]!.index && dryRuns[0]!.index < realPublishes[0]!.index)
-  ) {
-    failures.push('packaging dry-run must precede the offline Bun dry-run, which must precede the real publish step');
-  }
-  const realIf = real?.if ?? '';
-  if (!realIf.includes("github.event_name == 'push'") || !realIf.includes('refs/tags/v')) {
-    failures.push('real publish step must be restricted to tag pushes (workflow_dispatch is dry-run only)');
+  if (real) {
+    if (String(real.env?.['NPM_CONFIG_TOKEN'] ?? '') !== '${{ secrets.NPM_TOKEN }}') {
+      failures.push('real publish step must use secrets.NPM_TOKEN');
+    }
+    if (!real.run!.includes('--tag-ref')) failures.push('real publish step must pass an explicit --tag-ref');
+    if ((real.if ?? '').includes('always()')) failures.push('real publish step must not run on always()');
   }
   const gate = readinessGates[0]?.step;
   if (gate) {
-    const gateIf = gate.if ?? '';
-    if (!gateIf.includes("github.event_name == 'push'") || !gateIf.includes('refs/tags/v')) {
-      failures.push('release readiness gate must be restricted to tag pushes (workflow_dispatch stays dry-run only)');
+    if (!gate.run!.includes('--tag-ref')) failures.push('release readiness gate must bind the explicit tag ref');
+    if ((gate.if ?? '').includes('always()')) failures.push('release readiness gate must not run on always()');
+  }
+  for (const [index, step] of steps.entries()) {
+    if (step !== real && JSON.stringify(step.env ?? {}).includes('secrets.NPM_TOKEN')) {
+      failures.push(`step ${index} must not receive secrets.NPM_TOKEN`);
     }
-    if (
-      dryRuns.length === 1 && realPublishes.length === 1 &&
-      !(dryRuns[0]!.index < readinessGates[0]!.index && readinessGates[0]!.index < realPublishes[0]!.index)
-    ) {
-      failures.push('offline Bun dry-run must precede the release readiness gate, which must precede the real publish step');
+  }
+  if (
+    packDryRuns.length === 1 && dryRuns.length === 1 && readinessGates.length === 1 &&
+    realPublishes.length === 1 && postVerifies.length === 1 &&
+    !(packDryRuns[0]!.index < dryRuns[0]!.index && dryRuns[0]!.index < readinessGates[0]!.index &&
+      readinessGates[0]!.index < realPublishes[0]!.index && realPublishes[0]!.index < postVerifies[0]!.index)
+  ) {
+    failures.push('publish workflow must order: packaging dry-run < offline Bun dry-run < readiness gate < real publish < post-publish verification');
+  }
+  return failures;
+}
+
+/** Static guardrails for the manual `Release Beta` workflow (`release-beta.yml`). */
+export function checkReleaseWorkflow(source: string): string[] {
+  const failures: string[] = [];
+  const { parsed, failures: parseFailures } = parseWorkflowYaml(source, 'release workflow');
+  if (!parsed) return parseFailures;
+  const activeSource = activeWorkflowSource(source);
+  if (activeSource.includes('actions/' + 'setup-node')) {
+    failures.push('release workflow must not use the forbidden Node setup action (ADR-14)');
+  }
+  const on = getWorkflowOn(parsed);
+  if ('push' in on) failures.push('release workflow must not trigger on push (avoid duplicate publish runs)');
+  const dispatch = on['workflow_dispatch'] as Record<string, unknown> | undefined;
+  if (!dispatch) {
+    failures.push('release workflow must expose workflow_dispatch');
+  } else {
+    const inputs = (dispatch.inputs ?? {}) as Record<string, Record<string, unknown>>;
+    const dryRun = inputs['dry_run'];
+    if (!dryRun) {
+      failures.push('release workflow must declare the dry_run input');
+    } else {
+      if (dryRun.type !== 'boolean') failures.push('dry_run input must be boolean');
+      if (dryRun.default !== false) failures.push('dry_run input must default to false (real release)');
+      if (dryRun.required === true) failures.push('dry_run input must be optional');
     }
+  }
+  const permissions = parsed.permissions as Record<string, unknown> | undefined;
+  if (permissions?.contents !== 'read') failures.push('release workflow permissions.contents must be "read"');
+  const concurrency = parsed.concurrency as Record<string, unknown> | undefined;
+  if (concurrency?.group !== CONCURRENCY_GROUP) {
+    failures.push(`release workflow concurrency.group must be "${CONCURRENCY_GROUP}"`);
+  }
+  if (concurrency?.['cancel-in-progress'] !== false) {
+    failures.push('release workflow concurrency.cancel-in-progress must be false');
+  }
+
+  const jobs = parsed.jobs as Record<string, WorkflowJob> | undefined;
+  const dryJob = jobs?.['dry-run'];
+  const releaseJob = jobs?.['release'];
+  if (!dryJob) failures.push('release workflow missing dry-run job');
+  if (!releaseJob) failures.push('release workflow missing release job');
+  if (!dryJob || !releaseJob) return failures;
+
+  const dryIf = String(dryJob.if ?? '');
+  if (!dryIf.includes('inputs.dry_run') || dryIf.includes('!')) {
+    failures.push('dry-run job must run only when inputs.dry_run is true');
+  }
+  const releaseIf = String(releaseJob.if ?? '');
+  if (!releaseIf.includes('!inputs.dry_run')) {
+    failures.push('release job must run only when inputs.dry_run is false');
+  }
+  if (getJobEnvironmentName(dryJob) !== undefined) failures.push('dry-run job must not use the npm-beta environment');
+  if (getJobEnvironmentName(releaseJob) !== ENVIRONMENT_NAME) {
+    failures.push(`release job environment must be "${ENVIRONMENT_NAME}"`);
+  }
+  checkJobPermissions(dryJob, { contents: 'read' }, 'dry-run job', failures);
+  checkJobPermissions(releaseJob, { contents: 'write', actions: 'read' }, 'release job', failures);
+
+  // --- dry-run job -------------------------------------------------------
+  const drySteps = dryJob.steps ?? [];
+  checkCommonValidationSteps(
+    drySteps,
+    'release dry-run job',
+    { dryRun: true, requirePrepare: true, requireLintBuild: true },
+    failures,
+  );
+  for (const forbidden of [
+    RESUMABLE_PUBLISHER,
+    'scripts/commit-release.ts',
+    'scripts/create-github-release.ts',
+    'scripts/record-release-approval.ts',
+    'git push',
+    'git commit',
+  ]) {
+    if (drySteps.some((step) => typeof step.run === 'string' && step.run.includes(forbidden))) {
+      failures.push(`release dry-run job must not run ${forbidden}`);
+    }
+  }
+  for (const step of drySteps) {
+    if (JSON.stringify(step.env ?? {}).includes('secrets.')) {
+      failures.push('release dry-run job must not reference secrets');
+    }
+  }
+  const dryPolicy = stepsRunning(drySteps, '--policy-only');
+  if (dryPolicy.length !== 1) failures.push('release dry-run job must preview --policy-only readiness exactly once');
+  else if (dryPolicy[0]!.step['continue-on-error'] !== true) {
+    failures.push('release dry-run policy preview must be informational (continue-on-error: true)');
+  }
+  const dryPack = stepsRunning(drySteps, 'scripts/verify-pack-dryrun.ts')[0]?.index ?? -1;
+  const dryPublish = indexedSteps(drySteps).find(({ step }) =>
+    typeof step.run === 'string' && /\bbun publish\b/.test(step.run) && step.run.includes('--dry-run'))?.index ?? -1;
+  const dryPolicyIndex = dryPolicy[0]?.index ?? -1;
+  if (dryPack >= 0 && dryPublish >= 0 && dryPolicyIndex >= 0 && !(dryPack < dryPublish && dryPublish < dryPolicyIndex)) {
+    failures.push('release dry-run job must order packaging dry-run < offline publish dry-run < readiness preview');
+  }
+
+  // --- release job -------------------------------------------------------
+  const steps = releaseJob.steps ?? [];
+  checkCommonValidationSteps(
+    steps,
+    'release job',
+    { dryRun: false, requirePrepare: true, requireLintBuild: true },
+    failures,
+  );
+  const indexed = indexedSteps(steps);
+  const dryRuns = indexed.filter(({ step }) =>
+    typeof step.run === 'string' && /\bbun publish\b/.test(step.run) && step.run.includes('--dry-run'));
+  const directPublishes = indexed.filter(({ step }) =>
+    typeof step.run === 'string' && /\bbun publish\b/.test(step.run) && !step.run.includes('--dry-run'));
+  if (directPublishes.length !== 0) failures.push('release job must not call a direct real bun publish');
+
+  const record = stepsRunning(steps, 'scripts/record-release-approval.ts');
+  const commit = stepsRunning(steps, 'scripts/commit-release.ts');
+  const publish = stepsRunning(steps, RESUMABLE_PUBLISHER);
+  const postVerify = stepsRunning(steps, 'scripts/verify-post-publish.ts');
+  const createRelease = stepsRunning(steps, 'scripts/create-github-release.ts');
+  const readiness = stepsRunning(steps, RELEASE_READINESS_GATE);
+  const readinessPre = readiness.filter(({ step }) => !step.run!.includes('--tag-ref'));
+  const readinessPost = readiness.filter(({ step }) => step.run!.includes('--tag-ref'));
+  const packDryRuns = stepsRunning(steps, 'scripts/verify-pack-dryrun.ts');
+  const policyOnly = readiness.filter(({ step }) => step.run!.includes('--policy-only'));
+
+  for (const [name, list, expected] of [
+    ['record-release-approval', record, 1],
+    ['commit-release', commit, 1],
+    ['publish-beta', publish, 1],
+    ['verify-post-publish', postVerify, 1],
+    ['create-github-release', createRelease, 1],
+  ] as const) {
+    if (list.length !== expected) failures.push(`release job expected exactly ${expected} ${name} step, got ${list.length}`);
+  }
+  if (readinessPre.length !== 1) failures.push(`release job expected exactly 1 pre-commit readiness gate, got ${readinessPre.length}`);
+  if (readinessPost.length !== 1) failures.push(`release job expected exactly 1 tag-bound readiness gate, got ${readinessPost.length}`);
+  if (policyOnly.length !== 0) failures.push('release job must run the full readiness gate, never --policy-only');
+
+  const beforeCommitIdentity = indexed.find(({ step }) =>
+    typeof step.run === 'string' && step.run.includes('git config user.name') && step.run.includes('git config user.email'));
+  if (!beforeCommitIdentity) failures.push('release job must configure a git identity for the release commit');
+  const mainGuard = indexed.find(({ step }) =>
+    typeof step.run === 'string' && step.run.includes('GITHUB_REF_NAME') && step.run.includes('"main"'));
+  if (!mainGuard) failures.push('release job must refuse to release from a branch other than main');
+
+  const recStep = record[0]?.step;
+  if (recStep) {
+    if (!String(recStep.env?.['GITHUB_TOKEN'] ?? '').match(/^\$\{\{\s*(?:github\.token|secrets\.GITHUB_TOKEN)\s*\}\}$/)) {
+      failures.push('record-release-approval step must receive GITHUB_TOKEN');
+    }
+  }
+  const commitStep = commit[0]?.step;
+  if (commitStep) {
+    for (const token of ['--version', '--tag', '--action', '--branch', 'steps.plan.outputs.version', 'steps.plan.outputs.tag', 'steps.plan.outputs.action']) {
+      if (!commitStep.run!.includes(token)) failures.push(`commit-release step must include ${token}`);
+    }
+    if (commitStep.run!.includes('--dry-run')) failures.push('commit-release step must not be a dry-run');
+  }
+  const preGate = readinessPre[0]?.step;
+  if (preGate && (preGate.run!.includes('--policy-only') || preGate.run!.includes('--tag-ref'))) {
+    failures.push('pre-commit readiness gate must run the full gate without --policy-only/--tag-ref');
+  }
+  const postGate = readinessPost[0]?.step;
+  if (postGate) {
+    if (!postGate.run!.includes('--tag-ref') || !postGate.run!.includes('steps.plan.outputs.tag')) {
+      failures.push('tag-bound readiness gate must pass --tag-ref with the planned tag');
+    }
+  }
+  const publishStep = publish[0]?.step;
+  if (publishStep) {
+    if (!publishStep.run!.includes('--tag-ref') || !publishStep.run!.includes('steps.plan.outputs.tag')) {
+      failures.push('publish step must pass --tag-ref with the planned tag');
+    }
+    if (String(publishStep.env?.['NPM_CONFIG_TOKEN'] ?? '') !== '${{ secrets.NPM_TOKEN }}') {
+      failures.push('real publish step must use secrets.NPM_TOKEN');
+    }
+    if ((publishStep.if ?? '').includes('always()')) failures.push('real publish step must not run on always()');
+  }
+  for (const [index, step] of steps.entries()) {
+    if (step !== publishStep && JSON.stringify(step.env ?? {}).includes('secrets.NPM_TOKEN')) {
+      failures.push(`release step ${index} must not receive secrets.NPM_TOKEN`);
+    }
+  }
+  const createStep = createRelease[0]?.step;
+  if (createStep) {
+    if (!String(createStep.env?.['GITHUB_TOKEN'] ?? '').match(/^\$\{\{\s*(?:github\.token|secrets\.GITHUB_TOKEN)\s*\}\}$/)) {
+      failures.push('create-github-release step must receive GITHUB_TOKEN');
+    }
+    if ((createStep.if ?? '').includes('always()')) failures.push('GitHub Release must only be created on success');
+  }
+  for (const [label, entry] of [
+    ['record-release-approval', record[0]],
+    ['pre-commit readiness gate', { step: preGate, index: readinessPre[0]?.index ?? -1 }],
+    ['commit-release', commit[0]],
+    ['tag-bound readiness gate', { step: postGate, index: readinessPost[0]?.index ?? -1 }],
+    ['publish-beta', publish[0]],
+    ['verify-post-publish', postVerify[0]],
+    ['create-github-release', createRelease[0]],
+  ] as const) {
+    if (entry?.step && (entry.step.if ?? '').includes('always()')) {
+      failures.push(`${label} must not run on always()`);
+    }
+  }
+  const order: Array<[string, number]> = [
+    ['packaging dry-run', packDryRuns[0]?.index ?? -1],
+    ['offline Bun dry-run', dryRuns[0]?.index ?? -1],
+    ['record approval', record[0]?.index ?? -1],
+    ['pre-commit readiness gate', readinessPre[0]?.index ?? -1],
+    ['git identity', beforeCommitIdentity?.index ?? -1],
+    ['commit and tag', commit[0]?.index ?? -1],
+    ['tag-bound readiness gate', readinessPost[0]?.index ?? -1],
+    ['publish', publish[0]?.index ?? -1],
+    ['post-publish verification', postVerify[0]?.index ?? -1],
+    ['GitHub Release', createRelease[0]?.index ?? -1],
+  ];
+  for (let i = 0; i < order.length; i += 1) {
+    if (order[i]![1] < 0) {
+      failures.push(`release job missing ordered step: ${order[i]![0]}`);
+    } else if (i > 0 && order[i - 1]![1] >= 0 && order[i]![1] <= order[i - 1]![1]) {
+      failures.push(`release job must order ${order[i - 1]![0]} before ${order[i]![0]}`);
+    }
+  }
+  if (mainGuard && commit[0] && mainGuard.index > commit[0].index) {
+    failures.push('main-branch guard must run before commit/tag/publish');
+  }
+  return failures;
+}
+
+/** Backwards-compatible alias for the tag-push publish workflow validator. */
+export function checkWorkflow(source: string): string[] {
+  return checkPublishWorkflow(source);
+}
+
+/**
+ * Static guardrails for the automated beta release scripts. These checks are
+ * intentionally source-level so a future refactor cannot silently drop the
+ * tag-immutability, approval-source, generated-notes or dist-tag protections.
+ */
+export function checkReleaseAutomationScripts(sources: Record<string, string>): string[] {
+  const failures: string[] = [];
+  const active = (path: string): string => {
+    const source = sources[path];
+    if (source === undefined) {
+      failures.push(`missing release automation script ${path}`);
+      return '';
+    }
+    return source
+      .split('\n')
+      .filter((line) => {
+        const trimmed = line.trimStart();
+        return !trimmed.startsWith('*') && !trimmed.startsWith('/**') && !trimmed.startsWith('//');
+      })
+      .join('\n');
+  };
+  const require = (path: string, tokens: readonly string[], message: string): string => {
+    const source = active(path);
+    for (const token of tokens) {
+      if (!source.includes(token)) failures.push(`${message}: ${path} must include ${token}`);
+    }
+    return source;
+  };
+
+  const versionSource = require('scripts/release-version.ts', [
+    'planBetaRelease',
+    'isAutomatedApprovalRecord',
+    'approvalSource',
+    "'github-environment'",
+    'checklistSha256',
+    'syncReleaseVersion',
+    'bun.lock',
+    'updateChangelog',
+    'releaseExists',
+  ], 'version planner');
+  if (!versionSource.includes('stableAtMaxBase')) {
+    failures.push('version planner must distinguish a stable base from beta increments');
+  }
+
+  require('scripts/prepare-release.ts', [
+    'collectBetaPlan',
+    'planBetaRelease',
+    'fail-closed',
+    'registry',
+    'replace',
+    'GITHUB_RUN_ATTEMPT',
+    'GITHUB_OUTPUT',
+    'releases/tags',
+    'releaseExists',
+  ], 'release preparation');
+  const prepareSource = active('scripts/prepare-release.ts');
+  if (!/fail-closed/i.test(prepareSource)) {
+    failures.push('release preparation must fail closed on registry errors');
+  }
+  for (const forbidden of ['scripts/publish-beta.ts', 'bun publish', 'git push', 'git commit', 'git tag']) {
+    if (prepareSource.includes(forbidden)) {
+      failures.push(`release preparation must not perform ${forbidden}`);
+    }
+  }
+
+  const commitSource = require('scripts/commit-release.ts', [
+    'isAutomatedApprovalRecord',
+    'refusing to move existing tag',
+    'ALLOWED_PATH_PATTERNS',
+    'isAllowedReleasePath',
+    'computeChecklistHash',
+    'checklistSha256 does not match',
+    'git',
+    'push',
+    'refs/tags/',
+    'HEAD:refs/heads/',
+  ], 'commit/tag helper');
+  if (/\btag\s+['"]?-f|\btag\s+['"]?--force|--force\b|force-push/.test(commitSource.replace(/refusing to move existing tag/g, ''))) {
+    // Error strings are allowed to mention force-push; actual force flags are not.
+    if (/['"]--force['"]|['"]-f['"]|\btag\s+['"]?-f/.test(commitSource)) {
+      failures.push('commit/tag helper must never force-push or move tags');
+    }
+  }
+  if (!commitSource.includes("['tag', options.tag]") && !commitSource.includes("'tag', options.tag")) {
+    failures.push('commit/tag helper must create the tag without -f/--force');
+  }
+  if (!/push[\s\S]{0,120}refs\/tags\//.test(commitSource)) {
+    failures.push('commit/tag helper must push the tag ref explicitly');
+  }
+
+  const approvalSource = require('scripts/record-release-approval.ts', [
+    'approvals',
+    'GITHUB_ACTIONS',
+    'github-environment',
+    'computeChecklistHash',
+    "approved: true",
+    'approvalVersion',
+    'workflowRunId',
+    'fetchEnvironmentApproval',
+  ], 'release approval recorder');
+  if (!/refus\w* to fabricate approval|fabricate approval/i.test(approvalSource)) {
+    failures.push('release approval recorder must refuse to fabricate approval outside GitHub Actions');
+  }
+  if (/--approved-by|--approvedBy|--approver/.test(approvalSource)) {
+    failures.push('release approval recorder must not accept an approver identity from CLI arguments');
+  }
+  if (!/user\.login|user\?\.\[?'login'\]?/.test(approvalSource) && !approvalSource.includes("['login']")) {
+    failures.push('release approval recorder must derive approvedBy from the GitHub approval user login');
+  }
+
+  const releaseSource = require('scripts/create-github-release.ts', [
+    'generate-notes',
+    'releases',
+    'prerelease',
+    'make_latest',
+    'dist-tags',
+    'latest',
+    'refusing to overwrite',
+    'expected non-draft prerelease',
+  ], 'GitHub release creator');
+  if (/['"]--force['"]|method:\s*['"]DELETE['"]/.test(releaseSource)) {
+    failures.push('GitHub release creator must never force or delete releases');
+  }
+  if (!releaseSource.includes("make_latest: isBeta ? 'false' : 'true'")) {
+    failures.push('GitHub release creator must set make_latest false for beta prereleases');
   }
 
   return failures;
@@ -586,10 +1108,21 @@ async function main(): Promise<void> {
   });
   failures.push(...manifests.map((f) => `manifest: ${f}`));
 
-  const workflowFailures = checkWorkflow(
+  const lockFailures = checkLockfile(
+    readFileSync(join(root, 'bun.lock'), 'utf8'),
+    expectedVersion,
+  );
+  failures.push(...lockFailures.map((f) => `lockfile: ${f}`));
+
+  const workflowFailures = checkPublishWorkflow(
     readFileSync(join(root, '.github/workflows/publish.yml'), 'utf8'),
   );
-  failures.push(...workflowFailures.map((f) => `workflow: ${f}`));
+  failures.push(...workflowFailures.map((f) => `publish workflow: ${f}`));
+
+  const releaseWorkflowFailures = checkReleaseWorkflow(
+    readFileSync(join(root, RELEASE_WORKFLOW), 'utf8'),
+  );
+  failures.push(...releaseWorkflowFailures.map((f) => `release workflow: ${f}`));
 
   const publisherFailures = checkPublisherScript(
     readFileSync(join(root, RESUMABLE_PUBLISHER), 'utf8'),
@@ -600,6 +1133,13 @@ async function main(): Promise<void> {
     readFileSync(join(root, RELEASE_READINESS_GATE), 'utf8'),
   );
   failures.push(...readinessFailures.map((f) => `readiness gate: ${f}`));
+
+  const automationFailures = checkReleaseAutomationScripts(
+    Object.fromEntries(
+      RELEASE_AUTOMATION_SCRIPTS.map((path) => [path, readFileSync(join(root, path), 'utf8')]),
+    ),
+  );
+  failures.push(...automationFailures.map((f) => `release automation: ${f}`));
 
   const tagName = tagRef?.startsWith('refs/tags/v') ? tagRef.slice('refs/tags/'.length) : undefined;
   const tagCommitFailures = tagName ? await checkGitTagCommit(root, tagName) : [];
@@ -625,9 +1165,12 @@ async function main(): Promise<void> {
     tagRef: tagRef ?? null,
     checks: {
       manifests: manifests.length === 0 ? 'pass' : 'fail',
-      workflow: workflowFailures.length === 0 ? 'pass' : 'fail',
+      lockfile: lockFailures.length === 0 ? 'pass' : 'fail',
+      publishWorkflow: workflowFailures.length === 0 ? 'pass' : 'fail',
+      releaseWorkflow: releaseWorkflowFailures.length === 0 ? 'pass' : 'fail',
       publisher: publisherFailures.length === 0 ? 'pass' : 'fail',
       readinessGate: readinessFailures.length === 0 ? 'pass' : 'fail',
+      releaseAutomation: automationFailures.length === 0 ? 'pass' : 'fail',
       gitTagCommit: tagName ? (tagCommitFailures.length === 0 ? 'pass' : 'fail') : 'not-applicable',
       dryRun: dryRun.exitCode === 0 && checkDryRunOutput(dryRun.stdout, dryRun.stderr, EXPECTED_ORDER, expectedVersion).length === 0
         ? 'pass'

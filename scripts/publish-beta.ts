@@ -11,9 +11,15 @@
  * error = fail closed. A failed publish stops immediately; rerunning the
  * script skips versions that are already present and continues.
  *
+ * A fail-closed dist-tag snapshot/guard surrounds publishing: it never changes
+ * the `latest` dist-tag (which Bun sets on a package's first publish), and
+ * requires `beta` to point at the released version afterwards.
+ *
  * Real publish requires a fail-closed release readiness gate (see
  * scripts/verify-release-readiness.ts) checked before any registry query or
- * publish. Offline `--dry-run` stays allowed while the release is unapproved.
+ * publish. The tag ref is resolved from `--tag-ref <ref>` / `--tag-ref=<ref>`,
+ * then `RELEASE_TAG_REF`, then `GITHUB_REF`; a branch ref fails the gate closed.
+ * Offline `--dry-run` stays allowed while the release is unapproved.
  *
  * No Node.js binary, no non-Bun package-manager CLI, no real credentials in dry-run mode.
  */
@@ -43,11 +49,24 @@ export type RegistryCheck =
   | { status: 'missing'; httpStatus: 404 }
   | { status: 'error'; httpStatus?: number; detail: string };
 
+export interface RegistryDistTags {
+  latest: string | null;
+  beta: string | null;
+}
+
+export type DistTagCheck =
+  | { status: 'ok'; tags: RegistryDistTags }
+  | { status: 'error'; detail: string };
+
 export interface PublisherDeps {
   gate: () => Promise<PublisherGateResult> | PublisherGateResult;
   checkVersion: (name: string, version: string) => Promise<RegistryCheck>;
   publishOne: (name: string, version: string) => Promise<void>;
-  verifyPostPublish?: (version: string) => Promise<PostPublishSummary | void>;
+  getDistTags?: (name: string) => Promise<DistTagCheck>;
+  verifyPostPublish?: (
+    version: string,
+    context?: { expectedLatest: Record<string, string | null> },
+  ) => Promise<PostPublishSummary | void>;
   secrets?: readonly string[];
   log?: (line: string) => void;
 }
@@ -57,6 +76,28 @@ export interface PublisherGateResult {
   failures?: string[];
   error?: string;
   checklistSha256?: string;
+}
+
+/** Resolve explicit tag ref: CLI arg > RELEASE_TAG_REF > GITHUB_REF; non-tag values stay visible so the gate fails closed. */
+export function resolveReleaseTagRef(
+  argv: readonly string[] = process.argv.slice(2),
+  env: Record<string, string | undefined> = process.env,
+): string | undefined {
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (arg === '--tag-ref') {
+      const value = argv[i + 1];
+      return typeof value === 'string' && value.trim() ? value.trim() : undefined;
+    }
+    if (arg !== undefined && arg.startsWith('--tag-ref=')) {
+      const value = arg.slice('--tag-ref='.length).trim();
+      return value || undefined;
+    }
+  }
+  const explicit = env['RELEASE_TAG_REF'];
+  if (typeof explicit === 'string' && explicit.trim()) return explicit.trim();
+  const githubRef = env['GITHUB_REF'];
+  return typeof githubRef === 'string' && githubRef.trim() ? githubRef.trim() : undefined;
 }
 
 /** Direct publisher guard: requires approved checklist evidence and tag/version/HEAD agreement. */
@@ -87,6 +128,10 @@ export interface PublishSummary {
   steps: PublishStepResult[];
   pass: boolean;
   postPublish?: PostPublishSummary | null;
+  distTags?: {
+    before: Record<string, RegistryDistTags>;
+    after?: Record<string, RegistryDistTags>;
+  };
   error?: string;
 }
 
@@ -126,6 +171,58 @@ export async function checkRegistryVersion(
     httpStatus: response.status,
     detail: `unexpected HTTP ${response.status} from ${url} (fail closed)`,
   };
+}
+
+/** Read npm dist-tags from the package packument for the fail-closed `latest` guard. */
+export async function checkRegistryDistTags(
+  name: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<DistTagCheck> {
+  const url = registryPackumentUrl(name);
+  let response: Response;
+  try {
+    response = await fetchImpl(url, { method: 'GET', headers: { accept: 'application/json' } });
+  } catch (error) {
+    return {
+      status: 'error',
+      detail: `dist-tag request failed for ${url}: ${error instanceof Error ? error.message : String(error)} (fail closed)`,
+    };
+  }
+  if (response.status === 404) {
+    return { status: 'ok', tags: { latest: null, beta: null } };
+  }
+  if (response.status !== 200) {
+    return {
+      status: 'error',
+      detail: `unexpected HTTP ${response.status} from ${url} (fail closed)`,
+    };
+  }
+  try {
+    const packument = JSON.parse(await response.text()) as unknown;
+    if (packument === null || typeof packument !== 'object' || Array.isArray(packument)) {
+      throw new Error('expected a JSON object');
+    }
+    const rawTags = (packument as Record<string, unknown>)['dist-tags'];
+    const tags = rawTags !== null && typeof rawTags === 'object' && !Array.isArray(rawTags)
+      ? (rawTags as Record<string, unknown>)
+      : {};
+    return {
+      status: 'ok',
+      tags: {
+        latest: typeof tags['latest'] === 'string' ? tags['latest'] : null,
+        beta: typeof tags['beta'] === 'string' ? tags['beta'] : null,
+      },
+    };
+  } catch (error) {
+    return {
+      status: 'error',
+      detail: `invalid packument JSON from ${url}: ${error instanceof Error ? error.message : String(error)} (fail closed)`,
+    };
+  }
+}
+
+export function registryPackumentUrl(name: string): string {
+  return `${REGISTRY_BASE}/${name.replace('/', '%2F')}`;
 }
 
 function redact(secret: string, text: string): string {
@@ -175,6 +272,7 @@ export async function runResumablePublish(
   const log = deps.log ?? (() => {});
   const steps: PublishStepResult[] = [];
   let postPublish: PostPublishSummary | null = null;
+  let distTagSnapshot: PublishSummary['distTags'] | undefined;
   const version = targets[0]?.version ?? '';
   const summary = (pass: boolean, error?: string): PublishSummary => ({
     bunVersion: Bun.version,
@@ -184,6 +282,7 @@ export async function runResumablePublish(
     steps,
     pass,
     ...(postPublish ? { postPublish } : {}),
+    ...(distTagSnapshot ? { distTags: distTagSnapshot } : {}),
     ...(error ? { error } : {}),
   });
 
@@ -193,6 +292,23 @@ export async function runResumablePublish(
     const error = `release readiness gate failed (fail closed): ${gate.error ?? gate.failures?.join('; ') ?? 'release not approved'}`;
     log(error);
     return summary(false, error);
+  }
+
+  const expectedLatest: Record<string, string | null> = {};
+  if (deps.getDistTags) {
+    const before: Record<string, RegistryDistTags> = {};
+    for (const target of targets) {
+      const check = await deps.getDistTags(target.name);
+      if (check.status !== 'ok') {
+        const error = `dist-tag snapshot failed (fail closed) for ${target.name}: ${check.detail}`;
+        steps.push({ name: target.name, version: target.version, action: 'error', detail: error });
+        log(error);
+        return summary(false, error);
+      }
+      before[target.name] = check.tags;
+      expectedLatest[target.name] = check.tags.latest;
+    }
+    distTagSnapshot = { before };
   }
 
   for (const target of targets) {
@@ -221,9 +337,42 @@ export async function runResumablePublish(
     }
   }
   log(`all ${targets.length} packages resolved (published or already present)`);
+  if (deps.getDistTags && distTagSnapshot) {
+    const after: Record<string, RegistryDistTags> = {};
+    for (const target of targets) {
+      const check = await deps.getDistTags(target.name);
+      if (check.status !== 'ok') {
+        const error = `dist-tag guard failed (fail closed): could not re-read ${target.name}: ${check.detail}`;
+        log(error);
+        return summary(false, error);
+      }
+      after[target.name] = check.tags;
+      const expected = expectedLatest[target.name] ?? null;
+      const actualLatest = check.tags.latest ?? null;
+      if (check.tags.beta !== version) {
+        const error = `dist-tag guard failed (fail closed): ${target.name} beta dist-tag ${check.tags.beta ?? '<missing>'} != ${version}`;
+        log(error);
+        return summary(false, error);
+      }
+      if (actualLatest === version) {
+        const error = `dist-tag guard failed (fail closed): ${target.name} latest dist-tag must never point at beta version ${version}`;
+        log(error);
+        return summary(false, error);
+      }
+      if (actualLatest !== expected) {
+        const error = `dist-tag guard failed (fail closed): ${target.name} latest dist-tag changed from ${expected ?? '<missing>'} to ${actualLatest ?? '<missing>'}`;
+        log(error);
+        return summary(false, error);
+      }
+    }
+    distTagSnapshot = { ...distTagSnapshot, after };
+  }
   if (targets.length > 0 && deps.verifyPostPublish) {
     try {
-      const result = await deps.verifyPostPublish(version);
+      const result = await deps.verifyPostPublish(
+        version,
+        deps.getDistTags ? { expectedLatest } : undefined,
+      );
       if (result && typeof result === 'object' && 'pass' in result) {
         postPublish = result as PostPublishSummary;
       }
@@ -285,7 +434,8 @@ async function main(): Promise<void> {
     process.exit(1);
   }
 
-  const readiness = await checkReleaseReadinessGate(root, process.env['GITHUB_REF']);
+  const tagRef = resolveReleaseTagRef(process.argv.slice(2), process.env);
+  const readiness = await checkReleaseReadinessGate(root, tagRef);
   if (!readiness.pass) {
     console.error(`release readiness gate failed (fail closed): ${readiness.failures?.join('; ') ?? 'release not approved'}`);
     process.exit(1);
@@ -296,7 +446,8 @@ async function main(): Promise<void> {
     gate: () => readiness,
     checkVersion: checkRegistryVersion,
     publishOne: (name) => publishBunPackage(root, name, token),
-    verifyPostPublish: (ver) => verifyPostPublishRelease(ver),
+    getDistTags: checkRegistryDistTags,
+    verifyPostPublish: (ver, context) => verifyPostPublishRelease(ver, context),
     secrets: [token],
     log: (line) => console.log(redactSecrets(line, [token])),
   });
