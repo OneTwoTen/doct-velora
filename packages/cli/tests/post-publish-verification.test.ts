@@ -36,6 +36,7 @@ import {
 
 const ROOT = resolve(import.meta.dir, '../../..');
 const VERSION = deriveExpectedVersion(ROOT);
+const PREVIOUS_LATEST = VERSION.replace(/-beta\.(\d+)$/, (_, n: string) => `-beta.${Math.max(0, Number(n) - 1)}`);
 
 interface TarInput {
   readonly path: string;
@@ -86,6 +87,7 @@ function makeFixture(options: {
   name: string;
   version?: string;
   betaTag?: string | null;
+  latestTag?: string | null;
   embeddedVersion?: string;
   cliShebang?: string;
   cliMode?: number;
@@ -128,7 +130,12 @@ function makeFixture(options: {
   };
   const packument = {
     name: options.name,
-    'dist-tags': options.betaTag === null ? {} : { beta: options.betaTag ?? version },
+    'dist-tags': {
+      ...(options.latestTag === undefined || options.latestTag === null
+        ? {}
+        : { latest: options.latestTag }),
+      ...(options.betaTag === null ? {} : { beta: options.betaTag ?? version }),
+    },
     versions: { [version]: versionManifest },
   };
   return { name: options.name, version, packument, versionManifest, tarball, packumentUrl, versionUrl, tarballUrl };
@@ -299,6 +306,7 @@ describe('post-publish verification (P1)', () => {
       retryPolicy: { maxAttempts: 2, baseDelayMs: 1, maxDelayMs: 1, maxElapsedMs: 100 },
     });
     expect(meta.betaTag).toBe(VERSION);
+    expect(meta.latestTag).toBeNull();
     expect(meta.tarball).toBe(fixture.tarballUrl);
     expect(meta.integrity).toContain('sha512-');
 
@@ -383,6 +391,7 @@ describe('post-publish verification (P1)', () => {
       expect(summary.tag).toBe('beta');
       expect(summary.packages.map((p) => p.name)).toEqual([...EXPECTED_ORDER]);
       expect(summary.packages.every((p) => p.betaTag === VERSION && p.integrityAlgorithm === 'sha512')).toBe(true);
+      expect(summary.packages.every((p) => p.latestTag === null)).toBe(true);
       expect(summary.packages[3]!.cliBin?.shebang).toBe('#!/usr/bin/env bun');
 
       const tarballCalls = registry.calls.filter((url) => url.endsWith('.tgz'));
@@ -444,6 +453,79 @@ describe('post-publish verification (P1)', () => {
     }
   });
 
+  it('guards latest dist-tag against beta version and optional expectedLatest drift', async () => {
+    const tempRoot = mkdtempSync(join(tmpdir(), 'velora-post-publish-latest-'));
+    try {
+      const { spawnImpl } = makeSmokeSpawn();
+      const unchanged = makeFixtures().map((fixture) => ({
+        ...fixture,
+        packument: {
+          ...fixture.packument,
+          'dist-tags': { beta: VERSION, latest: PREVIOUS_LATEST },
+        },
+      }));
+      const okRegistry = makeRegistryFetch(unchanged);
+      const ok = await verifyPostPublishRelease(VERSION, {
+        fetchImpl: okRegistry.fetchImpl,
+        sleep: async () => {},
+        tempRoot,
+        spawnImpl,
+        expectedLatest: Object.fromEntries(PACKAGE_ORDER.map((pkg) => [pkg.name, PREVIOUS_LATEST])),
+      });
+      expect(ok.pass).toBe(true);
+      expect(ok.packages.every((p) => p.latestTag === PREVIOUS_LATEST)).toBe(true);
+
+      const polluted = makeFixtures().map((fixture) => ({
+        ...fixture,
+        packument: {
+          ...fixture.packument,
+          'dist-tags': { beta: VERSION, latest: VERSION },
+        },
+      }));
+      const pollutedRegistry = makeRegistryFetch(polluted);
+      const pollutedResult = await verifyPostPublishRelease(VERSION, {
+        fetchImpl: pollutedRegistry.fetchImpl,
+        sleep: async () => {},
+        tempRoot,
+        spawnImpl,
+      });
+      expect(pollutedResult.pass).toBe(false);
+      expect(pollutedResult.failures.join('; ')).toContain('latest dist-tag must not point at beta version');
+
+      const driftedRegistry = makeRegistryFetch(unchanged);
+      const drifted = await verifyPostPublishRelease(VERSION, {
+        fetchImpl: driftedRegistry.fetchImpl,
+        sleep: async () => {},
+        tempRoot,
+        spawnImpl,
+        expectedLatest: Object.fromEntries(PACKAGE_ORDER.map((pkg) => [pkg.name, '0.0.0-stage'])),
+      });
+      expect(drifted.pass).toBe(false);
+      expect(drifted.failures.join('; ')).toContain('latest dist-tag changed');
+
+      const expectedNull = await verifyPostPublishRelease(VERSION, {
+        fetchImpl: makeRegistryFetch(makeFixtures()).fetchImpl,
+        sleep: async () => {},
+        tempRoot,
+        spawnImpl,
+        expectedLatest: Object.fromEntries(PACKAGE_ORDER.map((pkg) => [pkg.name, null])),
+      });
+      expect(expectedNull.pass).toBe(true);
+
+      const expectedNonNull = await verifyPostPublishRelease(VERSION, {
+        fetchImpl: makeRegistryFetch(makeFixtures()).fetchImpl,
+        sleep: async () => {},
+        tempRoot,
+        spawnImpl,
+        expectedLatest: Object.fromEntries(PACKAGE_ORDER.map((pkg) => [pkg.name, PREVIOUS_LATEST])),
+      });
+      expect(expectedNonNull.pass).toBe(false);
+      expect(expectedNonNull.failures.join('; ')).toContain('latest dist-tag changed');
+    } finally {
+      rmSync(tempRoot, { recursive: true, force: true });
+    }
+  });
+
   it('runs post-publish verification only after successful publish and redacts failures', async () => {
     const targets: PublishTarget[] = PACKAGE_ORDER.map((pkg) => ({ name: pkg.name, version: VERSION }));
     // `gate` is required on PR #23's publisher and ignored on main (optional hook).
@@ -500,8 +582,10 @@ describe('post-publish verification (P1)', () => {
     const publishStep = lines.findIndex((line) => line.startsWith('      - name: Publish beta packages'));
     const verifyStep = lines.findIndex((line) => line.startsWith('      - name: Verify published beta packages'));
     expect(verifyStep).toBeGreaterThan(publishStep);
-    expect(lines.slice(verifyStep, verifyStep + 3).join('\n'))
-      .toContain("if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')");
+    expect(workflow).not.toContain('workflow_dispatch:');
+    const publishBlock = lines.slice(publishStep, publishStep + 5).join('\n');
+    expect(publishBlock).toContain('--tag-ref "$GITHUB_REF"');
+    expect(publishBlock).toContain('NPM_CONFIG_TOKEN: ${{ secrets.NPM_TOKEN }}');
     expect(lines.slice(verifyStep, verifyStep + 3).join('\n'))
       .toContain('run: bun run scripts/verify-post-publish.ts');
 

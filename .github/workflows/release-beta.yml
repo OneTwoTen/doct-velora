@@ -1,0 +1,219 @@
+name: Release Beta
+
+# 100% Bun toolchain (ADR-13 / ADR-14): Bun-only setup, tests, packaging and
+# publish commands. No actions/setup-node, no node/npm binary in run steps.
+#
+# Manual entry point: GitHub -> Actions -> Release Beta -> Run workflow.
+#   dry_run = false (default):
+#     1. waits for human approval on the GitHub Environment `npm-beta`
+#        (required reviewers configured by the repository owner);
+#     2. derives the next beta version from git tags + workspace manifests +
+#        actual npm registry versions, bumps/syncs the monorepo and bun.lock;
+#     3. runs lint, typecheck, tests, build, Bun pack/consumer smoke and the
+#        offline `bun publish --dry-run`;
+#     4. records the real `npm-beta` approval (reviewer login from the GitHub
+#        approvals API) in docs/guide/release-approval.json and runs the
+#        fail-closed release readiness gate;
+#     5. commits the release, creates a lightweight tag on that verified
+#        commit and pushes commit + tag (never moves an existing tag);
+#     6. publishes all four @doct-velora packages in dependency order with
+#        `--tag beta` and NPM_CONFIG_TOKEN from Environment `npm-beta`;
+#     7. verifies registry metadata/dist-tags, then creates the GitHub
+#        Pre-release with generated release notes.
+#   dry_run = true:
+#     runs the same planning/version-sync/check steps in an ephemeral runner
+#     workspace and a policy-only readiness preview. It never commits, tags,
+#     pushes, publishes or creates a GitHub Release and needs no approval.
+#
+# Why publish in the same run: tags created with GITHUB_TOKEN do not trigger
+# `on: push` workflows. `.github/workflows/publish.yml` remains the tag-push
+# publisher for tags created by a maintainer/other token; both workflows share
+# the `npm-release` concurrency group so they can never publish concurrently.
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Dry-run only: plan/bump/verify in the runner workspace, no commit, tag, push, npm publication or GitHub Release'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: npm-release
+  cancel-in-progress: false
+
+jobs:
+  dry-run:
+    name: Release Beta dry-run (Bun 1.5.0)
+    if: ${{ inputs.dry_run }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.5.0'
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile --no-env-file
+
+      - name: Plan and apply next beta version in runner workspace (dry-run)
+        id: plan
+        run: bun run scripts/prepare-release.ts --apply --dry-run
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+      - name: Re-install from synced lockfile
+        run: bun install --frozen-lockfile --no-env-file
+
+      - name: Validate publish configuration, manifests, lockfile and release automation guardrails
+        run: bun run scripts/verify-publish-config.ts
+
+      - name: Lint
+        run: bun run lint
+
+      - name: Typecheck
+        run: bun run typecheck
+
+      - name: Tests
+        run: bun run test
+
+      - name: Build (VitePress docs build)
+        run: bun run build
+
+      - name: Packaging dry-run and consumer smoke (Bun pack)
+        run: bun run scripts/verify-pack-dryrun.ts --out /tmp/velora-pack.json
+
+      - name: Publish dry-run (all packages, offline, beta tag)
+        run: bun publish --no-env-file --offline --dry-run --filter "@doct-velora/*" --tag beta --access public
+        env:
+          NPM_CONFIG_TOKEN: dry-run-validation-placeholder
+
+      - name: Preview release readiness policy (informational; real gate stays fail-closed)
+        continue-on-error: true
+        run: bun run scripts/verify-release-readiness.ts --policy-only
+
+      - name: Dry-run summary
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "### Release Beta dry-run"
+            echo ""
+            echo "- Planned version: \`${{ steps.plan.outputs.version }}\` (\`${{ steps.plan.outputs.action }}\`)"
+            echo "- No release commit, git tag, registry publication or GitHub Release was created."
+            echo "- The real release gate (including policy evidence and per-release approval) is enforced only by the release job."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  release:
+    name: Release Beta (Bun 1.5.0)
+    if: ${{ !inputs.dry_run }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: npm-beta
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Ensure release is dispatched from main
+        shell: bash
+        run: |
+          if [ "${GITHUB_REF_NAME}" != "main" ]; then
+            echo "::error::Release Beta must be dispatched from the main branch (got ${GITHUB_REF_NAME})"
+            exit 1
+          fi
+
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.5.0'
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile --no-env-file
+
+      - name: Plan, bump and sync next beta version
+        id: plan
+        run: bun run scripts/prepare-release.ts --apply
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+      - name: Re-install from synced lockfile
+        run: bun install --frozen-lockfile --no-env-file
+
+      - name: Validate publish configuration, manifests, lockfile and release automation guardrails
+        run: bun run scripts/verify-publish-config.ts
+
+      - name: Lint
+        run: bun run lint
+
+      - name: Typecheck
+        run: bun run typecheck
+
+      - name: Tests
+        run: bun run test
+
+      - name: Build (VitePress docs build)
+        run: bun run build
+
+      - name: Packaging dry-run and consumer smoke (Bun pack)
+        run: bun run scripts/verify-pack-dryrun.ts --out /tmp/velora-pack.json
+
+      - name: Publish dry-run (all packages, offline, beta tag)
+        run: bun publish --no-env-file --offline --dry-run --filter "@doct-velora/*" --tag beta --access public
+        env:
+          NPM_CONFIG_TOKEN: dry-run-validation-placeholder
+
+      - name: Record release approval from GitHub Environment npm-beta
+        run: bun run scripts/record-release-approval.ts
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+      - name: Verify release readiness (pre-publish gate, approval bound to version/tag/hash)
+        run: bun run scripts/verify-release-readiness.ts
+
+      - name: Configure git identity
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Create release commit and tag, then push commit and tag
+        run: >-
+          bun run scripts/commit-release.ts
+          --version "${{ steps.plan.outputs.version }}"
+          --tag "${{ steps.plan.outputs.tag }}"
+          --action "${{ steps.plan.outputs.action }}"
+          --branch "${{ github.ref_name }}"
+
+      - name: Verify release readiness against pushed tag and HEAD
+        run: bun run scripts/verify-release-readiness.ts --tag-ref "refs/tags/${{ steps.plan.outputs.tag }}"
+
+      - name: Publish beta packages to npm (resumable, dependency order, beta tag only)
+        run: bun run scripts/publish-beta.ts --tag-ref "refs/tags/${{ steps.plan.outputs.tag }}"
+        env:
+          NPM_CONFIG_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+      - name: Verify published beta packages (registry dist-tags, tarballs, Bun CLI smoke)
+        run: bun run scripts/verify-post-publish.ts
+
+      - name: Create GitHub Pre-release with generated release notes (only after npm verification)
+        run: bun run scripts/create-github-release.ts
+        env:
+          GITHUB_TOKEN: ${{ github.token }}

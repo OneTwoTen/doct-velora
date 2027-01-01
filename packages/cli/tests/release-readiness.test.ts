@@ -42,6 +42,7 @@ interface FixtureOptions {
   stableOnlyStatuses?: Partial<Record<StableOnlyId, string>>;
   approval?: Partial<ReleaseApprovalRecord> | null;
   version?: string;
+  uncheckItemAnchor?: string;
   omitItemAnchor?: string;
   duplicateItemAnchor?: string;
   omitEvidenceId?: string;
@@ -99,6 +100,12 @@ function makeFixture(options: FixtureOptions = {}): { root: string; guide: strin
   if (options.allChecked) {
     pre = pre.replace(/(\d+\.\s*|-\s*)\[ \]/g, '$1[x]');
   }
+  if (options.uncheckItemAnchor) {
+    const anchor = options.uncheckItemAnchor;
+    const line = pre.split('\n').find((candidate) => candidate.includes(anchor));
+    expect(line).toBeDefined();
+    pre = pre.replace(line!, line!.replace(/\[x\]/i, '[ ]'));
+  }
   if (options.allPass) {
     pre = setPreEvidenceStatuses(pre, PRE_PUBLISH_EVIDENCE_ROWS.map((row) => row.id), 'PASS');
   }
@@ -121,7 +128,7 @@ function makeFixture(options: FixtureOptions = {}): { root: string; guide: strin
   }
   if (options.addPostApprovalCheckbox) {
     pre = pre.replace(
-      '### Hành động sau phê duyệt',
+      '### Quy tắc chống lặp & hành động sau phê duyệt',
       `- [x] Sau khi merge (maintainer, ngoài phạm vi PR này): push tag mới \`${EXPECTED_TAG}\`\n\n### Hành động sau phê duyệt`,
     );
   }
@@ -232,14 +239,7 @@ describe('release readiness gate (pre-publish)', () => {
     ]);
     expect(REQUIRED_CHECKLIST_ITEMS.map((item) => item.id)).not.toContain('beta3-merge-tag');
     expect(REQUIRED_EVIDENCE_ROWS.map((row) => row.id)).not.toContain('real-npm-publish');
-    expect(parsed.items.filter((item) => item.checked)).toHaveLength(4);
-    expect(parsed.evidence.filter((row) => row.status === 'PASS')).toHaveLength(3);
-    // Unrun stable-only evidence remains truthful; never fabricated as PASS.
-    for (const id of STABLE_ONLY_EVIDENCE_ROWS.map((row) => row.id)) {
-      expect(parsed.evidence.find((row) => row.id === id)?.status).not.toBe('PASS');
-    }
     expect(parsed.postPublishEvidence[0]!.id).toBe('real-npm-publish');
-    expect(parsed.postPublishEvidence[0]!.status).toBe('NOT RUN');
     expect(computeChecklistHash(guide)).toBe(computeChecklistHash(guide.replace(/\r\n/g, '\n')));
     expect(checkPostPublishAudit(guide)).toEqual([]);
   });
@@ -272,54 +272,166 @@ describe('release readiness gate (pre-publish)', () => {
     expect(checkPostPublishAudit(withoutPostSection).join('\n')).toContain('missing row real-npm-publish');
     expect(checkChecklist(withoutPostSection, 'beta').failures).toEqual(checkChecklist(guide, 'beta').failures);
 
+    // Toggle the stable-only status so the hash mutation stays meaningful even
+    // after the repository later completes stable-only evidence.
+    const stableRow = /^\| `orchestrator-oom-soak` \| ([^|]+) \|/m.exec(guide);
+    expect(stableRow).not.toBeNull();
+    const stableStatus = stableRow![1]!.trim();
+    const toggledStableStatus = stableStatus === '**PASS**' ? '`NOT RUN`' : '**PASS**';
+    const mutatedStableStatus = guide.replace(stableRow![0], `| \`orchestrator-oom-soak\` | ${toggledStableStatus} |`);
+
     for (const [label, mutated] of [
       ['item text', guide.replace('Đồng bộ **toàn bộ** manifest', 'Đồng bộ **toàn bộ** manifest (tampered)')],
       ['item checkbox', guide.replace('3. [x] Chạy lại các cổng kỹ thuật', '3. [ ] Chạy lại các cổng kỹ thuật')],
       ['evidence status', guide.replace('| `beta-publish-config` | **PASS** |', '| `beta-publish-config` | `NOT RUN` |')],
-      ['stable-only status', guide.replace('| `orchestrator-oom-soak` | `NOT RUN` |', '| `orchestrator-oom-soak` | **PASS** |')],
+      ['stable-only status', mutatedStableStatus],
       ['evidence note', guide.replace('`docs/research/gate-e/raw/us1-example-hmr.json`', 'tampered note')],
     ] as const) {
       expect(computeChecklistHash(mutated), `hash must change for ${label}`).not.toBe(baseHash);
     }
   });
 
-  it('rejects the current unapproved/incomplete beta release without invoking tag or publish outcomes', async () => {
+  it('evaluates the real repository readiness state consistently without hardcoding snapshot statuses', async () => {
     const result = await verifyReleaseReadiness({ root: ROOT });
-    expect(result.pass).toBe(false);
+    const guide = readFileSync(join(ROOT, RELEASE_GUIDE), 'utf8');
+    const policyFailures = checkChecklist(guide, 'beta').failures;
+    expect(result.mode).toBe('full');
     expect(result.releaseTier).toBe('beta');
     expect(result.releaseVersion).toBe(VERSION);
     expect(result.expectedTag).toBe(EXPECTED_TAG);
     expect(result.requiredEvidenceIds).toEqual(BASELINE_EVIDENCE_ROWS.map((row) => row.id));
     expect(result.optionalEvidenceIds).toEqual(STABLE_ONLY_EVIDENCE_ROWS.map((row) => row.id));
-    expect(result.checks).toEqual({
-      tier: 'pass',
-      checklist: 'fail',
-      evidence: 'fail',
-      approval: 'fail',
-      tagConsistency: 'not-applicable',
-      postPublishAudit: 'pass',
-    });
-    expect(result.postPublishAudit).toEqual([]);
-    expect(result.failures.filter((f) => f.startsWith('checklist: unchecked'))).toHaveLength(2);
-    expect(result.failures.filter((f) => f.startsWith('evidence:') && f.includes('expected PASS'))).toHaveLength(2);
-    for (const id of STABLE_ONLY_EVIDENCE_ROWS.map((row) => row.id)) {
-      expect(result.failures.join('\n')).not.toContain(`row ${id} status`);
-    }
-    expect(result.failures.join('\n')).toContain('default approved:false fails closed');
+    expect(result.checklistSha256).toBe(computeChecklistHash(guide));
+    expect(result.checks.tier).toBe('pass');
+    expect(result.checks.checklist).toBe(policyFailures.some((f) => f.startsWith('checklist:')) ? 'fail' : 'pass');
+    expect(result.checks.evidence).toBe(policyFailures.some((f) => f.startsWith('evidence:')) ? 'fail' : 'pass');
     expect(result.failures.join('\n')).not.toContain('beta3-merge-tag');
     expect(result.failures.join('\n')).not.toContain('real-npm-publish');
 
     const record = JSON.parse(readFileSync(join(ROOT, APPROVAL_RECORD), 'utf8')) as ReleaseApprovalRecord;
-    expect(record.approved).toBe(false);
     expect(record.approvalVersion).toBe(APPROVAL_VERSION);
     expect(record.releaseTier).toBe('beta');
-    expect(record.checklistSha256).toBe(result.checklistSha256);
-    expect(record.releaseVersion).toBe(VERSION);
-    expect(record.tag).toBe(EXPECTED_TAG);
+    if (record.approved === true) {
+      // Once the repository carries an approved record it must be bound to the
+      // current manifest version, tag and checklist hash (a stale record after a
+      // manual bump is a genuine failure the gate must report).
+      expect(record.releaseVersion).toBe(VERSION);
+      expect(record.tag).toBe(EXPECTED_TAG);
+      expect(record.checklistSha256).toBe(result.checklistSha256);
+      expect(checkApproval(record, result.checklistSha256, VERSION, EXPECTED_TAG, 'beta')).toEqual([]);
+      expect(result.checks.approval).toBe('pass');
+      expect(result.postPublishAudit).toEqual([]);
+    } else {
+      expect(result.pass).toBe(false);
+      expect(result.checks.approval).toBe('fail');
+      expect(result.failures.join('\n')).toContain('approved:true');
+    }
+  });
+
+  it('policy-only preview checks tier/checklist/evidence but never approves a release or requires tag/approval', async () => {
+    const incomplete = makeFixture({
+      allChecked: true,
+      allBaselinePass: true,
+      uncheckItemAnchor: 'Rà soát lại trademark / typosquat',
+      nonPassEvidenceId: 'publish-yml-remote-ci',
+      approval: null,
+    });
+    try {
+      const current = await verifyReleaseReadiness({ root: incomplete.root, policyOnly: true });
+      expect(current.mode).toBe('policy-only');
+      expect(current.pass).toBe(false);
+      expect(current.checks).toEqual({
+        tier: 'pass',
+        checklist: 'fail',
+        evidence: 'fail',
+        approval: 'not-applicable',
+        tagConsistency: 'not-applicable',
+        postPublishAudit: 'pass',
+      });
+      expect(current.failures.join('\n')).toContain('unchecked required item trademark-review');
+      expect(current.failures.join('\n')).toContain('row publish-yml-remote-ci status');
+      expect(current.failures.join('\n')).not.toContain('approval:');
+      expect(current.failures.join('\n')).not.toContain('tag:');
+    } finally {
+      cleanup(incomplete.root);
+    }
+
+    const fixture = makeFixture({ allChecked: true, allBaselinePass: true, approval: null });
+    try {
+      const preview = await verifyReleaseReadiness({
+        root: fixture.root,
+        policyOnly: true,
+        tagRef: EXPECTED_TAG_REF,
+        requireTagRef: true,
+      });
+      expect(preview.pass).toBe(true);
+      expect(preview.mode).toBe('policy-only');
+      expect(preview.checks.approval).toBe('not-applicable');
+      expect(preview.checks.tagConsistency).toBe('not-applicable');
+      expect(preview.failures).toEqual([]);
+
+      // The same fixture must still fail the full fail-closed gate without approval.
+      const full = await verifyReleaseReadiness({
+        root: fixture.root,
+        tagRef: EXPECTED_TAG_REF,
+        requireTagRef: true,
+      });
+      expect(full.pass).toBe(false);
+      expect(full.mode).toBe('full');
+      expect(full.checks.approval).toBe('fail');
+      expect(full.checks.tagConsistency).toBe('fail');
+    } finally {
+      cleanup(fixture.root);
+    }
+  });
+
+  it('exposes the policy preview through the CLI without authorizing a real release', async () => {
+    const fixture = makeFixture({ allChecked: true, allBaselinePass: true, approval: null });
+    try {
+      const script = join(ROOT, 'scripts/verify-release-readiness.ts');
+      const run = async (args: string[]): Promise<{ exitCode: number; stdout: string; stderr: string }> => {
+        const proc = Bun.spawn([process.execPath, script, ...args], {
+          cwd: ROOT,
+          stdout: 'pipe',
+          stderr: 'pipe',
+          env: { ...process.env },
+        });
+        const [stdout, stderr, exitCode] = await Promise.all([
+          new Response(proc.stdout).text(),
+          new Response(proc.stderr).text(),
+          proc.exited,
+        ]);
+        return { exitCode, stdout, stderr };
+      };
+      const preview = await run(['--policy-only', '--root', fixture.root]);
+      expect(preview.exitCode).toBe(0);
+      expect(preview.stderr).toBe('');
+      const parsedPreview = JSON.parse(preview.stdout) as { mode: string; pass: boolean; checks: Record<string, string> };
+      expect(parsedPreview.mode).toBe('policy-only');
+      expect(parsedPreview.pass).toBe(true);
+      expect(parsedPreview.checks['approval']).toBe('not-applicable');
+
+      const full = await run(['--root', fixture.root]);
+      expect(full.exitCode).toBe(1);
+      const parsedFull = JSON.parse(full.stdout) as { mode: string; pass: boolean; failures: string[] };
+      expect(parsedFull.mode).toBe('full');
+      expect(parsedFull.pass).toBe(false);
+      expect(parsedFull.failures.join('\n')).toContain('approval:');
+    } finally {
+      cleanup(fixture.root);
+    }
   });
 
   it('accepts a synthetic fully approved beta fixture BEFORE the release tag exists with stable-only rows unrun', async () => {
-    const fixture = makeFixture({ allChecked: true, allBaselinePass: true });
+    const fixture = makeFixture({
+      allChecked: true,
+      allBaselinePass: true,
+      stableOnlyStatuses: {
+        'external-managed-proxy-sse': '`NOT RUN`',
+        'orchestrator-oom-soak': '`NOT RUN`',
+        'gate-c-live-ablation': '`NOT RUN` / `INCONCLUSIVE`',
+      },
+    });
     try {
       const truth = parseChecklist(fixture.guide);
       for (const row of STABLE_ONLY_EVIDENCE_ROWS) {

@@ -93,8 +93,10 @@ async function main() {
         throw new Error(`bun pm pack failed for ${rel}: ${err || out}`);
       }
       const match = out.match(/([^\s]+\.tgz)/) ?? err.match(/([^\s]+\.tgz)/);
-      const tarballName = match ? match[1].split('/').pop()! : '';
-      const tarballPath = tarballName.startsWith('/') ? tarballName : join(tarballDir, tarballName);
+      const tarballPath = match ? resolve(tarballDir, match[1]!) : '';
+      if (!tarballPath) {
+        throw new Error(`bun pm pack did not report a tarball path for ${rel}: ${out || err}`);
+      }
       const tarballBytes = statSync(tarballPath).size;
       const includedFiles = await listTarballFiles(tarballPath);
       const forbiddenMatches = includedFiles.filter(isForbiddenFile);

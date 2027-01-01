@@ -5,16 +5,23 @@ import { join, resolve } from 'node:path';
 import {
   checkDryRunOutput,
   checkGitTagCommit,
+  checkLockfile,
   checkManifests,
+  checkPublishWorkflow,
   checkPublisherScript,
   checkReadinessScript,
+  checkReleaseAutomationScripts,
+  checkReleaseWorkflow,
   checkWorkflow,
   computePublishOrder,
+  CONCURRENCY_GROUP,
   deriveExpectedVersion,
   EXPECTED_ORDER,
   EXPECTED_TAG,
   PACK_DRYRUN_COMMAND,
+  RELEASE_AUTOMATION_SCRIPTS,
   RELEASE_READINESS_GATE,
+  RELEASE_WORKFLOW,
   RESUMABLE_PUBLISHER,
   runOfflineDryRun,
   type ManifestInputs,
@@ -56,9 +63,14 @@ function currentInputs(): ManifestInputs {
   };
 }
 
-const WORKFLOW_SOURCE = readFileSync(join(ROOT, '.github/workflows/publish.yml'), 'utf8');
-const PUBLISHER_SOURCE = readFileSync(join(ROOT, RESUMABLE_PUBLISHER), 'utf8');
-const READINESS_SOURCE = readFileSync(join(ROOT, RELEASE_READINESS_GATE), 'utf8');
+const normalizeLf = (text: string): string => text.replace(/\r\n/g, '\n');
+const PUBLISH_WORKFLOW_SOURCE = normalizeLf(readFileSync(join(ROOT, '.github/workflows/publish.yml'), 'utf8'));
+const RELEASE_WORKFLOW_SOURCE = normalizeLf(readFileSync(join(ROOT, RELEASE_WORKFLOW), 'utf8'));
+const PUBLISHER_SOURCE = normalizeLf(readFileSync(join(ROOT, RESUMABLE_PUBLISHER), 'utf8'));
+const READINESS_SOURCE = normalizeLf(readFileSync(join(ROOT, RELEASE_READINESS_GATE), 'utf8'));
+const AUTOMATION_SOURCES = Object.fromEntries(
+  RELEASE_AUTOMATION_SCRIPTS.map((path) => [path, normalizeLf(readFileSync(join(ROOT, path), 'utf8'))]),
+) as Record<(typeof RELEASE_AUTOMATION_SCRIPTS)[number], string>;
 
 async function git(repo: string, args: string[]): Promise<string> {
   const proc = Bun.spawn(['git', ...args], { cwd: repo, stdout: 'pipe', stderr: 'pipe' });
@@ -86,15 +98,26 @@ describe('beta publish configuration validator', () => {
     expect(() => computePublishOrder(cyclic)).toThrow(/Cyclic or unresolved/);
   });
 
-  it('accepts the current privacy, version and publishConfig matrix at 0.0.1-beta.4', () => {
-    expect(DERIVED_VERSION).toBe('0.0.1-beta.4');
+  it('accepts the current privacy, version, publishConfig and lockfile matrix for the derived beta version', () => {
+    expect(DERIVED_VERSION).toMatch(/^\d+\.\d+\.\d+-beta\.\d+$/);
     expect(checkManifests(currentInputs())).toEqual([]);
-    expect(readFileSync(join(ROOT, 'CHANGELOG.md'), 'utf8')).toContain('## [0.0.1-beta.4]');
-    expect(readFileSync(join(ROOT, 'docs/guide/releasing.md'), 'utf8')).toContain('0.0.1-beta.4');
-    expect(readFileSync(join(ROOT, 'docs/guide/release-approval.json'), 'utf8')).toContain('"releaseVersion": "0.0.1-beta.4"');
+    expect(readFileSync(join(ROOT, 'CHANGELOG.md'), 'utf8')).toContain(`## [${DERIVED_VERSION}]`);
+    const approval = JSON.parse(readFileSync(join(ROOT, 'docs/guide/release-approval.json'), 'utf8')) as {
+      releaseVersion?: string;
+      tag?: string;
+      approvalVersion?: number;
+      releaseTier?: string;
+    };
+    expect(approval.approvalVersion).toBe(1);
+    expect(approval.releaseTier).toBe('beta');
+    // The tracked approval record may legitimately lag the manifest between a
+    // version bump and the Release Beta approval step; it must still be a
+    // self-consistent beta binding, and the release workflow regenerates it.
+    expect(approval.releaseVersion).toMatch(/^\d+\.\d+\.\d+-beta\.\d+$/);
+    expect(approval.tag).toBe(`v${approval.releaseVersion}`);
     const lock = readFileSync(join(ROOT, 'bun.lock'), 'utf8');
-    expect(lock).toContain(`"version": "${DERIVED_VERSION}"`);
-    expect(lock).not.toContain('0.0.1-beta.3');
+    expect(checkLockfile(lock, DERIVED_VERSION)).toEqual([]);
+    expect(lock).not.toContain('"0.0.1-beta.3"');
   });
 
   it('rejects private framework packages, version drift, unpinned deps and unlocked examples', () => {
@@ -130,6 +153,16 @@ describe('beta publish configuration validator', () => {
 
     const matchingTag: ManifestInputs = { ...base, tagRef: `refs/tags/v${DERIVED_VERSION}` };
     expect(checkManifests(matchingTag)).toEqual([]);
+  });
+
+  it('checks bun.lock workspace versions and internal pins against the derived version', () => {
+    const lock = readFileSync(join(ROOT, 'bun.lock'), 'utf8');
+    expect(checkLockfile(lock, DERIVED_VERSION)).toEqual([]);
+    expect(checkLockfile(lock.replace('"version": "' + DERIVED_VERSION + '"', '"version": "0.0.0"'), DERIVED_VERSION).join('\n'))
+      .toContain('bun.lock workspace version 0.0.0 !=');
+    expect(checkLockfile(lock.replace('"@doct-velora/core": "' + DERIVED_VERSION + '"', '"@doct-velora/core": "^0.0.0"'), DERIVED_VERSION).join('\n'))
+      .toContain('bun.lock internal pin @doct-velora/core');
+    expect(checkLockfile('', DERIVED_VERSION).join('\n')).toContain('bun.lock has no workspace version entries');
   });
 
   it('derives the expected version from root package.json and validates all pins and tags against it', () => {
@@ -183,77 +216,153 @@ describe('beta publish configuration validator', () => {
     }
   });
 
-  it('accepts the workflow and rejects Node/setup-node/unsafe tags/unsafe publish order', () => {
-    expect(checkWorkflow(WORKFLOW_SOURCE)).toEqual([]);
+  it('validates the tag-push publish workflow and rejects Node/unsafe tags/tokens/order drift', () => {
+    expect(checkPublishWorkflow(PUBLISH_WORKFLOW_SOURCE)).toEqual([]);
+    expect(checkWorkflow(PUBLISH_WORKFLOW_SOURCE)).toEqual([]);
 
-    // Split literals so static guardrail scanners do not mistake negative fixtures for invocations.
-    expect(checkWorkflow(WORKFLOW_SOURCE.replace('uses: oven-sh/setup-bun@v2', 'uses: actions/' + 'setup-node@v4')).join('\n'))
+    expect(checkPublishWorkflow(PUBLISH_WORKFLOW_SOURCE.replace('uses: oven-sh/setup-bun@v2', 'uses: actions/' + 'setup-node@v4')).join('\n'))
       .toContain('forbidden Node setup action');
 
-    expect(checkWorkflow(WORKFLOW_SOURCE.replace("- 'v*beta*'", "- 'v*'")).join('\n'))
+    expect(checkPublishWorkflow(PUBLISH_WORKFLOW_SOURCE.replace("      - 'v*beta*'", "      - 'v*'")).join('\n'))
       .toContain('unsafe non-beta tag trigger');
 
-    expect(checkWorkflow(WORKFLOW_SOURCE.replace('name: npm-beta', 'name: other')).join('\n'))
+    expect(checkPublishWorkflow(PUBLISH_WORKFLOW_SOURCE.replace('name: npm-beta', 'name: other')).join('\n'))
       .toContain('job environment must be "npm-beta"');
 
-    expect(checkWorkflow(WORKFLOW_SOURCE.replace('--tag beta', '--tag latest')).join('\n'))
+    expect(checkPublishWorkflow(PUBLISH_WORKFLOW_SOURCE.replace('  push:\n', '  workflow_dispatch:\n  push:\n')).join('\n'))
+      .toContain('must not expose workflow_dispatch');
+
+    expect(checkPublishWorkflow(PUBLISH_WORKFLOW_SOURCE.replace(`group: ${CONCURRENCY_GROUP}`, 'group: other')).join('\n'))
+      .toContain(`concurrency.group must be "${CONCURRENCY_GROUP}"`);
+
+    expect(checkPublishWorkflow(PUBLISH_WORKFLOW_SOURCE.replace('--tag beta', '--tag latest')).join('\n'))
       .toContain('must include --tag beta');
 
-    expect(checkWorkflow(WORKFLOW_SOURCE.replace('run: bun run typecheck', 'run: nod' + 'e ./scripts/typecheck.js')).join('\n'))
+    expect(checkPublishWorkflow(PUBLISH_WORKFLOW_SOURCE.replace('run: bun run typecheck', 'run: nod' + 'e ./scripts/typecheck.js')).join('\n'))
       .toContain('forbidden Node/npm binary');
 
-    expect(checkWorkflow(WORKFLOW_SOURCE.replace('--offline --dry-run', '--dry-run')).join('\n'))
+    expect(checkPublishWorkflow(PUBLISH_WORKFLOW_SOURCE.replace('--offline --dry-run', '--dry-run')).join('\n'))
       .toContain('dry-run step must include --offline');
 
-    expect(checkWorkflow(WORKFLOW_SOURCE.replace('NPM_CONFIG_TOKEN: dry-run-validation-placeholder', 'NPM_CONFIG_TOKEN: ${{ secrets.NPM_TOKEN }}')).join('\n'))
+    expect(checkPublishWorkflow(PUBLISH_WORKFLOW_SOURCE.replace('NPM_CONFIG_TOKEN: dry-run-validation-placeholder', 'NPM_CONFIG_TOKEN: ${{ secrets.NPM_TOKEN }}')).join('\n'))
       .toContain('dry-run step must use a placeholder token');
 
-    expect(checkWorkflow(WORKFLOW_SOURCE.replace(`run: ${PACK_DRYRUN_COMMAND}`, 'run: echo skipped')).join('\n'))
+    expect(checkPublishWorkflow(PUBLISH_WORKFLOW_SOURCE.replace(`run: ${PACK_DRYRUN_COMMAND}`, 'run: echo skipped')).join('\n'))
       .toContain('expected exactly 1 packaging dry-run step');
-    expect(checkWorkflow(WORKFLOW_SOURCE.replace('--out /tmp/velora-pack.json', '--out /tmp/other.json')).join('\n'))
+
+    expect(checkPublishWorkflow(PUBLISH_WORKFLOW_SOURCE.replace('--out /tmp/velora-pack.json', '--out /tmp/other.json')).join('\n'))
       .toContain('packaging step must run');
 
-    expect(checkWorkflow(WORKFLOW_SOURCE.replace('run: bun run scripts/publish-beta.ts', 'run: bun publish --no-env-file --filter "@doct-velora/*" --tag beta --access public')).join('\n'))
-      .toContain('must replace one all-at-once bun publish');
+    expect(checkPublishWorkflow(PUBLISH_WORKFLOW_SOURCE.replace(
+      `run: bun run ${RESUMABLE_PUBLISHER} --tag-ref "$GITHUB_REF"`,
+      'run: bun publish --no-env-file --filter "@doct-velora/*" --tag beta --access public',
+    )).join('\n')).toContain('must never call a direct all-at-once bun publish');
 
-    expect(checkWorkflow(WORKFLOW_SOURCE.replaceAll("if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')", 'if: always()')).join('\n'))
-      .toContain('workflow_dispatch is dry-run only');
+    expect(checkPublishWorkflow(PUBLISH_WORKFLOW_SOURCE.replace('NPM_CONFIG_TOKEN: ${{ secrets.NPM_TOKEN }}', 'NPM_CONFIG_TOKEN: dry-run-validation-placeholder')).join('\n'))
+      .toContain('real publish step must use secrets.NPM_TOKEN');
 
-    const workflowLines = WORKFLOW_SOURCE.split('\n');
-    const gateBlock = workflowLines.filter((_, i) =>
-      i >= workflowLines.findIndex((line) => line.startsWith('      - name: Verify release readiness')) &&
-      i < workflowLines.findIndex((line) => line.startsWith('      - name: Publish beta packages (resumable')),
-    ).join('\n');
-    expect(checkWorkflow(WORKFLOW_SOURCE.replace(gateBlock, '')).join('\n'))
-      .toContain('expected exactly 1 release readiness gate step');
-    expect(checkWorkflow(WORKFLOW_SOURCE.replace(
-      "if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')\n        run: bun run scripts/verify-release-readiness.ts",
-      'if: always()\n        run: bun run scripts/verify-release-readiness.ts',
-    )).join('\n')).toContain('release readiness gate must be restricted to tag pushes');
+    expect(checkPublishWorkflow(PUBLISH_WORKFLOW_SOURCE.replaceAll('--tag-ref', '--tagx')).join('\n'))
+      .toContain('real publish step must pass an explicit --tag-ref');
 
-    const gateStart = workflowLines.findIndex((line) => line.startsWith('      - name: Verify release readiness'));
-    const publishStepStart = workflowLines.findIndex((line) => line.startsWith('      - name: Publish beta packages (resumable'));
-    const gateAfterPublish = [
-      ...workflowLines.slice(0, gateStart),
-      ...workflowLines.slice(publishStepStart),
-      ...workflowLines.slice(gateStart, publishStepStart),
-    ];
-    expect(checkWorkflow(gateAfterPublish.join('\n')).join('\n'))
-      .toContain('release readiness gate, which must precede the real publish step');
+    expect(checkPublishWorkflow(PUBLISH_WORKFLOW_SOURCE.replace(
+      `        run: bun run scripts/verify-release-readiness.ts --tag-ref "$GITHUB_REF"\n`,
+      '',
+    )).join('\n')).toContain('expected exactly 1 release readiness gate step');
 
-    const lines = WORKFLOW_SOURCE.split('\n');
-    const dryRunStart = lines.findIndex((line) => line.startsWith('      - name: Publish dry-run'));
-    const realStart = lines.findIndex((line) => line.startsWith('      - name: Publish beta packages'));
-    const swappedLines = [
-      ...lines.slice(0, dryRunStart),
+    expect(checkPublishWorkflow(PUBLISH_WORKFLOW_SOURCE.replace(
+      "      - name: Verify release readiness (checklist evidence, explicit approval, tag/version/HEAD)\n        run: bun run scripts/verify-release-readiness.ts --tag-ref \"$GITHUB_REF\"\n",
+      "      - name: Verify release readiness (checklist evidence, explicit approval, tag/version/HEAD)\n        if: always()\n        run: bun run scripts/verify-release-readiness.ts --tag-ref \"$GITHUB_REF\"\n",
+    )).join('\n')).toContain('release readiness gate must not run on always()');
+
+    const lines = PUBLISH_WORKFLOW_SOURCE.split('\n');
+    const dryStart = lines.findIndex((line) => line.includes('Publish dry-run (all packages'));
+    const realStart = lines.findIndex((line) => line.includes('Publish beta packages (resumable'));
+    const packStart = lines.findIndex((line) => line.includes('Packaging dry-run and consumer smoke'));
+    const swapped = [
+      ...lines.slice(0, packStart),
+      ...lines.slice(dryStart, realStart),
+      ...lines.slice(packStart, dryStart),
       ...lines.slice(realStart),
-      ...lines.slice(dryRunStart, realStart),
     ];
-    expect(checkWorkflow(swappedLines.join('\n')).join('\n'))
+    expect(checkPublishWorkflow(swapped.join('\n')).join('\n'))
       .toContain('packaging dry-run must precede the offline Bun dry-run');
   });
 
-  it('enforces Bun-only and resumable registry guardrails on the publisher script', () => {
+  it('validates the Release Beta workflow guardrails, dry-run isolation and fail-closed order', () => {
+    expect(checkReleaseWorkflow(RELEASE_WORKFLOW_SOURCE)).toEqual([]);
+
+    const mutated = (from: string, to: string, replaceAll = false): string[] => {
+      const source = replaceAll ? RELEASE_WORKFLOW_SOURCE.replaceAll(from, to) : RELEASE_WORKFLOW_SOURCE.replace(from, to);
+      expect(source).not.toBe(RELEASE_WORKFLOW_SOURCE);
+      return checkReleaseWorkflow(source);
+    };
+
+    expect(mutated('        default: false', '        default: true').join('\n'))
+      .toContain('dry_run input must default to false');
+    expect(mutated('        type: boolean', '        type: string').join('\n'))
+      .toContain('dry_run input must be boolean');
+    expect(mutated('on:\n  workflow_dispatch:', 'on:\n  push:').join('\n'))
+      .toContain('must not trigger on push');
+    expect(mutated('on:\n  workflow_dispatch:', 'on:\n  workflow_dispatch:\n  push:').join('\n'))
+      .toContain('must not trigger on push');
+    expect(mutated('if: ${{ inputs.dry_run }}', 'if: ${{ !inputs.dry_run }}').join('\n'))
+      .toContain('dry-run job must run only when inputs.dry_run is true');
+    expect(mutated('if: ${{ !inputs.dry_run }}', 'if: ${{ inputs.dry_run }}').join('\n'))
+      .toContain('release job must run only when inputs.dry_run is false');
+    expect(mutated(`group: ${CONCURRENCY_GROUP}`, 'group: other').join('\n'))
+      .toContain(`concurrency.group must be "${CONCURRENCY_GROUP}"`);
+    expect(mutated('      contents: write\n      actions: read', '      contents: read\n      actions: read').join('\n'))
+      .toContain('release job permissions.contents must be "write"');
+    expect(mutated('      contents: write\n      actions: read', '      contents: write\n      actions: read\n      issues: write').join('\n'))
+      .toContain('release job permissions must be minimal');
+    expect(mutated('    if: ${{ inputs.dry_run }}\n    runs-on: ubuntu-latest\n    timeout-minutes: 25\n    permissions:', '    if: ${{ inputs.dry_run }}\n    runs-on: ubuntu-latest\n    timeout-minutes: 25\n    environment:\n      name: npm-beta\n    permissions:').join('\n'))
+      .toContain('dry-run job must not use the npm-beta environment');
+    expect(mutated('      - name: Dry-run summary', '      - name: Publish (bad)\n        run: bun run scripts/publish-beta.ts\n\n      - name: Dry-run summary').join('\n'))
+      .toContain('release dry-run job must not run scripts/publish-beta.ts');
+    expect(mutated('continue-on-error: true', 'continue-on-error: false').join('\n'))
+      .toContain('release dry-run policy preview must be informational');
+    expect(mutated('scripts/prepare-release.ts --apply --dry-run', 'scripts/prepare-release.ts --apply').join('\n'))
+      .toContain('release dry-run job prepare-release step must include --dry-run');
+    expect(mutated('scripts/prepare-release.ts --apply\n', 'scripts/prepare-release.ts --apply --dry-run\n').join('\n'))
+      .toContain('release job prepare-release step must not be a dry-run');
+    expect(mutated('bun run scripts/commit-release.ts', 'bun run scripts/commit-release.ts --dry-run').join('\n'))
+      .toContain('commit-release step must not be a dry-run');
+    expect(mutated('--tag-ref "refs/tags/${{ steps.plan.outputs.tag }}"', '--tagx "refs/tags/${{ steps.plan.outputs.tag }}"', true).join('\n'))
+      .toContain('publish step must pass --tag-ref');
+    expect(mutated('NPM_CONFIG_TOKEN: ${{ secrets.NPM_TOKEN }}', 'NPM_CONFIG_TOKEN: dry-run-validation-placeholder').join('\n'))
+      .toContain('real publish step must use secrets.NPM_TOKEN');
+    expect(mutated('        run: bun run scripts/publish-beta.ts --tag-ref "refs/tags/${{ steps.plan.outputs.tag }}"\n', '        run: bun publish --no-env-file --tag beta --access public\n').join('\n'))
+      .toContain('release job must not call a direct real bun publish');
+    expect(mutated('      - name: Create GitHub Pre-release with generated release notes (only after npm verification)\n', '      - name: Create GitHub Pre-release with generated release notes (only after npm verification)\n        if: always()\n').join('\n'))
+      .toContain('GitHub Release must only be created on success');
+    expect(mutated('run: bun run lint', 'run: echo skipped', true).join('\n'))
+      .toContain('must run lint exactly once');
+    expect(mutated(
+      'run: bun publish --no-env-file --offline --dry-run --filter "@doct-velora/*" --tag beta --access public',
+      'run: bun publish --no-env-file --offline --dry-run --filter "@doct-velora/*" --tag latest --access public',
+    ).join('\n'))
+      .toContain('dry-run step must include --tag beta');
+    expect(mutated('          if [ "${GITHUB_REF_NAME}" != "main" ]; then', '          if [ "${GITHUB_REF_NAME}" = "nope" ]; then').join('\n'))
+      .toContain('refuse to release from a branch other than main');
+    expect(mutated('          GITHUB_TOKEN: ${{ github.token }}\n', '', true).join('\n'))
+      .toContain('record-release-approval step must receive GITHUB_TOKEN');
+    expect(mutated('      - name: Record release approval from GitHub Environment npm-beta', '      - name: Record release approval from GitHub Environment npm-beta\n        if: always()').join('\n'))
+      .toContain('record-release-approval must not run on always()');
+    expect(mutated('      - name: Verify release readiness (pre-publish gate, approval bound to version/tag/hash)\n        run: bun run scripts/verify-release-readiness.ts\n', '').join('\n'))
+      .toContain('expected exactly 1 pre-commit readiness gate');
+    expect(mutated('      - name: Verify release readiness against pushed tag and HEAD\n        run: bun run scripts/verify-release-readiness.ts --tag-ref "refs/tags/${{ steps.plan.outputs.tag }}"\n', '').join('\n'))
+      .toContain('expected exactly 1 tag-bound readiness gate');
+    expect(mutated('run: bun run scripts/verify-post-publish.ts', 'run: echo skipped').join('\n'))
+      .toContain('expected exactly 1 verify-post-publish step');
+    expect(mutated('run: bun run scripts/create-github-release.ts', 'run: echo skipped').join('\n'))
+      .toContain('expected exactly 1 create-github-release step');
+    expect(mutated('run: bun run scripts/record-release-approval.ts', 'run: echo skipped').join('\n'))
+      .toContain('expected exactly 1 record-release-approval step');
+    expect(mutated('actions: read', 'actions: write').join('\n'))
+      .toContain('release job permissions.actions must be "read"');
+  });
+
+  it('enforces Bun-only, tag-immutability and dist-tag guardrails on automation scripts', () => {
     expect(checkPublisherScript(PUBLISHER_SOURCE)).toEqual([]);
     expect(checkPublisherScript(
       `${PUBLISHER_SOURCE}\n ${'nod'}e publish\n`,
@@ -276,6 +385,21 @@ describe('beta publish configuration validator', () => {
     expect(checkPublisherScript(
       PUBLISHER_SOURCE.replace('requireTagRef: true', 'requireTagRef: false'),
     ).join('\n')).toContain('publisher guard must use the shared readiness verifier');
+    expect(checkPublisherScript(
+      PUBLISHER_SOURCE.replaceAll('--tag-ref', '--tagx'),
+    ).join('\n')).toContain('publisher must include --tag-ref');
+    expect(checkPublisherScript(
+      PUBLISHER_SOURCE.replaceAll('RELEASE_TAG_REF', 'OTHER_REF'),
+    ).join('\n')).toContain('publisher must include RELEASE_TAG_REF');
+    expect(checkPublisherScript(
+      PUBLISHER_SOURCE.replaceAll('checkRegistryDistTags', 'skipDistTags'),
+    ).join('\n')).toContain('publisher must include checkRegistryDistTags');
+    expect(checkPublisherScript(
+      PUBLISHER_SOURCE.replaceAll('dist-tag guard failed', 'continue-anyway'),
+    ).join('\n')).toContain('publisher must include dist-tag guard failed');
+    expect(checkPublisherScript(
+      PUBLISHER_SOURCE.replaceAll('expectedLatest', 'latestIgnored'),
+    ).join('\n')).toContain('publisher must include expectedLatest');
   });
 
   it('enforces fail-closed guardrails on the shared readiness gate script', () => {
@@ -294,6 +418,43 @@ describe('beta publish configuration validator', () => {
       .toContain('must parse pre-publish evidence and post-publish audit sections separately');
     expect(checkReadinessScript(READINESS_SOURCE.replace("'docs/guide/release-approval.json'", "'/tmp/other.json'")).join('\n'))
       .toContain('must bind to the canonical guide and approval record paths');
+    expect(checkReadinessScript(READINESS_SOURCE.replaceAll('policyOnly', 'previewOnly')).join('\n'))
+      .toContain('must include policyOnly');
+  });
+
+  it('enforces release automation script guardrails', () => {
+    expect(checkReleaseAutomationScripts(AUTOMATION_SOURCES)).toEqual([]);
+    expect(checkReleaseAutomationScripts({
+      ...AUTOMATION_SOURCES,
+      'scripts/prepare-release.ts': `${AUTOMATION_SOURCES['scripts/prepare-release.ts']}\n  git push origin main\n`,
+    }).join('\n')).toContain('release preparation must not perform git push');
+    expect(checkReleaseAutomationScripts({
+      ...AUTOMATION_SOURCES,
+      'scripts/commit-release.ts': AUTOMATION_SOURCES['scripts/commit-release.ts'].replace("['tag', options.tag]", "['tag', '-f', options.tag]"),
+    }).join('\n')).toContain('commit/tag helper must create the tag without -f/--force');
+    expect(checkReleaseAutomationScripts({
+      ...AUTOMATION_SOURCES,
+      'scripts/commit-release.ts': AUTOMATION_SOURCES['scripts/commit-release.ts'].replaceAll('refusing to move existing tag', 'moving existing tag'),
+    }).join('\n')).toContain('refusing to move existing tag');
+    expect(checkReleaseAutomationScripts({
+      ...AUTOMATION_SOURCES,
+      'scripts/record-release-approval.ts': AUTOMATION_SOURCES['scripts/record-release-approval.ts'].replaceAll('GITHUB_ACTIONS', 'CI_FLAG'),
+    }).join('\n')).toContain('must include GITHUB_ACTIONS');
+    expect(checkReleaseAutomationScripts({
+      ...AUTOMATION_SOURCES,
+      'scripts/create-github-release.ts': AUTOMATION_SOURCES['scripts/create-github-release.ts'].replaceAll('generate-notes', 'notes'),
+    }).join('\n')).toContain('must include generate-notes');
+    expect(checkReleaseAutomationScripts({
+      ...AUTOMATION_SOURCES,
+      'scripts/create-github-release.ts': AUTOMATION_SOURCES['scripts/create-github-release.ts'].replace(
+        "make_latest: isBeta ? 'false' : 'true'",
+        "make_latest: 'true'",
+      ),
+    }).join('\n')).toContain('make_latest false for beta prereleases');
+    expect(checkReleaseAutomationScripts({
+      ...AUTOMATION_SOURCES,
+      'scripts/release-version.ts': AUTOMATION_SOURCES['scripts/release-version.ts'].replaceAll('stableAtMaxBase', 'stableIgnored'),
+    }).join('\n')).toContain('distinguish a stable base from beta increments');
   });
 
   it('parses dry-run output strictly and rejects skips or wrong order', () => {

@@ -23,8 +23,10 @@
  * external stable-only rows are optional for beta (truthful statuses preserved)
  * and required PASS for stable. Post-publish audit rows are parsed separately
  * and reported without affecting the pre-publish gate or its hash.
- * Offline dry-run and `workflow_dispatch` do not call this gate, so they stay
- * usable while the release is unapproved.
+ * Offline dry-run, the automated dry-run job and `workflow_dispatch` preview do
+ * not open the real publish gate, so they stay usable while the release is
+ * unapproved. `--policy-only` evaluates only the tier/checklist/evidence policy
+ * for those preview paths and never authorizes a publish on its own.
  *
  * No real credentials, no network calls, no `node` binary.
  */
@@ -354,10 +356,18 @@ export interface ReadinessOptions {
   tagRef?: string;
   requireTagRef?: boolean;
   resolveGitCommit?: (ref: string) => Promise<string | null>;
+  /**
+   * Preview-only mode used by the Release Beta dry-run job: evaluate tier,
+   * checklist and pre-publish evidence (and report post-publish audit), but do
+   * NOT evaluate the per-release approval record or the tag binding. A real
+   * release always uses the full fail-closed gate.
+   */
+  policyOnly?: boolean;
 }
 
 export interface ReadinessResult {
   pass: boolean;
+  mode: 'full' | 'policy-only';
   releaseVersion: string;
   expectedTag: string;
   releaseTier: ReleaseTier | null;
@@ -369,7 +379,7 @@ export interface ReadinessResult {
     tier: 'pass' | 'fail';
     checklist: 'pass' | 'fail';
     evidence: 'pass' | 'fail';
-    approval: 'pass' | 'fail';
+    approval: 'pass' | 'fail' | 'not-applicable';
     tagConsistency: 'pass' | 'fail' | 'not-applicable';
     postPublishAudit: 'pass' | 'fail';
   };
@@ -379,7 +389,7 @@ export interface ReadinessResult {
 
 /** Fail-closed shared gate used by the tag workflow step and the direct publisher. */
 export async function verifyReleaseReadiness(options: ReadinessOptions): Promise<ReadinessResult> {
-  const { root, tagRef, requireTagRef = false } = options;
+  const { root, tagRef, requireTagRef = false, policyOnly = false } = options;
   const releaseVersion = deriveExpectedVersion(root);
   const expectedTag = `v${releaseVersion}`;
   const releaseTier = deriveReleaseTier(releaseVersion);
@@ -392,25 +402,28 @@ export async function verifyReleaseReadiness(options: ReadinessOptions): Promise
   const checklistFailuresOnly = checklistFailures.filter((f) => f.startsWith('checklist:'));
   const evidenceFailures = checklistFailures.filter((f) => f.startsWith('evidence:'));
 
-  let approvalRecord: ReleaseApprovalRecord | null = null;
-  try {
-    const parsed: unknown = JSON.parse(readFileSync(join(root, APPROVAL_RECORD), 'utf8'));
-    approvalRecord = parsed && typeof parsed === 'object' && !Array.isArray(parsed)
-      ? parsed as ReleaseApprovalRecord
-      : null;
-  } catch (error) {
-    checklistFailures.push(`approval: cannot read valid JSON from ${APPROVAL_RECORD}: ${error instanceof Error ? error.message : String(error)}`);
+  let combinedApprovalFailures: string[] = [];
+  if (!policyOnly) {
+    let approvalRecord: ReleaseApprovalRecord | null = null;
+    try {
+      const parsed: unknown = JSON.parse(readFileSync(join(root, APPROVAL_RECORD), 'utf8'));
+      approvalRecord = parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+        ? parsed as ReleaseApprovalRecord
+        : null;
+    } catch (error) {
+      checklistFailures.push(`approval: cannot read valid JSON from ${APPROVAL_RECORD}: ${error instanceof Error ? error.message : String(error)}`);
+    }
+    const approvalFailures = approvalRecord
+      ? checkApproval(approvalRecord, checklistSha256, releaseVersion, expectedTag, releaseTier)
+      : [`approval: ${APPROVAL_RECORD} must contain a JSON object`];
+    // Preserve read/parse failure alongside schema failures.
+    const parseApprovalFailure = checklistFailures.filter((f) => f.startsWith('approval:'));
+    combinedApprovalFailures = [...parseApprovalFailure, ...approvalFailures];
   }
-  const approvalFailures = approvalRecord
-    ? checkApproval(approvalRecord, checklistSha256, releaseVersion, expectedTag, releaseTier)
-    : [`approval: ${APPROVAL_RECORD} must contain a JSON object`];
-  // Preserve read/parse failure alongside schema failures.
-  const parseApprovalFailure = checklistFailures.filter((f) => f.startsWith('approval:'));
-  const combinedApprovalFailures = [...parseApprovalFailure, ...approvalFailures];
 
   const failures = [...tierFailures, ...checklistFailuresOnly, ...evidenceFailures, ...combinedApprovalFailures];
   const tagFailures: string[] = [];
-  if (tagRef !== undefined || requireTagRef) {
+  if (!policyOnly && (tagRef !== undefined || requireTagRef)) {
     if (!tagRef || !tagRef.startsWith('refs/tags/v')) {
       tagFailures.push(`tag: real publish requires a tag push ref, got ${tagRef ?? '<missing>'}`);
     } else if (tagRef !== `refs/tags/${expectedTag}`) {
@@ -434,6 +447,7 @@ export async function verifyReleaseReadiness(options: ReadinessOptions): Promise
 
   return {
     pass: failures.length === 0,
+    mode: policyOnly ? 'policy-only' : 'full',
     releaseVersion,
     expectedTag,
     releaseTier,
@@ -445,8 +459,10 @@ export async function verifyReleaseReadiness(options: ReadinessOptions): Promise
       tier: tierFailures.length === 0 ? 'pass' : 'fail',
       checklist: checklistFailuresOnly.length === 0 ? 'pass' : 'fail',
       evidence: evidenceFailures.length === 0 ? 'pass' : 'fail',
-      approval: combinedApprovalFailures.length === 0 ? 'pass' : 'fail',
-      tagConsistency: tagFailures.length > 0
+      approval: policyOnly ? 'not-applicable' : (combinedApprovalFailures.length === 0 ? 'pass' : 'fail'),
+      tagConsistency: policyOnly
+        ? 'not-applicable'
+        : tagFailures.length > 0
         ? 'fail'
         : (tagRef !== undefined || requireTagRef ? 'pass' : 'not-applicable'),
       postPublishAudit: postPublishAudit.length === 0 ? 'pass' : 'fail',
@@ -458,13 +474,37 @@ export async function verifyReleaseReadiness(options: ReadinessOptions): Promise
 
 async function main(): Promise<void> {
   const root = resolve(import.meta.dir, '..');
-  const tagRef = process.env['GITHUB_REF'];
+  const argv = process.argv.slice(2);
+  const policyOnly = argv.includes('--policy-only');
+  let explicitTagRef: string | undefined;
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i]!;
+    if (arg === '--tag-ref') {
+      explicitTagRef = argv[i + 1];
+    } else if (arg.startsWith('--tag-ref=')) {
+      explicitTagRef = arg.slice('--tag-ref='.length);
+    } else if (arg === '--root') {
+      // handled below
+      i += 1;
+    } else if (arg.startsWith('--root=')) {
+      // handled below
+    }
+  }
+  let resolvedRoot = root;
+  const rootArg = argv.indexOf('--root');
+  const rootEq = argv.find((arg) => arg.startsWith('--root='));
+  if (rootArg >= 0 && argv[rootArg + 1]) resolvedRoot = resolve(argv[rootArg + 1]!);
+  else if (rootEq) resolvedRoot = resolve(rootEq.slice('--root='.length));
+  const envTagRef = process.env['GITHUB_REF'];
+  const tagRef = explicitTagRef ?? (envTagRef?.startsWith('refs/tags/v') ? envTagRef : undefined);
   const result = await verifyReleaseReadiness({
-    root,
-    tagRef: tagRef?.startsWith('refs/tags/v') ? tagRef : undefined,
+    root: resolvedRoot,
+    tagRef,
+    policyOnly,
   });
   console.log(JSON.stringify({
     bunVersion: Bun.version,
+    mode: result.mode,
     releaseVersion: result.releaseVersion,
     expectedTag: result.expectedTag,
     releaseTier: result.releaseTier,

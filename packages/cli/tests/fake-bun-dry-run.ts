@@ -45,7 +45,7 @@ export interface FakeBunDryRun {
 
 export function createFakeBunDryRun(): FakeBunDryRun {
   const dir = mkdtempSync(join(tmpdir(), 'velora-fake-bun-'));
-  const executable = join(dir, 'fake-bun.ts');
+  const executable = process.platform === 'win32' ? join(dir, 'fake-bun.cmd') : join(dir, 'fake-bun');
   const preload = join(dir, 'preload.ts');
   const record = join(dir, 'invocation.json');
 
@@ -82,7 +82,15 @@ export function createFakeBunDryRun(): FakeBunDryRun {
     '',
   ].join('\n');
 
-  writeFileSync(executable, fakeBunSource);
+  // Windows `uv_spawn` rejects shebang scripts with EFTYPE; launch Bun with the script path.
+  // On POSIX the executable itself is the Bun-shebang script.
+  const script = join(dir, 'fake-bun.ts');
+  writeFileSync(script, fakeBunSource);
+  if (process.platform === 'win32') {
+    writeFileSync(executable, `@echo off\r\n"${process.execPath}" "${script}" %*\r\n`);
+  } else {
+    writeFileSync(executable, fakeBunSource);
+  }
   chmodSync(executable, 0o755);
   writeFileSync(
     preload,

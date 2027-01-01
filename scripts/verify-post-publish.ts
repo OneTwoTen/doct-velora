@@ -8,7 +8,8 @@
  *
  * Flow (fail closed on the first error):
  *  1. For all four @doct-velora packages in dependency order:
- *     - GET packument, assert `dist-tags.beta === <version>` and version exists
+ *     - GET packument, assert `dist-tags.beta === <version>`, `dist-tags.latest !== <version>`
+ *       (and optional pre-publish `latest` snapshot unchanged), and version exists
  *     - GET exact version manifest, assert name/version/dist.tarball/integrity
  *     - bounded retry for npm registry propagation (404/429/5xx/network)
  *  2. Fetch each tarball, verify dist integrity, parse tar.gz entries, assert
@@ -131,10 +132,15 @@ export interface PostPublishDeps {
   readonly log?: (line: string) => void;
 }
 
+export interface PostPublishVerifyOptions extends PostPublishDeps {
+  readonly expectedLatest?: Record<string, string | null>;
+}
+
 export interface RegistryMetadata {
   readonly name: string;
   readonly version: string;
   readonly betaTag: string;
+  readonly latestTag: string | null;
   readonly tarball: string;
   readonly integrity: string | null;
   readonly shasum: string | null;
@@ -179,6 +185,7 @@ export interface PackagePostPublishResult {
   readonly name: string;
   readonly version: string;
   readonly betaTag: string;
+  readonly latestTag: string | null;
   readonly tarball: string;
   readonly integrityAlgorithm: string | null;
   readonly entryCount: number;
@@ -364,7 +371,7 @@ function parseJsonObject(bytes: Uint8Array, label: string): Record<string, unkno
 export async function verifyRegistryMetadata(
   name: string,
   version: string,
-  deps: PostPublishDeps = {},
+  deps: PostPublishVerifyOptions = {},
 ): Promise<RegistryMetadata> {
   const registryBase = deps.registryBase ?? REGISTRY_BASE;
   const expectedHost = new URL(registryBase).host;
@@ -385,6 +392,26 @@ export async function verifyRegistryMetadata(
       `${name} beta dist-tag ${String(betaTag ?? '<missing>')} != ${version} (fail closed)`,
       packumentResponse.attempts,
     );
+  }
+  const tagsRecord = distTags !== null && typeof distTags === 'object'
+    ? (distTags as Record<string, unknown>)
+    : {};
+  const rawLatest = tagsRecord['latest'];
+  const latestTag = typeof rawLatest === 'string' ? rawLatest : null;
+  if (latestTag === version) {
+    throw new PostPublishError(
+      `${name} latest dist-tag must not point at beta version ${version} (fail closed)`,
+      packumentResponse.attempts,
+    );
+  }
+  if (deps.expectedLatest && Object.prototype.hasOwnProperty.call(deps.expectedLatest, name)) {
+    const expectedLatest = deps.expectedLatest[name] ?? null;
+    if (latestTag !== expectedLatest) {
+      throw new PostPublishError(
+        `${name} latest dist-tag changed from ${expectedLatest ?? '<missing>'} to ${latestTag ?? '<missing>'} (fail closed)`,
+        packumentResponse.attempts,
+      );
+    }
   }
   const versions = packument['versions'];
   if (versions === null || typeof versions !== 'object' || !(version in (versions as object))) {
@@ -429,6 +456,7 @@ export async function verifyRegistryMetadata(
     name,
     version,
     betaTag,
+    latestTag,
     tarball,
     integrity,
     shasum,
@@ -699,8 +727,9 @@ export async function runCleanCliSmoke(
 /** Full post-publish verification for all four packages plus the versioned CLI smoke. */
 export async function verifyPostPublishRelease(
   version: string,
-  deps: PostPublishDeps = {},
+  options: PostPublishVerifyOptions | PostPublishDeps = {},
 ): Promise<PostPublishSummary> {
+  const deps: PostPublishVerifyOptions = options;
   const registry = deps.registryBase ?? REGISTRY_BASE;
   const packages: PackagePostPublishResult[] = [];
   const failures: string[] = [];
@@ -729,6 +758,7 @@ export async function verifyPostPublishRelease(
         name: pkg.name,
         version,
         betaTag: meta.betaTag,
+        latestTag: meta.latestTag,
         tarball: meta.tarball,
         integrityAlgorithm: tarball.integrityAlgorithm,
         entryCount: tarball.entryCount,
@@ -761,7 +791,7 @@ function dryRunSummary(version: string): Record<string, unknown> {
     registry: REGISTRY_BASE,
     tag: EXPECTED_TAG,
     plannedChecks: [
-      ...PACKAGE_ORDER.map((pkg) => `registry metadata + beta dist-tag + tarball: ${pkg.name}@${version}`),
+      ...PACKAGE_ORDER.map((pkg) => `registry metadata + beta/unchanged latest dist-tags + tarball: ${pkg.name}@${version}`),
       `clean temp Bun CLI smoke: ${cliSmokeCommand(version)}`,
     ],
     publishAttempted: false,
