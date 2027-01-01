@@ -58,11 +58,32 @@ export type DistTagCheck =
   | { status: 'ok'; tags: RegistryDistTags }
   | { status: 'error'; detail: string };
 
+export interface DistTagRetryPolicy {
+  maxAttempts: number;
+  baseDelayMs: number;
+  maxDelayMs: number;
+  maxElapsedMs: number;
+}
+
+/**
+ * npm packument `dist-tags` can lag behind the version manifest right after a
+ * publish. Poll long enough to absorb normal registry propagation while still
+ * failing closed if `beta` never converges (4 minutes worst case).
+ */
+export const DEFAULT_DIST_TAG_RETRY_POLICY: DistTagRetryPolicy = {
+  maxAttempts: 24,
+  baseDelayMs: 2_000,
+  maxDelayMs: 10_000,
+  maxElapsedMs: 240_000,
+};
+
 export interface PublisherDeps {
   gate: () => Promise<PublisherGateResult> | PublisherGateResult;
   checkVersion: (name: string, version: string) => Promise<RegistryCheck>;
   publishOne: (name: string, version: string) => Promise<void>;
   getDistTags?: (name: string) => Promise<DistTagCheck>;
+  sleep?: (ms: number) => Promise<void>;
+  distTagRetry?: DistTagRetryPolicy;
   verifyPostPublish?: (
     version: string,
     context?: { expectedLatest: Record<string, string | null> },
@@ -338,32 +359,61 @@ export async function runResumablePublish(
   }
   log(`all ${targets.length} packages resolved (published or already present)`);
   if (deps.getDistTags && distTagSnapshot) {
-    const after: Record<string, RegistryDistTags> = {};
-    for (const target of targets) {
-      const check = await deps.getDistTags(target.name);
-      if (check.status !== 'ok') {
-        const error = `dist-tag guard failed (fail closed): could not re-read ${target.name}: ${check.detail}`;
-        log(error);
-        return summary(false, error);
+    const policy = deps.distTagRetry ?? DEFAULT_DIST_TAG_RETRY_POLICY;
+    const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
+    const startedAt = Date.now();
+    let delay = policy.baseDelayMs;
+    let after: Record<string, RegistryDistTags> | undefined;
+    let lastError = 'dist-tag guard failed (fail closed): dist-tag propagation retry budget exhausted';
+
+    for (let attempt = 1; attempt <= policy.maxAttempts; attempt += 1) {
+      const current: Record<string, RegistryDistTags> = {};
+      let betaMismatch: string | undefined;
+      let hardError: string | undefined;
+      for (const target of targets) {
+        const check = await deps.getDistTags(target.name);
+        if (check.status !== 'ok') {
+          hardError = `dist-tag guard failed (fail closed): could not re-read ${target.name}: ${check.detail}`;
+          break;
+        }
+        current[target.name] = check.tags;
+        if (check.tags.beta !== version) {
+          betaMismatch = `dist-tag guard failed (fail closed): ${target.name} beta dist-tag ${check.tags.beta ?? '<missing>'} != ${version}`;
+          break;
+        }
+        const expected = expectedLatest[target.name] ?? null;
+        const actualLatest = check.tags.latest ?? null;
+        if (actualLatest === version) {
+          hardError = `dist-tag guard failed (fail closed): ${target.name} latest dist-tag must never point at beta version ${version}`;
+          break;
+        }
+        if (actualLatest !== expected) {
+          hardError = `dist-tag guard failed (fail closed): ${target.name} latest dist-tag changed from ${expected ?? '<missing>'} to ${actualLatest ?? '<missing>'}`;
+          break;
+        }
       }
-      after[target.name] = check.tags;
-      const expected = expectedLatest[target.name] ?? null;
-      const actualLatest = check.tags.latest ?? null;
-      if (check.tags.beta !== version) {
-        const error = `dist-tag guard failed (fail closed): ${target.name} beta dist-tag ${check.tags.beta ?? '<missing>'} != ${version}`;
-        log(error);
-        return summary(false, error);
+      if (hardError) {
+        log(hardError);
+        return summary(false, hardError);
       }
-      if (actualLatest === version) {
-        const error = `dist-tag guard failed (fail closed): ${target.name} latest dist-tag must never point at beta version ${version}`;
-        log(error);
-        return summary(false, error);
+      if (betaMismatch) {
+        lastError = betaMismatch;
+        const elapsed = Date.now() - startedAt;
+        if (attempt < policy.maxAttempts && elapsed + delay <= policy.maxElapsedMs) {
+          log(`dist-tag propagation pending (${betaMismatch}); retrying in ${delay}ms (attempt ${attempt}/${policy.maxAttempts})`);
+          await sleep(delay);
+          delay = Math.min(delay * 2, policy.maxDelayMs);
+          continue;
+        }
+        log(betaMismatch);
+        return summary(false, betaMismatch);
       }
-      if (actualLatest !== expected) {
-        const error = `dist-tag guard failed (fail closed): ${target.name} latest dist-tag changed from ${expected ?? '<missing>'} to ${actualLatest ?? '<missing>'}`;
-        log(error);
-        return summary(false, error);
-      }
+      after = current;
+      break;
+    }
+    if (!after) {
+      log(lastError);
+      return summary(false, lastError);
     }
     distTagSnapshot = { ...distTagSnapshot, after };
   }

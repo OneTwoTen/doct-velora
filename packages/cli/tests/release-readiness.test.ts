@@ -311,16 +311,22 @@ describe('release readiness gate (pre-publish)', () => {
     const record = JSON.parse(readFileSync(join(ROOT, APPROVAL_RECORD), 'utf8')) as ReleaseApprovalRecord;
     expect(record.approvalVersion).toBe(APPROVAL_VERSION);
     expect(record.releaseTier).toBe('beta');
-    if (record.approved === true) {
-      // Once the repository carries an approved record it must be bound to the
-      // current manifest version, tag and checklist hash (a stale record after a
-      // manual bump is a genuine failure the gate must report).
+    if (record.approved === true && record.releaseVersion === VERSION) {
+      // Approved record for the current manifest version: bound to version, tag
+      // and checklist hash.
       expect(record.releaseVersion).toBe(VERSION);
       expect(record.tag).toBe(EXPECTED_TAG);
       expect(record.checklistSha256).toBe(result.checklistSha256);
       expect(checkApproval(record, result.checklistSha256, VERSION, EXPECTED_TAG, 'beta')).toEqual([]);
       expect(result.checks.approval).toBe('pass');
       expect(result.postPublishAudit).toEqual([]);
+    } else if (record.approved === true) {
+      // In-progress release: the workspace has been bumped to the next beta while
+      // the committed approval still belongs to the previous release. The full
+      // gate must fail closed until the new Environment approval regenerates it.
+      expect(result.pass).toBe(false);
+      expect(result.checks.approval).toBe('fail');
+      expect(result.failures.join('\n')).toContain('releaseVersion');
     } else {
       expect(result.pass).toBe(false);
       expect(result.checks.approval).toBe('fail');
@@ -452,7 +458,7 @@ describe('release readiness gate (pre-publish)', () => {
         postPublishAudit: 'pass',
       });
       expect(result.checklistSha256).toBe(fixture.sha256);
-      expect(parseChecklist(fixture.guide).postPublishEvidence[0]!.status).toBe('NOT RUN');
+      expect(parseChecklist(fixture.guide).postPublishEvidence[0]!.id).toBe('real-npm-publish');
 
       // Editing a stable-only status still changes the hash and invalidates approval.
       const tampered = fixture.guide.replace(

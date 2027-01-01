@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import {
@@ -70,6 +70,8 @@ function makeDeps(options: {
       },
     } : {}),
     ...(options.verifyPostPublish ? { verifyPostPublish: options.verifyPostPublish } : {}),
+    sleep: async () => {},
+    distTagRetry: { maxAttempts: 2, baseDelayMs: 1, maxDelayMs: 1, maxElapsedMs: 1000 },
     log: () => {},
   };
 }
@@ -226,6 +228,30 @@ describe('registry dist-tag snapshot and guard', () => {
     ]);
   });
 
+  it('retries while npm packument dist-tags propagate after publish', async () => {
+    let calls = 0;
+    let afterRound = -1;
+    const getDistTags = async (name: string): Promise<DistTagCheck> => {
+      calls += 1;
+      if (calls <= TARGETS.length) {
+        return { status: 'ok', tags: { latest: PREVIOUS_LATEST, beta: PREVIOUS_LATEST } };
+      }
+      if (name === TARGETS[0]!.name) afterRound += 1;
+      return afterRound === 0
+        ? { status: 'ok', tags: { latest: PREVIOUS_LATEST, beta: PREVIOUS_LATEST } }
+        : { status: 'ok', tags: { latest: PREVIOUS_LATEST, beta: VERSION } };
+    };
+    const deps = makeDeps({ getDistTags });
+    deps.distTagRetry = { maxAttempts: 5, baseDelayMs: 1, maxDelayMs: 2, maxElapsedMs: 1000 };
+    let slept = 0;
+    deps.sleep = async () => { slept += 1; };
+    const result = await runResumablePublish(TARGETS, deps);
+    expect(result.pass).toBe(true);
+    expect(slept).toBe(1);
+    expect(deps.published).toEqual(TARGETS.map((t) => `${t.name}@${t.version}`));
+    expect(result.distTags?.after?.['@doct-velora/core']).toEqual({ latest: PREVIOUS_LATEST, beta: VERSION });
+  });
+
   it('fails closed when latest changes to another version or beta dist-tag is wrong', async () => {
     for (const scenario of [
       { after: () => ({ latest: '0.0.1-beta.99', beta: VERSION }), message: 'latest dist-tag changed' },
@@ -341,8 +367,23 @@ describe('resumable beta publisher', () => {
     expect(deps.events).toEqual([]);
 
     const liveGate = await checkReleaseReadinessGate(ROOT, `refs/tags/v${VERSION}`);
-    expect(liveGate.pass).toBe(false);
-    expect(liveGate.failures?.join('\n')).toContain('approved:true');
+    const approval = JSON.parse(readFileSync(join(ROOT, 'docs/guide/release-approval.json'), 'utf8')) as {
+      approved?: unknown;
+      releaseVersion?: unknown;
+    };
+    if (approval.approved === true && approval.releaseVersion === VERSION) {
+      // Current release is approved; the live gate may pass (or fail only on
+      // policy evidence), never on the approval binding itself.
+      expect(liveGate.failures?.join('\n') ?? '').not.toContain('approved:true');
+      expect(liveGate.failures?.join('\n') ?? '').not.toContain('releaseVersion');
+    } else if (approval.approved === true) {
+      // In-progress bump: the committed approval belongs to the previous beta.
+      expect(liveGate.pass).toBe(false);
+      expect(liveGate.failures?.join('\n') ?? '').toContain('releaseVersion');
+    } else {
+      expect(liveGate.pass).toBe(false);
+      expect(liveGate.failures?.join('\n') ?? '').toContain('approved:true');
+    }
   });
 
   it('derives version from root package.json and builds exact registry URLs', () => {

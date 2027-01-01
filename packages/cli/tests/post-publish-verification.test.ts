@@ -310,6 +310,37 @@ describe('post-publish verification (P1)', () => {
     expect(meta.tarball).toBe(fixture.tarballUrl);
     expect(meta.integrity).toContain('sha512-');
 
+    // npm may serve a stale packument (old beta dist-tag) right after publish;
+    // poll until the tag matches before failing closed.
+    let packumentCalls = 0;
+    const baseFetch = registry.fetchImpl;
+    const stalePackument = {
+      ...fixture.packument,
+      'dist-tags': { beta: '0.0.1-beta.2', latest: '0.0.1-beta.2' },
+    };
+    const flakyFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input) === fixture.packumentUrl) {
+        packumentCalls += 1;
+        if (packumentCalls === 1) {
+          return new Response(JSON.stringify(stalePackument), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          });
+        }
+      }
+      return baseFetch(input, init);
+    }) as typeof fetch;
+    const tagSleeps: number[] = [];
+    const propagated = await verifyRegistryMetadata(fixture.name, fixture.version, {
+      fetchImpl: flakyFetch,
+      sleep: async (ms) => { tagSleeps.push(ms); },
+      retryPolicy: { maxAttempts: 1, baseDelayMs: 1, maxDelayMs: 1, maxElapsedMs: 100 },
+      tagRetryPolicy: { maxAttempts: 3, baseDelayMs: 10, maxDelayMs: 10, maxElapsedMs: 1000 },
+    });
+    expect(propagated.betaTag).toBe(VERSION);
+    expect(packumentCalls).toBe(2);
+    expect(tagSleeps).toEqual([10]);
+
     const inspection = await verifyPublishedTarball(meta, { fetchImpl: registry.fetchImpl });
     expect(inspection.integrityAlgorithm).toBe('sha512');
     expect(inspection.entryCount).toBe(2);
@@ -323,7 +354,11 @@ describe('post-publish verification (P1)', () => {
       makeFixture({ name: '@doct-velora/core', betaTag: null }),
     ]) {
       const fetchBad = makeRegistryFetch([bad]);
-      await expect(verifyRegistryMetadata(bad.name, bad.version, { fetchImpl: fetchBad.fetchImpl }))
+      await expect(verifyRegistryMetadata(bad.name, bad.version, {
+        fetchImpl: fetchBad.fetchImpl,
+        sleep: async () => {},
+        tagRetryPolicy: { maxAttempts: 1, baseDelayMs: 0, maxDelayMs: 0, maxElapsedMs: 100 },
+      }))
         .rejects.toThrow(/beta dist-tag/);
     }
 

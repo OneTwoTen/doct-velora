@@ -52,13 +52,21 @@ Run after the four packages resolve in exact dependency order
      adds `latest` alongside `beta` on a package's first publish
      ([Bun docs](https://bun.com/docs/pm/cli/publish)); our automation never
      modifies `latest` and guards that a new beta never becomes `latest`.
+     Because npm packuments can serve a stale `dist-tags.beta` for minutes right
+     after publish, the `beta` check retries with bounded backoff
+     (`DEFAULT_DIST_TAG_RETRY_POLICY`: 24 attempts, 2 s → 10 s, max 240 s).
+     `latest === version` or a published `latest` change fails immediately with
+     no retry and no dist-tag rewrite.
 
 2. **Registry metadata + dist-tag verification** for each package in
    `scripts/verify-post-publish.ts`:
    - `GET https://registry.npmjs.org/@scope%2Fname` → assert `name`,
      `dist-tags.beta === <published-version>`,
      `dist-tags.latest !== <published-version>` (and optional pre-publish
-     `expectedLatest` snapshot unchanged), and `versions[version]` exists.
+     `expectedLatest` snapshot unchanged), and `versions[version]` exists. A
+     stale `beta` tag is polled with `tagRetryPolicy`
+     (`DEFAULT_TAG_PROPAGATION_RETRY_POLICY`, same 240 s budget); `latest`
+     violations fail immediately.
    - `GET https://registry.npmjs.org/@scope%2Fname/<version>` → assert
      `name`, `version`, `dist.tarball` (https, same registry host), and
      `dist.integrity` or `dist.shasum`.
@@ -129,10 +137,13 @@ the schema-v1 diagnostics contract rather than benchmarking CLI latency.
 | Item | Observed fact |
 | --- | --- |
 | Scope `@doct-velora` | Claimed: all four packages exist publicly; unscoped `doct-velora` is `404`. |
-| Published versions | Only `0.0.0-stage` and `0.0.1-beta.2`; dist-tags `{ "latest": "0.0.1-beta.2", "beta": "0.0.1-beta.2" }` for all four packages. |
+| Published versions | `0.0.0-stage`, `0.0.1-beta.2` and `0.0.1-beta.5` for all four packages; dist-tags `{ "latest": "0.0.1-beta.2", "beta": "0.0.1-beta.5" }` for all four packages. |
 | `0.0.1-beta.3` / `0.0.1-beta.4` | Never published to npm, despite existing git tags and GitHub Releases `v0.0.1-beta.1`..`beta.4` (beta.4 Release published `2027-01-01T08:23:44Z` with GitHub-generated notes). Those Releases were created outside the workflow / before npm publish completed; they are misleading artifacts and are not deleted or modified here. |
 | Run `53112671348` (`Publish Beta to npm` on `v0.0.1-beta.4`, `2027-01-01T08:23:45Z`) | Failed at "Verify release readiness" after install/validate/typecheck/tests/pack/dry-run succeeded; publish and post-publish skipped. Run `52947502937` on `v0.0.1-beta.3` also failed; `workflow_dispatch` dry-run `53112453638` succeeded under the old dry-run-only dispatch behavior. |
-| Root cause | Fail-closed gate: `npm-scope-claim` and `trademark-review` unchecked, `publish.yml` remote evidence `NOT RUN`, `npm-beta-environment` `UNVERIFIED`, `approved: false`, `approvedBy: null`, `approvedAt: null`. The `checklistSha256` in `release-approval.json` at `c480660` **matched** the guide (`6d634302b0608702f7ddbca380d2f682b66922097a1fd3fd5f8f8c81bfd28cc5`), so the hash was not the failure. Next target is `0.0.1-beta.5`. |
+| Run `53137373641` (`Release Beta` on `main`, `2027-01-01T12:18:27Z`) | Bumped to `0.0.1-beta.5`, recorded real Environment approval, committed/tagged `e8b584a`/`v0.0.1-beta.5`, and published all four packages. The publish step then failed in the post-publish dist-tag guard because npm packuments still returned the stale `beta = 0.0.1-beta.2` immediately after publish; `latest` stayed `0.0.1-beta.2`. `verify-post-publish` and GitHub Release steps were skipped. |
+| Recovery run `53138538582` (`Release Beta` on `main`, `2027-01-01T12:29:15Z`) | Resumed `0.0.1-beta.5` correctly (tag at `HEAD`, valid approval, Release missing), but failed at `verify-publish-config` because `bun publish --offline --dry-run` printed `skipped ... already on the registry` for all published packages while the validator expected four `+ ... (dry-run)` entries. |
+| Recovery of `0.0.1-beta.5` | `bun run scripts/verify-post-publish.ts` against the real published artifacts passed (4 packuments, beta dist-tag, tarballs/integrity, clean-temp `bun x --bun @doct-velora/cli@0.0.1-beta.5 diagnostics --json` exit 0, 17 diagnostics). `scripts/create-github-release.ts` then created GitHub Pre-release `v0.0.1-beta.5` with generated notes (`make_latest: 'false'`, `prerelease: true`). Both historical failed runs stay in Actions history. |
+| Root cause (beta.4 history) | Fail-closed gate: `npm-scope-claim` and `trademark-review` unchecked, `publish.yml` remote evidence `NOT RUN`, `npm-beta-environment` `UNVERIFIED`, `approved: false`, `approvedBy: null`, `approvedAt: null`. The `checklistSha256` in `release-approval.json` at `c480660` **matched** the guide (`6d634302b0608702f7ddbca380d2f682b66922097a1fd3fd5f8f8c81bfd28cc5`), so the hash was not the failure. `0.0.1-beta.5` is now published. |
 
 ### Bằng chứng lịch sử từ P1 verification (không chạy lại trong đợt audit này)
 
@@ -147,11 +158,11 @@ the schema-v1 diagnostics contract rather than benchmarking CLI latency.
 
 | Gate / check | Status | Reason / owner |
 | --- | --- | --- |
-| Actual npm publish + post-publish verification of a new beta on GitHub Actions `ubuntu-latest` | **NOT RUN** | No publish, new tag, new Release or credential change in this workspace; `0.0.1-beta.5` is not published. |
-| Passing clean-temp CLI smoke of the current `@doct-velora/cli` binary from a published tarball | **NOT RUN** | Requires the new released artifact; beta.2's broken bin fails closed (above). Synthetic tarball + spawn contract is covered by focused tests. |
-| Bounded retry against real npm propagation lag | **NOT RUN** (live) | Synthetic 404/429/5xx/network/budget cases covered offline; no real publish to induce propagation delay. |
+| Actual npm publish of a new beta | **PASS (0.0.1-beta.5)** | Run `53137373641` published `@doct-velora/core`, `renderer-react`, `transport-elysia`, `cli` at `0.0.1-beta.5`; `dist-tags.beta = 0.0.1-beta.5`, `latest` unchanged at `0.0.1-beta.2`. |
+| Passing clean-temp CLI smoke of the current `@doct-velora/cli` binary from a published tarball | **PASS (0.0.1-beta.5)** | `verify-post-publish.ts` against live registry: CLI bin shebang/executable, sha512 tarball integrity, `bun x --bun @doct-velora/cli@0.0.1-beta.5 diagnostics --json` exit 0 (17 diagnostics). |
+| Bounded retry against real npm propagation lag | **PASS (reproduced & fixed)** | The beta.5 publish step hit real packument lag (`beta` still `0.0.1-beta.2`); code now polls bounded `dist-tags.beta` in guard and post-publish verification. Unit tests cover stale-then-fresh propagation. |
 | `Release Beta` dry-run on remote CI | **PASS** | Run [`53125890018`](https://github.com/OneTwoTen/doct-velora/actions/runs/53125890018) on `main` (`workflow_dispatch`, `dry_run=true`, `ubuntu-latest`) succeeded: prepare/bump preview, `verify-publish-config`, lint, typecheck, full tests, docs build, Bun pack and offline publish dry-run. |
-| `Release Beta` release job (approval → commit/tag → npm publish → Pre-release) | **NOT RUN** | Requires explicit owner approval and real publish; not exercised yet. `0.0.1-beta.5` is not published. |
+| `Release Beta` release path on remote CI | **PARTIAL / RECOVERED** | Run `53137373641`: approval + commit/tag + npm publish PASS; dist-tag guard failed (propagation) before post-publish/Release. Recovery run `53138538582` failed at the dry-run skip-existing validator; Pre-release created via `create-github-release.ts` after live post-publish verification PASS. Retry fixes are applied for beta.6+. |
 | Environment `npm-beta` protection + `NPM_TOKEN` secret | **PASS (configuration)** | Verified via GitHub API `2027-01-01`: `required_reviewers` = `OneTwoTen` (`prevent_self_review: false`), deployment branch policy `main`, Environment secret `NPM_TOKEN` present (name only; value never read). Token publish permission is proven only by the first real publish (fail-closed if invalid). |
 | 2FA + trademark/typosquat review | **Owner 2FA confirmation pending; registry/GitHub review completed** | 2FA cannot be verified from repo tooling. Typo-squat check `2027-01-01`: `doctvelora`/`doct_velora`/`doct-velora-core` are 404, only `OneTwoTen/doct-velora` GitHub repo matches; `velora` and `@velora-dex/sdk` are distinct existing packages. Final owner confirmation is the Environment `npm-beta` approval on the first release. |
 | `external-managed-proxy-sse`, `orchestrator-oom-soak`, `gate-c-live-ablation` | **NOT RUN** | Stable-only rows, optional/truthful at beta tier; require staging cluster and pinned live-model credentials respectively. |
@@ -170,7 +181,13 @@ GitHub Releases API). Only when all four packages are published **and** the
 Release already exists does a new Run workflow plan the next beta. If failure
 occurs **before** the commit/tag push, no remote state changed and the next run
 computes the next beta number. A `200` from the registry check never republishes;
-any HTTP status other than `200`/`404` fails closed.
+any HTTP status other than `200`/`404` fails closed. On a resume, `bun publish
+--offline --dry-run` legitimately prints `skipped <pkg>@<version>: already on the
+registry` for packages already published; `verify-publish-config` accepts those
+skips only with the exact expected version and order (private/wrong-version skips
+still fail). The post-publish dist-tag guard/verification poll stale `beta` tags
+for up to 240 s (bounded), so normal registry propagation lag does not fail the
+release; `latest` violations still fail immediately.
 
 ### Per-feature completeness (ADR-11 / Constitution Principle VIII)
 
@@ -179,7 +196,7 @@ any HTTP status other than `200`/`404` fails closed.
 | **Documentation** | This document (architecture, contract, config, limits, repro commands, gate map, current registry state), `scripts/verify-post-publish.ts` header, `docs/guide/releasing.md` (pre-publish authority). |
 | **Tests** | `packages/cli/tests/post-publish-verification.test.ts` (bổ sung guard `latest`; kết quả chạy thực tế ghi trong báo cáo bàn giao); `publish-beta.test.ts` / `publish-config.test.ts` guardrails preserved. |
 | **Benchmarks** | `N/A` — release audit with no request/event hot-path change and no performance claim (Principle IV); exact commands, Bun `1.5.0` and statuses recorded above. |
-| **Evaluation** | **Pass (implementation, local evidence & remote dry-run)** / **Defer (actual beta publish & post-publish audit)**: bounded retry, integrity-checked tarballs and pre/post `latest`+`beta` dist-tag guards catch registry propagation and artifact defects before declaring a release verified; secrets are redacted and Bun-only constraints preserved. Pre-publish approval gates remain untouched; the `release` job (real publish) and post-publish audit remain `NOT RUN`. |
+| **Evaluation** | **Pass (implementation, local evidence, remote dry-run & beta.5 publish)**: bounded retry, integrity-checked tarballs and pre/post `latest`+`beta` dist-tag guards catch registry propagation and artifact defects before declaring a release verified; secrets are redacted and Bun-only constraints preserved. Pre-publish approval gates remain untouched. Beta.5 exposed two real operational gaps (packument propagation lag and skip-existing dry-run output) which are now fixed and covered by tests; the original release run stays failed in history and the Pre-release was completed through the verified recovery script. Beta.6+ will exercise the fixed path end-to-end. |
 
 ## 5. Reproducible commands
 
