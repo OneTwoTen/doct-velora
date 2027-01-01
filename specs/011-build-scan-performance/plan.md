@@ -5,8 +5,11 @@
 ## Technical Approach
 
 - **`packages/core/src/boundary-guard.ts`** (only production file changed):
-  - Replace flat `skip` set in `walkSourceFiles()` with `ALWAYS_SKIP_DIR_NAMES` (matched at
-    any depth) + `TOP_LEVEL_SKIP_DIRS` (matched at walk depth 0).
+  - Replace flat `skip` set in `walkSourceFiles()` with `DEPENDENCY_DIR_NAMES`
+    (`node_modules`, `.git`, matched at any depth), `TOP_LEVEL_SKIP_DIR_NAMES` (walk depth 0),
+    and `OUTPUT_DIR_NAMES` pruned only at the root or outside `protectedSourceBases`
+    (`appDir`/`serverDir`/`sharedDir` + route-glob bases). Output-named directories inside a
+    source zone (e.g. `app/routes/build/`) are scanned, never pruned.
   - Add module-level bounded `parseCache` (`Map<string, { mtimeMs, size, parsed }>`) keyed
     by `configSignature` + file path. `configSignature` serializes the only config fields
     `parseSource()` reads: `serverOnlyEnvPrefixes`, `secretEnvNames`, `secretValues`, and
@@ -14,8 +17,8 @@
   - `ensureParsed(file)` uses `statSync` (mtimeMs/size) to avoid re-reading unchanged files;
     initial explicit/discovered sources go through it, and transitive DFS calls it lazily for
     in-root source imports not in default discovery. Lazy parse excludes only
-    `ALWAYS_SKIP_DIR_NAMES` segments (e.g. `node_modules`) so `tests/`/`scripts/` imports
-    remain fail-closed.
+    dependency/VCS segments (`node_modules`, `.git`) so `tests/`, `scripts/`, and generated
+    `build/` imports remain fail-closed.
 - **Tests** (`packages/core/tests/boundary.test.ts`): add cases for pruning, lazy transitive
   detection through `tests/`, and cache invalidation on file rewrite + config signature change.
 - **Docs**: update `docs/guide/architecture.md` boundary bullet; append ADR-02 benchmark

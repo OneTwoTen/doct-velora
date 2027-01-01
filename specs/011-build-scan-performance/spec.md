@@ -13,13 +13,17 @@ boundary and secret detection (including transitive imports through excluded dir
 
 ## User Scenarios & Acceptance Criteria
 
-### US1 — Skip non-application directories during default source discovery (P1)
+### US1 — Skip non-application directories during default source discovery without hiding source-zone routes (P1)
 
 **Given** a project root containing `app/`, `shared/`, `server/` plus top-level `tests/`,
-`bench/`, `scripts/`, `spikes/` or nested `node_modules/`, `dist/`, `.git/`, `.vite/`,
+`bench/`, `scripts/`, `spikes/`, nested `node_modules/`/`.git/`, and build output directories
+such as `dist/`, `.vite/`, `build/` at the root or outside protected source zones,
 **When** `scanBoundary()` discovers sources automatically,
-**Then** those non-application directories are not scanned as entry points and
-`filesScanned` excludes them. Explicit `files` passed by callers are still scanned unchanged.
+**Then** those non-application/dependency/output directories are not scanned as entry points
+and `filesScanned` excludes them. Output-named directories **inside** `appDir`/`serverDir`/
+`sharedDir` or a route-glob base (for example `app/routes/build/`) are source, not output:
+they are scanned and cannot hide boundary violations. Explicit `files` passed by callers are
+still scanned unchanged.
 
 ### US2 — Preserve transitive boundary security through skipped directories (P1)
 
@@ -40,12 +44,16 @@ files on demand inside the root.
 
 ## Functional Requirements
 
-- **FR-001**: Default discovery skips `node_modules`, `dist`, `.git`, `.vite`, `coverage`,
-  `.turbo`, `.next`, `.nuxt`, `.cache`, `.output`, `build` at any depth, and top-level
-  `tests`, `test`, `bench`, `scripts`, `spikes`.
+- **FR-001**: Default discovery skips dependency/VCS directories (`node_modules`, `.git`) at
+  any depth, skips top-level `tests`, `test`, `bench`, `scripts`, `spikes`, and skips output
+  directories (`dist`, `.vite`, `coverage`, `.turbo`, `.next`, `.nuxt`, `.cache`, `.output`,
+  `build`) at the project root or outside protected source zones. It MUST NOT skip those
+  output-named directories when they are inside `appDir`/`serverDir`/`sharedDir` or a
+  route-glob base (e.g. `app/routes/build/`).
 - **FR-002**: Explicit `files` arrays keep existing semantics (no exclusion filtering).
 - **FR-003**: Transitive DFS lazily parses imported in-root source files not in the default
-  discovery set; fail-closed behavior and diagnostics are unchanged.
+  discovery set (including files under skipped output/top-level directories), excluding only
+  dependency/VCS trees; fail-closed behavior and diagnostics are unchanged.
 - **FR-004**: Parse cache is bounded (max 4096 entries), keyed by file path + config
   signature, validated by `mtimeMs` and `size`; no public API change.
 - **FR-005**: No tests are skipped/weakened; boundary, CLI and packaging tests remain green.

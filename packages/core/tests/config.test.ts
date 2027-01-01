@@ -68,6 +68,36 @@ describe('T085 diagnostic hygiene', () => {
     expect(text).not.toContain('super-secret-value');
     expect(text).toContain('[REDACTED]');
   });
+
+  test('sanitizeDiagnosticText redacts Authorization/Bearer and space-separated credentials without over-redacting', async () => {
+    const { sanitizeDiagnosticText, VeloraConfigError } = await import('../src/errors.ts');
+    const secret = 'SUPER_SECRET_VALUE';
+    const inputs = [
+      `Loader failed with Authorization: Bearer ${secret}`,
+      `Loader failed with Authorization: ${secret}`,
+      `Upstream rejected Bearer ${secret}`,
+      `Invalid token ${secret}`,
+      `Invalid password ${secret}`,
+      `Bad config: api-key ${secret}`,
+    ];
+    for (const input of inputs) {
+      const sanitized = sanitizeDiagnosticText(input);
+      expect(sanitized).not.toContain(secret);
+      expect(sanitized).toContain('[REDACTED]');
+    }
+
+    // Ordinary short messages and diagnostic prose must stay intact.
+    expect(sanitizeDiagnosticText('Expected { text: string } for route /users/:id')).toBe(
+      'Expected { text: string } for route /users/:id',
+    );
+    expect(sanitizeDiagnosticText('Move shared contracts into shared/ and import from there.')).toBe(
+      'Move shared contracts into shared/ and import from there.',
+    );
+
+    const err = new VeloraConfigError(`Bad config: Authorization: Bearer ${secret}`);
+    expect(err.message).not.toContain(secret);
+    expect(err.diagnostic.message).not.toContain(secret);
+  });
 });
 
 describe('ADR-13 100% Bun build command', () => {

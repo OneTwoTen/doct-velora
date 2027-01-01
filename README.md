@@ -2,7 +2,7 @@
 
 Velora là framework TypeScript cho ứng dụng chạy trên Bun. Elysia xử lý HTTP, WebSocket và SSE. React render HTML trên server. Mỗi route có thể bật hydration và điều hướng phía client khi cần tương tác.
 
-**Trạng thái** — Các package đang để `private: true`. Dùng bản checkout này để thử nghiệm. Realtime chỉ phân phối trong một tiến trình. Router phía client đang được đánh giá theo ngân sách hiệu năng của [Gate G](docs/research/gate-g/evidence.md).
+**Trạng thái** — `0.0.1-beta.5` đã được publish lên npm cho cả 4 package `@doct-velora/*` dưới dist-tag `beta` (`latest` vẫn trỏ tới `0.0.1-beta.2`); root `doct-velora` và các ví dụ vẫn `private: true`. Phát hành tiếp theo chỉ chạy qua workflow `Release Beta`/`publish.yml`. Realtime chỉ phân phối trong một tiến trình. Router phía client đang được đánh giá theo ngân sách hiệu năng của [Gate G](docs/research/gate-g/evidence.md). MIT license ([LICENSE](LICENSE)).
 
 ## Bắt đầu với Bun 1.5.0
 

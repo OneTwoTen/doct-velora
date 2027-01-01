@@ -1,7 +1,7 @@
 import { Elysia } from 'elysia';
-import type { RegisteredRoute, SoftNavPayload, VeloraConfig } from '@doct-velora/core';
+import type { RegisteredRoute, VeloraConfig } from '@doct-velora/core';
 import { DEFAULT_BUILD_CONFIG, DEFAULT_CLI_CONFIG } from '@doct-velora/core';
-import { createReactRenderer, prepareSsrFast } from '@doct-velora/renderer-react';
+import { createReactRenderer, prepareSsrFast, serializePayload } from '@doct-velora/renderer-react';
 import type { PrepareSsrResult } from '@doct-velora/renderer-react';
 import type { PolicyHook } from './auth-policy';
 
@@ -132,31 +132,20 @@ export function veloraPlugin(state: VeloraPluginState = { routes: [] }): Elysia 
   const registerRoute = (route: RegisteredRoute) => {
     const path = route.config.path;
     const method = route.config.method ?? 'GET';
-    const softNavPrefix = `{"schemaVersion":1,"routeKey":${JSON.stringify(route.key)},"status":200,"data":`;
-    const softNavSuffix = `,"seo":${JSON.stringify(route.config.seo)}}`;
+    const softNavHead = `{"schemaVersion":1,"routeKey":${serializePayload(route.key)},"status":200`;
     const finalizeResponse = (request: Request, prepared: PrepareSsrResult): Response => {
       if (!prepared.ok) return prepared.response;
       if (isSoftNavRequest(request)) {
         const rawData = prepared.context.data;
         const data = rawData as { __veloraRedirect?: unknown } | null | undefined;
-        if (rawData !== undefined && typeof data?.__veloraRedirect !== 'string') {
-          return new Response(`${softNavPrefix}${JSON.stringify(rawData)}${softNavSuffix}`, {
-            status: 200,
-            headers: jsonResponseHeaders,
-          });
-        }
-        const payload: SoftNavPayload = {
-          schemaVersion: 1,
-          routeKey: route.key,
-          status: 200,
-          data: rawData,
-          seo: route.config.seo,
-          ...(typeof data?.__veloraRedirect === 'string' ? { redirect: data.__veloraRedirect } : {}),
-        };
-        return new Response(JSON.stringify(payload), {
-          status: 200,
-          headers: jsonResponseHeaders,
-        });
+        const dataField = rawData === undefined ? '' : `,"data":${serializePayload(rawData)}`;
+        const redirectField = typeof data?.__veloraRedirect === 'string'
+          ? `,"redirect":${serializePayload(data.__veloraRedirect)}`
+          : '';
+        return new Response(
+          `${softNavHead}${dataField},"seo":${serializePayload(route.config.seo)}${redirectField}}`,
+          { status: 200, headers: jsonResponseHeaders },
+        );
       }
       return new Response(renderer.render(request, prepared.context), htmlResponseInit);
     };

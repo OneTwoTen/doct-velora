@@ -20,7 +20,7 @@ export function runContext(options: ContextCommandOptions): ContextManifest {
     });
   }
   return buildContextManifest({
-    rootDir: options.cwd,
+    rootDir: loaded.config === null ? options.cwd : loaded.config.rootDir,
     ...(loaded.config === null ? {} : {
       appDir: loaded.config.appDir,
       serverDir: loaded.config.serverDir,

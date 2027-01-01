@@ -572,4 +572,59 @@ describe('Gate G — Security & Negative Tests (RTR-S01..S03)', () => {
     await controller.handlePopState('/users/204');
     expect(mock.scrolledTo.at(-1)).toBe(2050);
   });
+
+  test('soft-nav envelope validation falls back to hardNavigate on malformed 200 JSON', async () => {
+    const badPayloads: readonly unknown[] = [
+      {},
+      { schemaVersion: 2, status: 200, routeKey: 'GET:/fast', seo: seo('Fast', '/fast') },
+      { schemaVersion: 1, status: 201, routeKey: 'GET:/fast', seo: seo('Fast', '/fast') },
+      { schemaVersion: 1, status: 200, routeKey: 'GET:/slow', seo: seo('Fast', '/fast') },
+      { schemaVersion: 1, status: 200, routeKey: 'GET:/fast', seo: null },
+      { schemaVersion: 1, status: 200, routeKey: 'GET:/fast', seo: { title: 'Fast', description: 'd' } },
+      { schemaVersion: 1, status: 200, routeKey: 'GET:/fast', seo: seo('Fast', '/fast'), redirect: 42 },
+    ];
+
+    for (const badPayload of badPayloads) {
+      const mock = createMockEnv();
+      const controller = new RouterController({
+        routes: baseRoutes,
+        initialState: initialState('/'),
+        env: mock.env,
+        fetchData: async () => new Response(JSON.stringify(badPayload), { status: 200 }),
+      });
+      await controller.navigate('/fast');
+      expect(mock.hardNavigated).toEqual(['/fast']);
+      expect(mock.pushed).toEqual([]);
+      expect(controller.getState().pathname).toBe('/');
+      expect(mock.seoUpdates).toEqual([]);
+    }
+  });
+
+  test('soft-nav envelope validation preserves valid redirect and seo on slow response', async () => {
+    const mock = createMockEnv();
+    let fetchCount = 0;
+    const controller = new RouterController({
+      routes: baseRoutes,
+      initialState: initialState('/'),
+      env: mock.env,
+      fetchData: async () => {
+        fetchCount += 1;
+        await Bun.sleep(5);
+        return new Response(JSON.stringify({
+          schemaVersion: 1,
+          status: 200,
+          routeKey: 'GET:/fast',
+          data: { ok: true },
+          seo: seo('Fast', '/fast'),
+        }), { status: 200 });
+      },
+    });
+    await controller.navigate('/fast');
+    expect(fetchCount).toBe(1);
+    expect(mock.hardNavigated).toEqual([]);
+    expect(mock.pushed).toEqual(['/fast']);
+    expect(mock.seoUpdates).toEqual([seo('Fast', '/fast')]);
+    expect(controller.getState().pathname).toBe('/fast');
+    expect(controller.getState().seo).toEqual(seo('Fast', '/fast'));
+  });
 });

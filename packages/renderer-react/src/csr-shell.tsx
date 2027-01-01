@@ -5,9 +5,13 @@ import type { ResolvedClientAssets } from './vite-environment';
 const UNSAFE_JSON_CHARS = /[<>&\u2028\u2029]/;
 const UNSAFE_JSON_CHARS_GLOBAL = /[<>&\u2028\u2029]/g;
 
-/** Escape `<` as `\u003c` to prevent `</script>` breakout in inline serialized loader payloads (R-03). */
+/**
+ * Serialize loader/soft-nav payloads as JSON safe for inline `<script>` embedding (R-03).
+ * `undefined`, functions and symbols have no JSON representation and normalize to `null`
+ * so the result is always valid JSON; other `JSON.stringify` errors (cycles, BigInt) propagate.
+ */
 export function serializePayload(data: unknown): string {
-  const json = JSON.stringify(data);
+  const json = JSON.stringify(data) ?? 'null';
   if (!UNSAFE_JSON_CHARS.test(json)) return json;
   return json.replace(UNSAFE_JSON_CHARS_GLOBAL, (ch) => {
     switch (ch) {

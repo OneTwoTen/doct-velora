@@ -31,7 +31,7 @@ interface ImportEdge {
 
 interface ParsedSource {
   readonly imports: readonly ImportEdge[];
-  readonly envRefs: readonly { readonly envName: string; readonly line: number }[];
+  readonly envRefs: readonly { readonly envName: string | null; readonly line: number }[];
   readonly secretLines: readonly number[];
 }
 
@@ -115,11 +115,16 @@ function isCoreWorkspaceEntry(file: string): boolean {
   return norm.endsWith('/packages/core/src/index.ts') || norm === 'packages/core/src/index.ts';
 }
 
-/** Build/tool output directories never scanned by default discovery at any depth. */
-const ALWAYS_SKIP_DIR_NAMES = new Set([
-  'node_modules',
+/** Dependency/VCS directories are never application source, even inside app/. */
+const DEPENDENCY_DIR_NAMES = new Set(['node_modules', '.git']);
+
+/**
+ * Build/tool output directories are skipped at the project root and outside protected
+ * source zones. Inside app/server/shared or a route-glob base they are treated as source:
+ * routes such as `app/routes/build/...` must never escape the boundary scan.
+ */
+const OUTPUT_DIR_NAMES = new Set([
   'dist',
-  '.git',
   '.vite',
   'coverage',
   '.turbo',
@@ -133,11 +138,36 @@ const ALWAYS_SKIP_DIR_NAMES = new Set([
 /** Non-application top-level directories skipped by default discovery. */
 const TOP_LEVEL_SKIP_DIR_NAMES = new Set(['tests', 'test', 'bench', 'scripts', 'spikes']);
 
-function hasAlwaysSkippedSegment(relPath: string): boolean {
-  return toPosix(relPath).split('/').some((segment) => ALWAYS_SKIP_DIR_NAMES.has(segment));
+function hasDependencySegment(relPath: string): boolean {
+  return toPosix(relPath).split('/').some((segment) => DEPENDENCY_DIR_NAMES.has(segment));
 }
 
-function walkSourceFiles(rootDir: string): string[] {
+/**
+ * Source-zone prefixes that must never be pruned just because a nested directory is
+ * named `build`, `dist`, etc. `''` means the whole root (route glob starts at root).
+ */
+function protectedSourceBases(config: Readonly<VeloraConfig>): string[] {
+  const bases = new Set<string>([
+    normalizeDir(config.appDir ?? 'app'),
+    normalizeDir(config.serverDir ?? 'server'),
+    normalizeDir(config.sharedDir ?? 'shared'),
+  ]);
+  const patterns = typeof config.routeGlob === 'string' ? [config.routeGlob] : (config.routeGlob ?? []);
+  for (const pattern of patterns) {
+    const normalized = toPosix(pattern).replace(/^\.\//, '');
+    const wildcard = normalized.search(/[*?{]/);
+    const prefix = wildcard === -1 ? normalized : normalized.slice(0, wildcard);
+    const lastSlash = prefix.lastIndexOf('/');
+    bases.add(lastSlash === -1 ? '' : normalizeDir(prefix.slice(0, lastSlash)));
+  }
+  return [...bases];
+}
+
+function withinProtectedSourceBase(relDir: string, bases: readonly string[]): boolean {
+  return bases.some((base) => base === '' || relDir === base || relDir.startsWith(`${base}/`));
+}
+
+function walkSourceFiles(rootDir: string, sourceBases: readonly string[]): string[] {
   const out: string[] = [];
   const walk = (dir: string, relPrefix: string) => {
     let entries;
@@ -150,8 +180,19 @@ function walkSourceFiles(rootDir: string): string[] {
       const rel = relPrefix === '' ? entry.name : `${relPrefix}/${entry.name}`;
       const full = resolve(dir, entry.name);
       if (entry.isDirectory()) {
-        if (ALWAYS_SKIP_DIR_NAMES.has(entry.name)) continue;
-        if (relPrefix === '' && TOP_LEVEL_SKIP_DIR_NAMES.has(entry.name)) continue;
+        if (DEPENDENCY_DIR_NAMES.has(entry.name)) continue;
+        if (
+          relPrefix === '' &&
+          TOP_LEVEL_SKIP_DIR_NAMES.has(entry.name) &&
+          !sourceBases.some((base) => base === entry.name || base.startsWith(`${entry.name}/`))
+        ) {
+          continue;
+        }
+        if (OUTPUT_DIR_NAMES.has(entry.name)) {
+          const atRoot = relPrefix === '';
+          const protectedDir = atRoot ? sourceBases.includes(entry.name) : withinProtectedSourceBase(rel, sourceBases);
+          if (!protectedDir) continue;
+        }
         walk(full, rel);
       } else if (entry.isFile() && SOURCE_EXTENSIONS.has(extname(entry.name))) {
         out.push(full);
@@ -162,6 +203,51 @@ function walkSourceFiles(rootDir: string): string[] {
   return out.sort();
 }
 
+/** Extract the accessed env name after `process.env`, when it is statically visible. */
+function envNameAfterAccess(text: string, tokenEnd: number): string | null {
+  const tail = text.slice(tokenEnd);
+  const dot = /^\s*(?:\?\.|\.)\s*([A-Z][A-Z0-9_]*)\b/.exec(tail);
+  if (dot?.[1]) return dot[1];
+  const bracket = /^\s*\[\s*(['"])([A-Z][A-Z0-9_]*)\1\s*\]/.exec(tail);
+  if (bracket?.[2]) return bracket[2];
+  // `process["env"].NAME` / `process["env"]["NAME"]`: the token ends after `"env"`.
+  const bracketObjectDot = /^\s*\]\s*(?:\?\.|\.)\s*([A-Z][A-Z0-9_]*)\b/.exec(tail);
+  if (bracketObjectDot?.[1]) return bracketObjectDot[1];
+  const bracketObjectIndex = /^\s*\]\s*\[\s*(['"])([A-Z][A-Z0-9_]*)\1\s*\]/.exec(tail);
+  return bracketObjectIndex?.[2] ?? null;
+}
+
+function isEnvObjectAccess(token: SyntaxKind, rawValue: string, previousSignificant: readonly string[]): boolean {
+  const sig = previousSignificant.map((text) => (text === '?.' ? '.' : text));
+  if (token === SyntaxKind.Identifier && rawValue === 'env') {
+    if (sig.length >= 2) {
+      const owner = sig[sig.length - 2];
+      const separator = sig[sig.length - 1];
+      if ((owner === 'process' || owner === 'Bun') && separator === '.') return true;
+    }
+    if (sig.length >= 4) {
+      const [a, b, c, d] = sig.slice(-4);
+      if (a === 'import' && b === '.' && c === 'meta' && d === '.') return true;
+    }
+    return false;
+  }
+  if (token === SyntaxKind.StringLiteral && rawValue === 'env') {
+    if (sig.length >= 2 && (sig[sig.length - 2] === 'process' || sig[sig.length - 2] === 'Bun') && sig[sig.length - 1] === '[') {
+      return true;
+    }
+    if (sig.length >= 3) {
+      const owner = sig[sig.length - 3];
+      if ((owner === 'process' || owner === 'Bun') && sig[sig.length - 2] === '.' && sig[sig.length - 1] === '[') return true;
+    }
+    if (sig.length >= 4) {
+      const [a, b, c, d] = sig.slice(-4);
+      if (a === 'import' && b === '.' && c === 'meta' && d === '[') return true;
+    }
+    return false;
+  }
+  return false;
+}
+
 /**
  * Static token scan using TypeScript 7.1.2 `typescript/ast/scanner` (no app code execution,
  * no legacy `import * as ts from 'typescript'` compiler API). Extracts static specifiers from
@@ -170,7 +256,7 @@ function walkSourceFiles(rootDir: string): string[] {
  */
 function parseSource(text: string, config: Readonly<VeloraConfig>): ParsedSource {
   const imports: ImportEdge[] = [];
-  const envRefs: { envName: string; line: number }[] = [];
+  const envRefs: { envName: string | null; line: number }[] = [];
   const secretLines: number[] = [];
   const prefixes = config.boundary?.serverOnlyEnvPrefixes ?? ['VELORA_', 'SERVER_', 'DATABASE_'];
   const explicitEnvNames = config.boundary?.secretEnvNames ?? [];
@@ -231,11 +317,25 @@ function parseSource(text: string, config: Readonly<VeloraConfig>): ParsedSource
   };
 
   let prevStart = -1;
+  const previousSignificant: string[] = [];
   while (token !== SyntaxKind.EndOfFile && scanner.getTokenStart() !== prevStart) {
     prevStart = scanner.getTokenStart();
     const pos = scanner.getTokenStart();
     const value = scanner.getTokenValue();
     const prevBraceDepth = braceDepth;
+    if (!isTrivia(token)) {
+      if (isEnvObjectAccess(token, value, previousSignificant)) {
+        const envName = envNameAfterAccess(text, scanner.getTokenEnd());
+        // Named access keeps the existing server-only policy so client-exposed VITE_* /
+        // NODE_ENV reads remain allowed. Bare/destructured/aliased access cannot be named
+        // statically and is fail-closed.
+        if (envName === null || isServerEnv(envName)) {
+          envRefs.push({ envName, line: posToLine(pos) });
+        }
+      }
+      previousSignificant.push(text.slice(pos, scanner.getTokenEnd()));
+      if (previousSignificant.length > 5) previousSignificant.shift();
+    }
     if (token === SyntaxKind.OpenBraceToken) braceDepth += 1;
     else if (token === SyntaxKind.CloseBraceToken) braceDepth = Math.max(0, braceDepth - 1);
 
@@ -319,13 +419,9 @@ function parseSource(text: string, config: Readonly<VeloraConfig>): ParsedSource
     token = scanner.scan();
   }
 
-  const lines = text.split('\n');
+  const lines = text.split(/\r\n|\r|\n/);
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i] ?? '';
-    for (const match of line.matchAll(/(?:process\.env|Bun\.env|import\.meta\.env)(?:\.([A-Z][A-Z0-9_]*)|\[['"]([A-Z][A-Z0-9_]*)['"]\])/g)) {
-      const name = match[1] ?? match[2];
-      if (name && isServerEnv(name)) envRefs.push({ envName: name, line: i + 1 });
-    }
     for (const literal of secretLiterals) {
       if (literal.length > 0 && line.includes(literal)) secretLines.push(i + 1);
     }
@@ -341,7 +437,13 @@ function parseSource(text: string, config: Readonly<VeloraConfig>): ParsedSource
 function computeLineStarts(text: string): number[] {
   const starts = [0];
   for (let i = 0; i < text.length; i += 1) {
-    if (text[i] === '\n') starts.push(i + 1);
+    const code = text.charCodeAt(i);
+    if (code === 13) {
+      if (text.charCodeAt(i + 1) === 10) i += 1;
+      starts.push(i + 1);
+    } else if (code === 10) {
+      starts.push(i + 1);
+    }
   }
   return starts;
 }
@@ -356,10 +458,12 @@ function dedupeImports(imports: readonly ImportEdge[]): ImportEdge[] {
   });
 }
 
-function dedupeEnvRefs(refs: readonly { envName: string; line: number }[]): { envName: string; line: number }[] {
+function dedupeEnvRefs(
+  refs: readonly { envName: string | null; line: number }[],
+): { envName: string | null; line: number }[] {
   const seen = new Set<string>();
   return refs.filter((ref) => {
-    const key = `${ref.envName}:${ref.line}`;
+    const key = `${ref.envName ?? ''}:${ref.line}`;
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
@@ -703,9 +807,10 @@ export async function scanBoundary(options: BoundaryScanOptions): Promise<Bounda
   const configWithBoundary = { ...config, boundary: boundaryPolicy };
   const tsconfigAliases = loadTsconfigAliases(config.rootDir, options.tsconfigPath);
   const dirs = zoneDirs(config);
+  const sourceBases = protectedSourceBases(configWithBoundary);
 
-  const defaultFiles = walkSourceFiles(config.rootDir).filter(
-    (file) => !relative(config.rootDir, file).split('/').includes('fixtures'),
+  const defaultFiles = walkSourceFiles(config.rootDir, sourceBases).filter(
+    (file) => !toPosix(relative(config.rootDir, file)).split('/').includes('fixtures'),
   );
   const sourceFiles = (options.files ?? defaultFiles)
     .map((file) => (isAbsolute(file) ? file : resolve(config.rootDir, file)));
@@ -724,12 +829,14 @@ export async function scanBoundary(options: BoundaryScanOptions): Promise<Bounda
   }
 
   // Transitive imports inside root are parsed on demand even when their directory was
-  // excluded from default discovery (e.g. app -> tests/helper -> server/), fail-closed.
+  // excluded from default discovery (e.g. app -> tests/helper -> server/ or
+  // app -> build/generated-helper -> server/), fail-closed. Only dependency/VCS trees are
+  // never parsed as source.
   const infoForScannedFile = (file: string): ParsedSource | null => {
     const existing = parsed.get(file);
     if (existing !== undefined) return existing;
     const relPath = relativeInsideRoot(config.rootDir, file);
-    if (relPath === null || hasAlwaysSkippedSegment(relPath)) return null;
+    if (relPath === null || hasDependencySegment(relPath)) return null;
     const info = cachedParseSource(file, configWithBoundary, configSignature);
     if (info !== null) scannedFiles.add(file);
     return info;
@@ -824,7 +931,9 @@ export async function scanBoundary(options: BoundaryScanOptions): Promise<Bounda
         severity: 'error',
         file: fileRel,
         line: ref.line,
-        message: `Server-only environment reference "${ref.envName}" in app/ source.`,
+        message: ref.envName === null
+          ? 'Server-only environment access in app/ source (fail-closed).'
+          : `Server-only environment reference "${ref.envName}" in app/ source.`,
         hint: SECRET_HINT,
         source: 'ast',
         envName: ref.envName,

@@ -23,18 +23,22 @@ const timeoutSentinel = Symbol('velora-loader-timeout');
 const requestAbortSentinel = Symbol('velora-request-aborted');
 
 interface ShellFragments {
+  readonly config: Readonly<VeloraConfig>;
+  readonly manifestPath?: '.vite/manifest.json';
   readonly opening: Uint8Array;
   readonly closing: Uint8Array;
 }
 
 const shellCache = new WeakMap<RegisteredRoute, ShellFragments>();
 
-/** Cache escaped head/tail bytes per route; avoids repeated SEO escaping, asset joins and encoding. */
+/** Cache escaped head/tail bytes per (route, config, manifestPath); avoids repeated SEO escaping, asset joins and encoding. */
 function getShellFragments(route: Readonly<RegisteredRoute>, ctx: RenderContext, options: {
   readonly manifestPath?: '.vite/manifest.json';
 }): ShellFragments {
   const cached = shellCache.get(route);
-  if (cached !== undefined) return cached;
+  if (cached !== undefined && cached.config === ctx.config && cached.manifestPath === options.manifestPath) {
+    return cached;
+  }
 
   const hydration = route.config.hydration === true;
   const assets = resolveClientAssets({
@@ -51,6 +55,8 @@ function getShellFragments(route: Readonly<RegisteredRoute>, ctx: RenderContext,
     ? `${scriptTags}</body></html>`
     : `</div></main>${scriptTags}</body></html>`;
   const fragments: ShellFragments = {
+    config: ctx.config,
+    manifestPath: options.manifestPath,
     opening: textEncoder.encode(opening),
     closing: textEncoder.encode(closing),
   };

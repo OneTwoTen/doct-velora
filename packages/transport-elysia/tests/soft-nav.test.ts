@@ -423,4 +423,58 @@ describe('Gate G — Soft-Nav Server Endpoint & Security (RTR-I01..I10, RTR-S04.
       redirect: '/empty',
     });
   });
+
+  test('soft-nav JSON escapes < > & U+2028 U+2029 in data, seo and redirect while parsing identically', async () => {
+    const dangerous = '</script><img src=x onerror=alert(1)>  &';
+    const customRoutes: RouteModule[] = [
+      {
+        config: {
+          path: '/unsafe',
+          hydration: true,
+          seo: { title: dangerous, description: dangerous, canonical: `/unsafe?q=${dangerous}` },
+        },
+        metadata: { policy: 'public' },
+        loader: () => ({ html: dangerous }),
+        Page: () => 'unsafe',
+      },
+      {
+        config: {
+          path: '/unsafe-redirect',
+          hydration: true,
+          seo: { title: 'Unsafe redirect', description: 'd', canonical: '/unsafe-redirect' },
+        },
+        metadata: { policy: 'public' },
+        loader: () => ({ __veloraRedirect: `/unsafe?x=${dangerous}` }),
+        Page: () => 'redirect',
+      },
+    ];
+    const registry = createRouteRegistry({ ...config, routes: customRoutes });
+    const app = new Elysia().use(veloraPlugin({ routes: registry.routes, config }));
+
+    for (const path of ['/unsafe', '/unsafe-redirect']) {
+      const res = await app.handle(new Request(`http://localhost${path}`, {
+        headers: { 'x-velora-data': '1' },
+      }));
+      expect(res.status).toBe(200);
+      const raw = await res.text();
+      expect(raw).not.toContain('</script>');
+      expect(raw).not.toContain('<img');
+      expect(raw).not.toContain(' ');
+      expect(raw).not.toContain(' ');
+      expect(raw).toContain('\\u2028');
+      expect(raw).toContain('\\u2029');
+      expect(raw).toContain('\\u003c');
+      expect(raw).toContain('\\u0026');
+      const parsed = JSON.parse(raw) as Record<string, unknown>;
+      expect(parsed.schemaVersion).toBe(1);
+      expect(parsed.status).toBe(200);
+      expect(parsed.routeKey).toBe(`GET:${path}`);
+      if (path === '/unsafe') {
+        expect(parsed.data).toEqual({ html: dangerous });
+        expect(parsed.seo).toEqual(customRoutes[0]!.config.seo);
+      } else {
+        expect(parsed.redirect).toBe(`/unsafe?x=${dangerous}`);
+      }
+    }
+  });
 });
