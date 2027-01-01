@@ -506,4 +506,31 @@ describe('beta publish configuration validator', () => {
       fake.cleanup();
     }
   });
+
+  it('accepts already-on-registry skips during resume while still validating version and order', () => {
+    const skippedAll = EXPECTED_ORDER.map((name) => `skipped ${name}@${DERIVED_VERSION}: already on the registry`).join('\n');
+    expect(checkDryRunOutput(skippedAll, '', EXPECTED_ORDER, DERIVED_VERSION, { allowExisting: true })).toEqual([]);
+    expect(checkDryRunOutput(skippedAll, '', EXPECTED_ORDER, DERIVED_VERSION).join('\n'))
+      .toContain('skipped a package');
+
+    // Mixed state: core already on registry, the other three still publish.
+    const mixed = [
+      `skipped ${EXPECTED_ORDER[0]}@${DERIVED_VERSION}: already on the registry`,
+      ...EXPECTED_ORDER.slice(1).flatMap((name) => [
+        name,
+        'Tag: beta',
+        'Access: public',
+        '',
+        ` + ${name}@${DERIVED_VERSION} (dry-run)`,
+      ]),
+    ].join('\n');
+    expect(checkDryRunOutput(mixed, '', EXPECTED_ORDER, DERIVED_VERSION, { allowExisting: true })).toEqual([]);
+
+    const wrongVersion = `skipped ${EXPECTED_ORDER[0]}@9.9.9-beta.1: already on the registry`;
+    expect(checkDryRunOutput(wrongVersion, '', EXPECTED_ORDER, DERIVED_VERSION, { allowExisting: true }).join('\n'))
+      .toContain('version for');
+    const privateSkip = `skipped ${EXPECTED_ORDER[0]}: private`;
+    expect(checkDryRunOutput(privateSkip, '', EXPECTED_ORDER, DERIVED_VERSION, { allowExisting: true }).join('\n'))
+      .toContain('skipped a package');
+  });
 });

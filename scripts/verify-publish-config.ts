@@ -298,6 +298,8 @@ export function checkPublisherScript(source: string): string[] {
     'dist-tag guard failed',
     'expectedLatest',
     'getDistTags',
+    'DEFAULT_DIST_TAG_RETRY_POLICY',
+    'distTagRetry',
   ]) {
     if (!activeSource.includes(token)) failures.push(`publisher must include ${token}`);
   }
@@ -1000,38 +1002,64 @@ export function checkReleaseAutomationScripts(sources: Record<string, string>): 
   return failures;
 }
 
+export interface DryRunOutputOptions {
+  /**
+   * Accept `skipped <name>@<version>: already on the registry` lines (resume or
+   * re-run after a partial/all-published release). Private packages and any
+   * other skip reason still fail; versions and dependency order remain checked.
+   */
+  allowExisting?: boolean;
+}
+
 export function checkDryRunOutput(
   stdout: string,
   stderr: string,
   expectedOrder: readonly string[],
   expectedVersion: string,
+  options: DryRunOutputOptions = {},
 ): string[] {
   const failures: string[] = [];
   if (stderr.trim()) failures.push(`dry-run wrote to stderr: ${stderr.trim()}`);
   const lines = stdout.split('\n').map((line) => line.trim());
-  const published = lines
-    .map((line) => /^\+ (\S+)@(\S+) \(dry-run\)$/.exec(line))
-    .filter((m): m is RegExpExecArray => m !== null)
-    .map((m) => ({ name: m[1]!, version: m[2]! }));
-  const names = published.map((p) => p.name);
+  const entries: Array<{ name: string; version: string; kind: 'publish' | 'skip' }> = [];
+  const unexpectedSkips: string[] = [];
+  for (const line of lines) {
+    const publishMatch = /^\+ (\S+)@(\S+) \(dry-run\)$/.exec(line);
+    if (publishMatch) {
+      entries.push({ name: publishMatch[1]!, version: publishMatch[2]!, kind: 'publish' });
+      continue;
+    }
+    const skipMatch = /^skipped (\S+)@(\S+): already on the registry$/.exec(line);
+    if (skipMatch) {
+      if (options.allowExisting) {
+        entries.push({ name: skipMatch[1]!, version: skipMatch[2]!, kind: 'skip' });
+      } else {
+        unexpectedSkips.push(line);
+      }
+      continue;
+    }
+    if (line.startsWith('skipped ')) unexpectedSkips.push(line);
+  }
+  const names = entries.map((entry) => entry.name);
   if (JSON.stringify(names) !== JSON.stringify([...expectedOrder])) {
     failures.push(`dry-run publish order ${JSON.stringify(names)} != ${JSON.stringify([...expectedOrder])}`);
   }
-  for (const entry of published) {
+  for (const entry of entries) {
     if (entry.version !== expectedVersion) {
       failures.push(`dry-run version for ${entry.name} is ${entry.version}, expected ${expectedVersion}`);
     }
   }
-  if (lines.some((line) => line.startsWith('skipped '))) {
+  if (unexpectedSkips.length > 0) {
     failures.push('dry-run skipped a package (private flag still set or version already on registry)');
   }
+  const publishCount = entries.filter((entry) => entry.kind === 'publish').length;
   const tagCount = lines.filter((line) => line === 'Tag: beta').length;
   const accessCount = lines.filter((line) => line === 'Access: public').length;
-  if (tagCount !== expectedOrder.length) {
-    failures.push(`expected ${expectedOrder.length} "Tag: beta" lines, got ${tagCount}`);
+  if (tagCount !== publishCount) {
+    failures.push(`expected ${publishCount} "Tag: beta" lines, got ${tagCount}`);
   }
-  if (accessCount !== expectedOrder.length) {
-    failures.push(`expected ${expectedOrder.length} "Access: public" lines, got ${accessCount}`);
+  if (accessCount !== publishCount) {
+    failures.push(`expected ${publishCount} "Access: public" lines, got ${accessCount}`);
   }
   return failures;
 }
@@ -1149,10 +1177,17 @@ async function main(): Promise<void> {
   if (dryRun.exitCode !== 0) {
     failures.push(`dry-run: bun publish --dry-run exited ${dryRun.exitCode}: ${dryRun.stderr.trim()}`);
   }
+  // A resume/re-run may legitimately see already-published packages skipped by
+  // Bun; still validate version and dependency order for every package.
+  const dryRunOutputFailures = checkDryRunOutput(
+    dryRun.stdout,
+    dryRun.stderr,
+    EXPECTED_ORDER,
+    expectedVersion,
+    { allowExisting: true },
+  );
   failures.push(
-    ...checkDryRunOutput(dryRun.stdout, dryRun.stderr, EXPECTED_ORDER, expectedVersion).map(
-      (f) => `dry-run: ${f}`,
-    ),
+    ...dryRunOutputFailures.map((f) => `dry-run: ${f}`),
   );
 
   const result = {
@@ -1172,7 +1207,7 @@ async function main(): Promise<void> {
       readinessGate: readinessFailures.length === 0 ? 'pass' : 'fail',
       releaseAutomation: automationFailures.length === 0 ? 'pass' : 'fail',
       gitTagCommit: tagName ? (tagCommitFailures.length === 0 ? 'pass' : 'fail') : 'not-applicable',
-      dryRun: dryRun.exitCode === 0 && checkDryRunOutput(dryRun.stdout, dryRun.stderr, EXPECTED_ORDER, expectedVersion).length === 0
+      dryRun: dryRun.exitCode === 0 && dryRunOutputFailures.length === 0
         ? 'pass'
         : 'fail',
     },

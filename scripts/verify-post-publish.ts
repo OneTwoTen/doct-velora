@@ -56,6 +56,18 @@ export const DEFAULT_RETRY_POLICY: RetryPolicy = {
   maxElapsedMs: 30_000,
 };
 
+/**
+ * npm packument dist-tags can lag behind the version manifest for minutes after
+ * `bun publish`. Poll the `beta` dist-tag with this bounded budget before failing
+ * closed; HTTP/network retries still use `retryPolicy`/`retryFetch`.
+ */
+export const DEFAULT_TAG_PROPAGATION_RETRY_POLICY: RetryPolicy = {
+  maxAttempts: 24,
+  baseDelayMs: 2_000,
+  maxDelayMs: 10_000,
+  maxElapsedMs: 240_000,
+};
+
 const REDACT_ENV_KEYS = [
   'NPM_CONFIG_TOKEN',
   'NPM_TOKEN',
@@ -134,6 +146,7 @@ export interface PostPublishDeps {
 
 export interface PostPublishVerifyOptions extends PostPublishDeps {
   readonly expectedLatest?: Record<string, string | null>;
+  readonly tagRetryPolicy?: RetryPolicy;
 }
 
 export interface RegistryMetadata {
@@ -378,30 +391,55 @@ export async function verifyRegistryMetadata(
   const packumentUrl = registryPackumentUrl(name, registryBase);
   const versionUrl = registryVersionUrl(name, version, registryBase);
 
-  const packumentResponse = await retryFetch(packumentUrl, deps, DEFAULT_MAX_TARBALL_BYTES);
-  const packument = parseJsonObject(packumentResponse.bytes, packumentUrl);
-  if (packument['name'] !== name) {
-    throw new PostPublishError(`packument name ${String(packument['name'])} != ${name}`, packumentResponse.attempts);
+  const tagPolicy = deps.tagRetryPolicy ?? DEFAULT_TAG_PROPAGATION_RETRY_POLICY;
+  const sleep = deps.sleep ?? defaultSleep;
+  const now = deps.now ?? Date.now;
+  const tagStartedAt = now();
+  let tagDelay = tagPolicy.baseDelayMs;
+  let packumentResponse: Awaited<ReturnType<typeof retryFetch>> | undefined;
+  let packument: Record<string, unknown> | undefined;
+  let betaTag: unknown;
+  let latestTag: string | null = null;
+  let packumentAttempts = 0;
+  for (let tagAttempt = 1; tagAttempt <= tagPolicy.maxAttempts; tagAttempt += 1) {
+    packumentResponse = await retryFetch(packumentUrl, deps, DEFAULT_MAX_TARBALL_BYTES);
+    packumentAttempts += packumentResponse.attempts;
+    packument = parseJsonObject(packumentResponse.bytes, packumentUrl);
+    if (packument['name'] !== name) {
+      throw new PostPublishError(`packument name ${String(packument['name'])} != ${name}`, packumentResponse.attempts);
+    }
+    const distTags = packument['dist-tags'];
+    const tagsRecord = distTags !== null && typeof distTags === 'object'
+      ? (distTags as Record<string, unknown>)
+      : {};
+    betaTag = tagsRecord['beta'];
+    const rawLatest = tagsRecord['latest'];
+    latestTag = typeof rawLatest === 'string' ? rawLatest : null;
+    if (betaTag === version) break;
+    if (tagAttempt < tagPolicy.maxAttempts && now() - tagStartedAt + tagDelay <= tagPolicy.maxElapsedMs) {
+      deps.log?.(`${name} beta dist-tag still ${String(betaTag ?? '<missing>')}; waiting ${tagDelay}ms for npm propagation (attempt ${tagAttempt}/${tagPolicy.maxAttempts})`);
+      await sleep(tagDelay);
+      tagDelay = Math.min(tagDelay * 2, tagPolicy.maxDelayMs);
+      continue;
+    }
+    throw new PostPublishError(
+      `${name} beta dist-tag ${String(betaTag ?? '<missing>')} != ${version} (fail closed)`,
+      packumentAttempts,
+    );
   }
-  const distTags = packument['dist-tags'];
-  const betaTag = distTags !== null && typeof distTags === 'object'
-    ? (distTags as Record<string, unknown>)['beta']
-    : undefined;
+  if (!packument || !packumentResponse) {
+    throw new PostPublishError(`${name} packument could not be verified (fail closed)`, packumentAttempts);
+  }
   if (betaTag !== version) {
     throw new PostPublishError(
       `${name} beta dist-tag ${String(betaTag ?? '<missing>')} != ${version} (fail closed)`,
-      packumentResponse.attempts,
+      packumentAttempts,
     );
   }
-  const tagsRecord = distTags !== null && typeof distTags === 'object'
-    ? (distTags as Record<string, unknown>)
-    : {};
-  const rawLatest = tagsRecord['latest'];
-  const latestTag = typeof rawLatest === 'string' ? rawLatest : null;
   if (latestTag === version) {
     throw new PostPublishError(
       `${name} latest dist-tag must not point at beta version ${version} (fail closed)`,
-      packumentResponse.attempts,
+      packumentAttempts,
     );
   }
   if (deps.expectedLatest && Object.prototype.hasOwnProperty.call(deps.expectedLatest, name)) {
@@ -409,13 +447,13 @@ export async function verifyRegistryMetadata(
     if (latestTag !== expectedLatest) {
       throw new PostPublishError(
         `${name} latest dist-tag changed from ${expectedLatest ?? '<missing>'} to ${latestTag ?? '<missing>'} (fail closed)`,
-        packumentResponse.attempts,
+        packumentAttempts,
       );
     }
   }
   const versions = packument['versions'];
   if (versions === null || typeof versions !== 'object' || !(version in (versions as object))) {
-    throw new PostPublishError(`${name} packument has no version ${version}`, packumentResponse.attempts);
+    throw new PostPublishError(`${name} packument has no version ${version}`, packumentAttempts);
   }
 
   const versionResponse = await retryFetch(versionUrl, deps, DEFAULT_MAX_TARBALL_BYTES);
@@ -460,7 +498,7 @@ export async function verifyRegistryMetadata(
     tarball,
     integrity,
     shasum,
-    packumentAttempts: packumentResponse.attempts,
+    packumentAttempts,
     versionAttempts: versionResponse.attempts,
   };
 }
