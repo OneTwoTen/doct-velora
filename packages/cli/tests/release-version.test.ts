@@ -262,6 +262,56 @@ describe('planBetaRelease', () => {
     // Unknown Release state (local/offline) keeps the conservative bump.
     expect(planBetaRelease(common).action).toBe('bump');
   });
+
+  test('resumes partial publish with invalid approval, and fail-closes on stale tag when release is missing', () => {
+    const partialPublished = Object.fromEntries(FRAMEWORK_PACKAGES.map((name, index) => [
+      name,
+      index === 0 ? ['0.0.1-beta.4'] : ['0.0.1-beta.2'],
+    ]));
+    const partial = planBetaRelease({
+      ...baseInput,
+      publishedVersions: partialPublished,
+      approvalRecord: { approved: false, releaseVersion: '0.0.1-beta.4' },
+      tagCommits: { 'v0.0.1-beta.4': 'abc123' },
+      headCommit: 'abc123',
+      releaseExists: true,
+    });
+    expect(partial.action).toBe('resume');
+    expect(partial.nextVersion).toBe('0.0.1-beta.4');
+    expect(partial.resume?.approvedRecordMatches).toBe(false);
+
+    const allPublished = Object.fromEntries(FRAMEWORK_PACKAGES.map((n) => [n, ['0.0.1-beta.4']]));
+    const missingRelease = planBetaRelease({
+      ...baseInput,
+      publishedVersions: allPublished,
+      approvalRecord: { approved: false, releaseVersion: '0.0.1-beta.4' },
+      tagCommits: { 'v0.0.1-beta.4': 'abc123' },
+      headCommit: 'abc123',
+      releaseExists: false,
+    });
+    expect(missingRelease.action).toBe('resume');
+    expect(missingRelease.reason).toContain('missing GitHub Release');
+
+    expect(() => planBetaRelease({
+      ...baseInput,
+      publishedVersions: allPublished,
+      approvalRecord: validApproval(),
+      tagCommits: { 'v0.0.1-beta.4': 'other' },
+      headCommit: 'abc123',
+      releaseExists: false,
+    })).toThrow(/fail-closed: cannot resume beta 0\.0\.1-beta\.4 with missing GitHub Release/);
+  });
+
+  test('invalid approval with no published package and tag at HEAD still bumps', () => {
+    const plan = planBetaRelease({
+      ...baseInput,
+      approvalRecord: { approved: false, releaseVersion: '0.0.1-beta.4' },
+      tagCommits: { 'v0.0.1-beta.4': 'abc123' },
+      headCommit: 'abc123',
+    });
+    expect(plan.action).toBe('bump');
+    expect(plan.nextVersion).toBe('0.0.1-beta.5');
+  });
 });
 
 describe('syncReleaseVersion / updateChangelog', () => {
@@ -414,6 +464,22 @@ describe('collectBetaPlan / prepareRelease / writeGithubOutputs', () => {
     expect(missing.plan.action).toBe('resume');
     expect(missing.plan.nextVersion).toBe('0.0.1-beta.4');
     expect(missing.plan.reason).toContain('missing GitHub Release');
+
+    // Release existence is queried even without a valid approval record:
+    // all packages already published + missing GitHub Release must still resume.
+    rmSync(join(root, 'docs/guide/release-approval.json'));
+    let releaseChecks = 0;
+    const missingWithoutApproval = await collectBetaPlan(root, {
+      fetchImpl,
+      registryBase: 'https://example.invalid',
+      checkReleaseExists: async () => {
+        releaseChecks += 1;
+        return false;
+      },
+    });
+    expect(releaseChecks).toBe(1);
+    expect(missingWithoutApproval.plan.action).toBe('resume');
+    expect(missingWithoutApproval.plan.nextVersion).toBe('0.0.1-beta.4');
 
     const complete = await collectBetaPlan(root, {
       fetchImpl,

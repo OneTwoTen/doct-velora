@@ -162,6 +162,49 @@ describe('Gate C US1 — Scoped Context Manifest', () => {
     }
   });
 
+  it('uses the --config declared rootDir when project lives outside cwd', async () => {
+    const cwd = mkdtempSync(join(tmpdir(), 'velora-ctx-other-cwd-'));
+    const project = mkdtempSync(join(tmpdir(), 'velora-ctx-other-project-'));
+    try {
+      mkdirSync(join(project, 'app/routes'), { recursive: true });
+      mkdirSync(join(project, 'server'), { recursive: true });
+      mkdirSync(join(project, 'shared'), { recursive: true });
+      const configPath = join(cwd, 'external.velora.json');
+      writeFileSync(configPath, JSON.stringify({
+        name: '@doct-velora/ctx-external-root-fixture',
+        rootDir: project,
+        appDir: 'app',
+        serverDir: 'server',
+        sharedDir: 'shared',
+        routeGlob: 'app/routes/**/*.{ts,tsx}',
+        env: { singleSource: 'bun', exposeToClientPrefix: 'VITE_', forbidInClient: ['VELORA_SERVER_SECRET'] },
+      }));
+      writeFileSync(join(project, 'app/routes/home.tsx'), 'import { shared } from "../../shared/contracts";\nexport const Page = () => shared;\n');
+      writeFileSync(join(project, 'shared/contracts.ts'), 'export const shared = 1;\n');
+      writeFileSync(join(project, 'server/data.ts'), 'export const secret = 2;\n');
+
+      const res = await runCli({ command: 'context', json: true, configPath }, cwd);
+      expect(res.exitCode).toBe(0);
+      const manifest = res.report as unknown as ContextManifest;
+      expect(manifest.status).toBe('pass');
+      expect(manifest.entries.map((e) => e.file)).toEqual([
+        'app/routes/home.tsx',
+        'server/data.ts',
+        'shared/contracts.ts',
+      ]);
+
+      const scoped = await runCli(
+        { command: 'context', json: true, configPath, scope: 'app/routes/home.tsx' },
+        cwd,
+      );
+      expect(scoped.exitCode).toBe(0);
+      expect((scoped.report as unknown as ContextManifest).scope).toBe('app/routes/home.tsx');
+    } finally {
+      rmSync(cwd, { recursive: true, force: true });
+      rmSync(project, { recursive: true, force: true });
+    }
+  });
+
   it('returns a structured invalid manifest when --config is missing', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'velora-ctx-missing-config-'));
     try {

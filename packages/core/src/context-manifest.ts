@@ -150,7 +150,14 @@ function isServerOnly(relPath: string, dirs: ContextZoneDirs): boolean {
 function computeLineStarts(text: string): number[] {
   const starts = [0];
   for (let i = 0; i < text.length; i += 1) {
-    if (text.charCodeAt(i) === 10) starts.push(i + 1);
+    const ch = text.charCodeAt(i);
+    if (ch === 13) {
+      // Treat CRLF as a single line break; bare CR is also a line break for TS scanner.
+      if (text.charCodeAt(i + 1) === 10) i += 1;
+      starts.push(i + 1);
+    } else if (ch === 10) {
+      starts.push(i + 1);
+    }
   }
   return starts;
 }
@@ -229,6 +236,25 @@ function resolveImportPath(fromAbs: string, specifier: string, rootDir: string, 
   return null;
 }
 
+function countExcludedFiles(dir: string): number {
+  let count = 0;
+  let entries;
+  try {
+    entries = readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return 0;
+  }
+  for (const entry of entries) {
+    const full = resolve(dir, entry.name);
+    if (entry.isDirectory()) {
+      count += countExcludedFiles(full);
+    } else if (entry.isFile()) {
+      count += 1;
+    }
+  }
+  return count;
+}
+
 function walkProjectFiles(rootDir: string): { sourceFiles: string[]; excludedCount: number } {
   const sourceFiles: string[] = [];
   let excludedCount = 0;
@@ -241,11 +267,16 @@ function walkProjectFiles(rootDir: string): { sourceFiles: string[]; excludedCou
       return;
     }
     for (const entry of entries) {
-      if (EXCLUDED_DIRS.has(entry.name) || isSecretOrEnvFile(entry.name) || EXCLUDED_FILES.has(entry.name)) {
+      const full = resolve(dir, entry.name);
+      if (EXCLUDED_DIRS.has(entry.name)) {
+        // Excluded directories are counted by their actual file contents (recursively).
+        excludedCount += countExcludedFiles(full);
+        continue;
+      }
+      if (isSecretOrEnvFile(entry.name) || EXCLUDED_FILES.has(entry.name)) {
         excludedCount += 1;
         continue;
       }
-      const full = resolve(dir, entry.name);
       if (entry.isDirectory()) {
         walk(full);
       } else if (entry.isFile() && SOURCE_EXTENSIONS.has(extname(entry.name))) {

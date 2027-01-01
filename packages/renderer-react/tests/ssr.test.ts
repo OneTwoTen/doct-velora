@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { createElement } from 'react';
 import { loadConfig, createRouteRegistryAsync } from '@doct-velora/core';
 import type { RegisteredRoute } from '@doct-velora/core';
-import { createReactRenderer, escapeHtml, prepareSsr, precomputeSeoTags, renderCsrShell, resolveClientAssets } from '../src/index';
+import { createReactRenderer, escapeHtml, prepareSsr, precomputeSeoTags, renderCsrShell, resolveClientAssets, serializePayload } from '../src/index';
 
 const fixtureRoot = `${import.meta.dir}/../../../examples/gate-b-fixture`;
 const config = loadConfig({
@@ -434,6 +434,61 @@ describe('US3 hot-path safety and sync/async loader contracts', () => {
       expect(assets.styles).toEqual(['/assets/dashboard.css', '/assets/shared.css']);
     } finally {
       rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
+
+  test('serializePayload returns valid JSON null for undefined, function and symbol, and preserves throw for cycles', () => {
+    expect(serializePayload(undefined)).toBe('null');
+    expect(serializePayload(() => 1)).toBe('null');
+    expect(serializePayload(Symbol('x'))).toBe('null');
+    expect(JSON.parse(serializePayload(undefined))).toBeNull();
+    const cyclic: Record<string, unknown> = {};
+    cyclic.self = cyclic;
+    expect(() => serializePayload(cyclic)).toThrow();
+  });
+
+  test('shellCache distinguishes ctx.config and manifestPath for identical route objects', async () => {
+    const tempDirs = [mkdtempSync(join(tmpdir(), 'velora-shell-a-')), mkdtempSync(join(tmpdir(), 'velora-shell-b-'))];
+    try {
+      const scripts = ['assets/first.js', 'assets/second.js'];
+      tempDirs.forEach((dir, index) => {
+        mkdirSync(join(dir, 'dist/client/.vite'), { recursive: true });
+        writeFileSync(
+          join(dir, 'dist/client/.vite/manifest.json'),
+          JSON.stringify({ 'app/client/entry.tsx': { file: scripts[index], isEntry: true } }),
+        );
+      });
+      const configs = tempDirs.map((rootDir) => loadConfig({
+        name: '@doct-velora/renderer-react-test',
+        rootDir,
+        routeGlob: 'none',
+        env: { singleSource: 'bun', exposeToClientPrefix: 'VITE_', forbidInClient: [] },
+      }));
+      const hydratedRoute: RegisteredRoute = {
+        ...interactive,
+        config: { ...interactive.config, hydration: true },
+      };
+      const ctxA = { config: configs[0]!, route: hydratedRoute, data: {}, principal: null };
+      const ctxB = { config: configs[1]!, route: hydratedRoute, data: {}, principal: null };
+      const rendererA = createReactRenderer();
+      const rendererB = createReactRenderer({ manifestPath: '.vite/manifest.json' });
+
+      const render = async (renderer: ReturnType<typeof createReactRenderer>, ctx: typeof ctxA) => {
+        let output = '';
+        for await (const chunk of renderer.render(new Request('http://127.0.0.1/interactive'), ctx)) {
+          output += new TextDecoder().decode(chunk);
+        }
+        return output;
+      };
+
+      const first = await render(rendererA, ctxA);
+      const second = await render(rendererB, ctxB);
+      const repeat = await render(rendererA, ctxA);
+      expect(first).toContain('/assets/first.js');
+      expect(second).toContain('/assets/second.js');
+      expect(repeat).toBe(first);
+    } finally {
+      for (const dir of tempDirs) rmSync(dir, { recursive: true, force: true });
     }
   });
 });

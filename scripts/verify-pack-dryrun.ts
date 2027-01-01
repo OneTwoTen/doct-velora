@@ -54,6 +54,25 @@ async function listTarballFiles(tarballPath: string): Promise<string[]> {
     .sort();
 }
 
+async function readTarballText(tarballPath: string, member: string): Promise<string | null> {
+  const proc = Bun.spawn(['tar', '-xOzf', tarballPath, `package/${member}`], {
+    stdout: 'pipe',
+    stderr: 'pipe',
+  });
+  const exit = await proc.exited;
+  if (exit !== 0) return null;
+  return await new Response(proc.stdout).text();
+}
+
+function hasMitLicenseText(text: string | null): boolean {
+  return (
+    typeof text === 'string' &&
+    text.includes('MIT License') &&
+    text.includes('Copyright (c) 2027 OneTwoTen') &&
+    text.includes('Permission is hereby granted')
+  );
+}
+
 async function main() {
   const tStart = performance.now();
   const rootPkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
@@ -76,6 +95,10 @@ async function main() {
     includedFiles: string[];
     forbiddenMatches: string[];
     licenseCheck: 'pass' | 'fail';
+    declaredLicense: string | undefined;
+    hasReadme: boolean;
+    hasLicenseFile: boolean;
+    licenseTextOk: boolean;
   }> = [];
 
   try {
@@ -100,6 +123,12 @@ async function main() {
       const tarballBytes = statSync(tarballPath).size;
       const includedFiles = await listTarballFiles(tarballPath);
       const forbiddenMatches = includedFiles.filter(isForbiddenFile);
+      const declaredLicense = typeof pkgJson.license === 'string' ? pkgJson.license : undefined;
+      const hasReadme = includedFiles.includes('README.md');
+      const hasLicenseFile = includedFiles.includes('LICENSE');
+      const licenseTextOk = hasMitLicenseText(await readTarballText(tarballPath, 'LICENSE'));
+      const packageLicenseOk =
+        declaredLicense === 'MIT' && hasReadme && hasLicenseFile && licenseTextOk;
 
       audits.push({
         name: pkgJson.name,
@@ -111,7 +140,18 @@ async function main() {
         includedFiles,
         forbiddenMatches,
         licenseCheck: sbomCheck.status,
+        declaredLicense,
+        hasReadme,
+        hasLicenseFile,
+        licenseTextOk,
       });
+      if (!packageLicenseOk) {
+        throw new Error(
+          `package license audit failed for ${rel}: ` +
+            `license=${declaredLicense ?? 'missing'}, README.md=${hasReadme}, ` +
+            `LICENSE=${hasLicenseFile}, MIT text=${licenseTextOk}`,
+        );
+      }
     }
 
     // Standalone external consumer smoke check (no public registry publish!)
@@ -215,6 +255,10 @@ async function main() {
         includedFiles: a.includedFiles,
         forbiddenMatches: a.forbiddenMatches,
         licenseCheck: a.licenseCheck,
+        declaredLicense: a.declaredLicense,
+        hasReadme: a.hasReadme,
+        hasLicenseFile: a.hasLicenseFile,
+        licenseTextOk: a.licenseTextOk,
       })),
       pass: privacyMatrixOk && allClean && consumerOk,
     };

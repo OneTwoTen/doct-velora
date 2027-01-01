@@ -82,11 +82,19 @@ export type Diagnostic = BoundaryDiagnostic | SecretLeakDiagnostic | GenericDiag
 
 const STACK_FRAME = /\n\s+at\s+[^\n]+/g;
 const SECRET_ASSIGNMENT = /(?:secret|token|password|api[_-]?key)\s*[:=]\s*\S+/gi;
+// Authorization headers and space-separated credential forms do not use `key=value`.
+const BEARER_CREDENTIAL = /\bBearer\s+\S+/gi;
+const AUTHORIZATION_HEADER = /\bAuthorization\s*[:=]\s*(?:(?:Bearer|Basic)\s+)?\S+/gi;
+// Require a credential-looking value (8+ chars) so prose such as "token expired" is not mangled.
+const SPACE_SEPARATED_SECRET = /\b(?:secret|token|password|api[_-]?key)\s+(?:Bearer\s+)?(?=[A-Za-z0-9._~+/=-]{8,}\b)\S+/gi;
 
-/** Redact stack frames and inline secret assignments from diagnostic text (Principle VI). */
+/** Redact stack frames, auth headers, and inline secret assignments from diagnostic text (Principle VI). */
 export function sanitizeDiagnosticText(text: string): string {
   return text
     .replace(STACK_FRAME, '')
+    .replace(AUTHORIZATION_HEADER, 'Authorization=[REDACTED]')
+    .replace(BEARER_CREDENTIAL, 'Bearer [REDACTED]')
+    .replace(SPACE_SEPARATED_SECRET, (match) => match.split(/\s+/)[0] + '=[REDACTED]')
     .replace(SECRET_ASSIGNMENT, (match) => match.split(/[:=]/)[0] + '=[REDACTED]')
     .trim();
 }

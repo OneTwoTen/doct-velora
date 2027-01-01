@@ -288,6 +288,26 @@ function defaultFetchData(url: string, signal: AbortSignal): Promise<Response> {
   });
 }
 
+/** Validate the soft-nav JSON contract before trusting data, redirect or SEO fields. */
+function isValidSoftNavPayload(value: unknown, expectedRouteKey: string): value is SoftNavPayload {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+  const payload = value as Record<string, unknown>;
+  if (payload.schemaVersion !== 1 || payload.status !== 200) return false;
+  if (payload.routeKey !== expectedRouteKey) return false;
+  const seo = payload.seo;
+  if (typeof seo !== 'object' || seo === null || Array.isArray(seo)) return false;
+  const seoFields = seo as Record<string, unknown>;
+  if (
+    typeof seoFields.title !== 'string' ||
+    typeof seoFields.description !== 'string' ||
+    typeof seoFields.canonical !== 'string'
+  ) {
+    return false;
+  }
+  if (payload.redirect !== undefined && typeof payload.redirect !== 'string') return false;
+  return true;
+}
+
 export class RouterController {
   readonly matcher: (pathname: string) => RouteMatch | null;
   private state: RouterState;
@@ -456,7 +476,13 @@ export class RouterController {
 
     let payload: SoftNavPayload;
     try {
-      payload = (await response.json()) as SoftNavPayload;
+      const rawPayload: unknown = await response.json();
+      if (navId !== this.latestNavId) return;
+      if (!isValidSoftNavPayload(rawPayload, matched.route.key)) {
+        this.env.hardNavigate(nextFullUrl);
+        return;
+      }
+      payload = rawPayload;
     } catch {
       if (navId !== this.latestNavId) return;
       this.env.hardNavigate(nextFullUrl);

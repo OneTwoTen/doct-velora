@@ -14,6 +14,11 @@ import type {
   SeoMetadata,
 } from './types.ts';
 
+/** Normalize diagnostic/registry file paths so contracts stay POSIX on every OS. */
+function toPosixPath(file: string): string {
+  return file.replace(/\\/g, '/');
+}
+
 function invalidDiagnostic(file: string, message: string): Diagnostic {
   return sanitizeDiagnostic({
     code: 'VELORA_ROUTE_INVALID',
@@ -167,7 +172,7 @@ export async function createRouteRegistryAsync(
   const globFiles = patterns.flatMap((pattern) => collectGlobFiles(config.rootDir, pattern));
   const uniqueFiles = [...new Set(globFiles)].sort();
   for (const file of uniqueFiles) {
-    const routeFile = isAbsolute(file) ? relative(config.rootDir, file) : file;
+    const routeFile = toPosixPath(isAbsolute(file) ? relative(config.rootDir, file) : file);
     try {
       candidates.push({ file: routeFile, module: await loadRouteModule(file) });
     } catch {
@@ -291,7 +296,7 @@ export function createRouteRegistry(
   const globFilesSorted = [...new Set(globFiles)].sort();
   const allEntries: { file: string; module: Record<string, unknown> }[] = [];
   for (const file of globFilesSorted) {
-    const routeFile = isAbsolute(file) ? relative(config.rootDir, file) : file;
+    const routeFile = toPosixPath(isAbsolute(file) ? relative(config.rootDir, file) : file);
     try {
       allEntries.push({ file: routeFile, module: require(file) as Record<string, unknown> });
     } catch {

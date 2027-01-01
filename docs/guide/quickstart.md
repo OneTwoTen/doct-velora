@@ -11,7 +11,7 @@ Trang này tổng hợp các lệnh thiết lập và kiểm chứng từ `packa
 | TypeScript | `7.1.2` | `bunx tsc --version` |
 | Playwright Chromium | `1.66.1`, Chromium `v1260` | `bunx playwright install chromium` |
 
-> **Lưu ý ADR-13 / ADR-14**: Velora dùng toolchain **100% Bun** — không yêu cầu cài đặt Node.js (kể cả VitePress docs và `spikes/gate-a/`). Lệnh build Vite/VitePress chạy qua `bun --bun --no-env-file ./node_modules/...` để tránh Bun tự nạp `.env` trùng lặp. Lưu ý: các import `node:*` (`node:fs`, `node:path`, ...) là API chuẩn tích hợp sẵn trong Bun. Vite dev server và HMR trên Bun `1.5.0` vẫn đang chờ kiểm chứng riêng.
+> **Lưu ý ADR-13 / ADR-14**: Velora dùng toolchain **100% Bun** — không yêu cầu cài đặt Node.js (kể cả VitePress docs và `spikes/gate-a/`). Lệnh build Vite/VitePress chạy qua `bun --bun --no-env-file ./node_modules/...` để tránh Bun tự nạp `.env` trùng lặp. Lưu ý: các import `node:*` (`node:fs`, `node:path`, ...) là API chuẩn tích hợp sẵn trong Bun. Vite dev server và HMR trên Bun `1.5.0` **đã PASS** tại Gate E (`example-vite-hmr-bun150`: `478.6 ms` startup, `54.99 ms` HMR update; [Gate E Evidence](/research/gate-e/evidence)).
 
 ## Cài đặt
 
@@ -28,7 +28,7 @@ bun run typecheck
 bun run test
 ```
 
-`typecheck` chạy `tsc --noEmit` cho root và từng workspace/fixture (`core`, `transport-elysia`, `renderer-react`, `cli`, `examples/gate-b-fixture`, `examples/gate-c-fixture`, `examples/gate-d-fixture`); `test` chạy `bun test` trên bốn thư mục `packages/*/tests` và `examples/gate-c-fixture/tests`.
+`typecheck` chạy `bun check -p` (Bun `1.5.0` built-in) trên root và 8 tsconfig workspace/fixture (`core`, `transport-elysia`, `renderer-react`, `cli`, `examples/gate-b-fixture`, `examples/gate-c-fixture`, `examples/gate-d-fixture`, `examples/sample-app`); `test` chạy `bun test` trên bốn thư mục `packages/*/tests` và `examples/gate-c-fixture/tests`.
 
 ## Kiểm chứng end-to-end Gate B (T1–T8)
 
@@ -98,4 +98,4 @@ Bản dựng tĩnh phục vụ GitHub Pages tại `https://onetwoten.github.io/d
 
 ## Phân phối & giới hạn
 
-`doct-velora` và `@doct-velora/*` là danh tính đã chốt ([ADR-10](/adr/ADR-10)); 4 package framework `@doct-velora/*` đã mở `private` để chuẩn bị phát hành `beta` qua workflow, trong khi root `doct-velora` và các app ví dụ vẫn giữ `"private": true`. **Chưa publish lên npm công khai** cho tới khi hoàn tất các bước hành chính claim scope và push tag (xem [Hướng dẫn phát hành](/guide/releasing)).
+`doct-velora` và `@doct-velora/*` là danh tính đã chốt ([ADR-10](/adr/ADR-10)); 4 package framework `@doct-velora/*` đã publish `0.0.1-beta.5` lên npm dưới dist-tag `beta` (`latest` vẫn trỏ `0.0.1-beta.2`), trong khi root `doct-velora` và các app ví dụ vẫn giữ `"private": true`. Mọi phát hành tiếp theo chỉ qua workflow `Release Beta` / `publish.yml` (xem [Hướng dẫn phát hành](/guide/releasing)). Các package được phát hành theo giấy phép MIT.

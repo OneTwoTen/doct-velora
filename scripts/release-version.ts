@@ -184,10 +184,24 @@ export function planBetaRelease(input: BetaPlanInputs): BetaReleasePlan {
   const tagAtHead = Boolean(input.headCommit && input.tagCommits && input.tagCommits[tag] === input.headCommit);
   const tagOk = !tagExists || tagAtHead;
   const allPublished = allPackagesPublished(publishedVersions, input.currentVersion);
+  const anyPublished = Object.values(publishedVersions).some((versions) => versions.includes(input.currentVersion));
   const isRetry = (input.runAttempt ?? 1) > 1;
   const releaseMissing = input.releaseExists === false;
 
-  if (current.tier === 'beta' && approvedRecordMatches && tagOk && (isRetry || !allPublished || releaseMissing)) {
+  if (allPublished && releaseMissing && tagExists && !tagAtHead) {
+    throw new Error(
+      `fail-closed: cannot resume beta ${input.currentVersion} with missing GitHub Release because tag ${tag} does not point at HEAD`,
+    );
+  }
+
+  if (
+    current.tier === 'beta' && tagOk && (
+      isRetry ||
+      (approvedRecordMatches && !allPublished) ||
+      (anyPublished && !allPublished) ||
+      (allPublished && releaseMissing)
+    )
+  ) {
     const reason = isRetry
       ? `resume failed-release retry for beta ${input.currentVersion}`
       : !allPublished

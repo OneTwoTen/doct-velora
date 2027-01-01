@@ -3,8 +3,8 @@
 Ứng dụng mẫu chạy thật bằng framework Velora trong repo này: một task board nhỏ
 dùng SSR zero-JS, hydration tuỳ chọn, API Elysia có phân quyền và typed client.
 
-Các package `@doct-velora/*` đang `private: true` (chưa publish npm) nên app này
-dùng trực tiếp workspace trong repo, giống
+Các package `@doct-velora/*` đã publish `0.0.1-beta.5` lên npm dưới dist-tag `beta`
+(`latest` vẫn `0.0.1-beta.2`); app này dùng trực tiếp workspace trong repo, giống
 [`gate-b-fixture`](../gate-b-fixture). Muốn tạo app mới từ đầu, dùng
 `bun run doct-velora init ../my-app` ở thư mục gốc repo.
 
@@ -84,9 +84,9 @@ bun run test         # cần build:vite trước cho test /interactive
 
 ## Điểm cần biết
 
-- `package.json` của app mẫu đã bỏ `"private": true` để có thể publish. Lưu ý các
-  package `@doct-velora/*` trong repo vẫn `private: true` (theo chính sách hiện tại của
-  framework) nên cần publish framework trước thì người dùng mới cài được app mẫu từ npm.
+- `package.json` của app mẫu đã bỏ `"private": true` để có thể publish; 4 package
+  framework `@doct-velora/*` đã có bản `beta.5` trên npm dưới dist-tag `beta`, nên
+  người dùng có thể cài framework từ npm (`bun add @doct-velora/core@beta` ...).
 - Submenu điều hướng (`Trang mẫu`, `API`) dùng CSS `:hover` + `:focus-within` trong
   `app/components/SiteNav.tsx` nên chạy được cả trên trang zero-JS và trang hydration;
   link `/api/tasks`, `/api/admin` trong submenu sẽ trả 401/403 khi mở trực tiếp trên

@@ -250,7 +250,6 @@ export async function collectBetaPlan(
   const approvalRecord = readApprovalRecord(absRoot);
   const parsedCurrent = parseReleaseVersion(currentVersion);
   const releaseExists = parsedCurrent?.tier === 'beta'
-    && isAutomatedApprovalRecord(approvalRecord, currentVersion)
     ? await readReleaseExists(currentVersion, options)
     : undefined;
   const plan = planBetaRelease({

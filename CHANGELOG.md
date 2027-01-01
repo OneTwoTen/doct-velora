@@ -4,6 +4,21 @@ All notable changes to **doct-velora** (`@doct-velora/*`) are documented in this
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The four `@doct-velora/*` framework packages declare `publishConfig: { "access": "public", "tag": "beta" }` for beta distribution; the root `doct-velora` and all examples/spikes remain `"private": true`. Public npm publishing is gated by the checklist in [`docs/guide/releasing.md`](docs/guide/releasing.md).
 
+## [Unreleased]
+
+### Added
+- MIT `LICENSE` and short `README.md` plus `"license": "MIT"` in root and all four `@doct-velora/*` packages; `verify-pack-dryrun.ts` now audits the published package license/README/LICENSE tarball contents.
+
+### Fixed
+- Boundary guard now fails closed on bare, destructured, aliased, optional, and indexed `process.env`/`Bun.env`/`import.meta.env` access in `app/`, and no longer prunes output-named directories inside protected source zones (e.g. `app/routes/build/`); lazy transitive parsing covers imports through skipped output directories. Fixes two reproducible `check` false-passes that exposed server secrets in SSR HTML.
+- `doct-velora context --config` now builds the manifest from the config's declared `rootDir` instead of cwd.
+- Beta release planner queries GitHub Release state for every beta, resumes partial publishes/missing Releases even with an invalid approval record, and fails closed instead of bumping when a fully published beta's Release is missing and the tag is not at HEAD.
+- Diagnostic redaction covers `Authorization: Bearer/Basic`, `Bearer`, and long space-separated credential forms; context `excludedCount` counts files inside excluded directories; CRLF/bare-CR line attribution is correct; route diagnostic paths are POSIX-normalized on Windows.
+- Hydrated SSR payload serializes `undefined`/function/symbol loader data as JSON `null`; shell cache keys include config and manifest path; the client router validates soft-nav envelopes and falls back to hard navigation on malformed 200 JSON; soft-nav JSON escapes `< > & U+2028 U+2029`.
+
+### Changed
+- Synchronized README, AGENTS, guides, sample-app README, and architecture docs with the published `0.0.1-beta.5` beta state, `bun check -p` typecheck, Gate E HMR closure, and corrected boundary discovery behavior (`specs/012-review-hardening`).
+
 ## [0.0.1-beta.5] — 2027-01-01
 
 > Automated beta release prepared by the `Release Beta` workflow. Approval binding is recorded after explicit GitHub Environment approval.
