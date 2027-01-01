@@ -1,0 +1,90 @@
+{
+  "scenario": "Starter-equivalent build (app/shared/server from fixture, starter init.ts vite.config.ts without boundary guard hooks)",
+  "recordedAt": "2027-01-01T09:07:17.113Z",
+  "environment": {
+    "bun": "1.5.0",
+    "bunRevision": "9749a871ac9f4fec0bc51eea60116890314e5e37",
+    "platform": "win32",
+    "arch": "x64"
+  },
+  "workload": {
+    "warmupRuns": 3,
+    "measuredRuns": 12,
+    "freshProcessPerRun": true,
+    "alternatingOrder": true
+  },
+  "starterSourceFiles": 12,
+  "artifact": {
+    "files": 2,
+    "totalBytes": 218330
+  },
+  "results": {
+    "vite": {
+      "command": "C:\\Users\\caodo\\AppData\\Local\\Temp\\opencode\\velora-build-perf\\bun-v1.5.0\\bun-windows-x64\\bun.exe --bun --no-env-file ./node_modules/vite/bin/vite.js build",
+      "exitCodes": [
+        0
+      ],
+      "wall": {
+        "samples": 12,
+        "minMs": 363.85559999999987,
+        "p50Ms": 372.03449999999975,
+        "p95Ms": 396.8642999999993,
+        "p99Ms": 396.8642999999993,
+        "maxMs": 396.8642999999993,
+        "meanMs": 376.8222999999998
+      },
+      "inner": null,
+      "stdoutSample": null
+    },
+    "cliBuild": {
+      "command": "C:\\Users\\caodo\\AppData\\Local\\Temp\\opencode\\velora-build-perf\\bun-v1.5.0\\bun-windows-x64\\bun.exe run ../../../packages/cli/src/bin.ts build --json --config package.json",
+      "exitCodes": [
+        0
+      ],
+      "wall": {
+        "samples": 12,
+        "minMs": 453.6410999999989,
+        "p50Ms": 471.16200000000026,
+        "p95Ms": 611.9477000000006,
+        "p99Ms": 611.9477000000006,
+        "maxMs": 611.9477000000006,
+        "meanMs": 485.6440916666668
+      },
+      "inner": {
+        "samples": 12,
+        "minMs": 391.2076,
+        "p50Ms": 411.6867,
+        "p95Ms": 550.8317000000001,
+        "p99Ms": 550.8317000000001,
+        "maxMs": 550.8317000000001,
+        "meanMs": 423.85311666666666
+      },
+      "stdoutSample": "{\"schemaVersion\":1,\"command\":\"build\",\"status\":\"pass\",\"exitCode\":0,\"diagnostics\":[],\"summary\":{\"errors\":0,\"warnings\":0,\"checksRun\":3,\"checksPassed\":3,\"durationMs\":397.64910000000003}}"
+    },
+    "cliCheck": {
+      "command": "C:\\Users\\caodo\\AppData\\Local\\Temp\\opencode\\velora-build-perf\\bun-v1.5.0\\bun-windows-x64\\bun.exe run ../../../packages/cli/src/bin.ts check --json --config package.json",
+      "exitCodes": [
+        0
+      ],
+      "wall": {
+        "samples": 12,
+        "minMs": 97.45780000000013,
+        "p50Ms": 103.98300000000017,
+        "p95Ms": 143.96039999999994,
+        "p99Ms": 143.96039999999994,
+        "maxMs": 143.96039999999994,
+        "meanMs": 107.16970833333346
+      },
+      "inner": {
+        "samples": 12,
+        "minMs": 33.04970000000001,
+        "p50Ms": 37.2548,
+        "p95Ms": 53.0964,
+        "p99Ms": 53.0964,
+        "maxMs": 53.0964,
+        "meanMs": 38.59435833333334
+      },
+      "stdoutSample": "{\"schemaVersion\":1,\"command\":\"check\",\"status\":\"pass\",\"exitCode\":0,\"diagnostics\":[],\"summary\":{\"errors\":0,\"warnings\":0,\"checksRun\":2,\"checksPassed\":2,\"durationMs\":40.841899999999995}}"
+    }
+  }
+}

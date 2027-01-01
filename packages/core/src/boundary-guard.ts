@@ -115,9 +115,30 @@ function isCoreWorkspaceEntry(file: string): boolean {
   return norm.endsWith('/packages/core/src/index.ts') || norm === 'packages/core/src/index.ts';
 }
 
+/** Build/tool output directories never scanned by default discovery at any depth. */
+const ALWAYS_SKIP_DIR_NAMES = new Set([
+  'node_modules',
+  'dist',
+  '.git',
+  '.vite',
+  'coverage',
+  '.turbo',
+  '.next',
+  '.nuxt',
+  '.cache',
+  '.output',
+  'build',
+]);
+
+/** Non-application top-level directories skipped by default discovery. */
+const TOP_LEVEL_SKIP_DIR_NAMES = new Set(['tests', 'test', 'bench', 'scripts', 'spikes']);
+
+function hasAlwaysSkippedSegment(relPath: string): boolean {
+  return toPosix(relPath).split('/').some((segment) => ALWAYS_SKIP_DIR_NAMES.has(segment));
+}
+
 function walkSourceFiles(rootDir: string): string[] {
   const out: string[] = [];
-  const skip = new Set(['node_modules', 'dist', '.git', '.vite', 'tests/fixtures', 'spikes']);
   const walk = (dir: string, relPrefix: string) => {
     let entries;
     try {
@@ -127,10 +148,14 @@ function walkSourceFiles(rootDir: string): string[] {
     }
     for (const entry of entries) {
       const rel = relPrefix === '' ? entry.name : `${relPrefix}/${entry.name}`;
-      if (skip.has(rel) || rel.startsWith('tests/fixtures')) continue;
       const full = resolve(dir, entry.name);
-      if (entry.isDirectory()) walk(full, rel);
-      else if (entry.isFile() && SOURCE_EXTENSIONS.has(extname(entry.name))) out.push(full);
+      if (entry.isDirectory()) {
+        if (ALWAYS_SKIP_DIR_NAMES.has(entry.name)) continue;
+        if (relPrefix === '' && TOP_LEVEL_SKIP_DIR_NAMES.has(entry.name)) continue;
+        walk(full, rel);
+      } else if (entry.isFile() && SOURCE_EXTENSIONS.has(extname(entry.name))) {
+        out.push(full);
+      }
     }
   };
   walk(rootDir, '');
@@ -615,6 +640,58 @@ function rel(file: string, rootDir: string): string {
 const BOUNDARY_HINT = 'Move shared contracts or serializable types into shared/ and import from there, or move server-only logic into a loader in server/.';
 const SECRET_HINT = 'Remove the server-only env reference from app/ and pass only serializable loader data to the client.';
 
+interface ParseCacheEntry {
+  readonly mtimeMs: number;
+  readonly size: number;
+  readonly parsed: ParsedSource;
+}
+
+const PARSE_CACHE_MAX_ENTRIES = 4096;
+const parseCache = new Map<string, ParseCacheEntry>();
+
+/** Signature of the only config fields read by `parseSource`; invalidates cached summaries on change. */
+function parseConfigSignature(config: Readonly<VeloraConfig>): string {
+  return JSON.stringify({
+    serverOnlyEnvPrefixes: config.boundary?.serverOnlyEnvPrefixes ?? ['VELORA_', 'SERVER_', 'DATABASE_'],
+    secretEnvNames: config.boundary?.secretEnvNames ?? [],
+    secretValues: config.boundary?.secretValues ?? [],
+    forbidInClient: config.env?.forbidInClient ?? [],
+  });
+}
+
+/** Read and parse a source file, reusing the cached AST summary when mtime/size and config match. */
+function cachedParseSource(
+  file: string,
+  config: Readonly<VeloraConfig>,
+  configSignature: string,
+): ParsedSource | null {
+  let info;
+  try {
+    info = statSync(file);
+  } catch {
+    return null;
+  }
+  if (!info.isFile()) return null;
+  const cacheKey = `${configSignature}\u0000${file}`;
+  const hit = parseCache.get(cacheKey);
+  if (hit !== undefined && hit.mtimeMs === info.mtimeMs && hit.size === info.size) {
+    return hit.parsed;
+  }
+  let text: string;
+  try {
+    text = readFileSync(file, 'utf8');
+  } catch {
+    return null;
+  }
+  const parsed = parseSource(text, config);
+  if (parseCache.size >= PARSE_CACHE_MAX_ENTRIES) {
+    const oldest = parseCache.keys().next().value;
+    if (oldest !== undefined) parseCache.delete(oldest);
+  }
+  parseCache.set(cacheKey, { mtimeMs: info.mtimeMs, size: info.size, parsed });
+  return parsed;
+}
+
 /** Static boundary + secret isolation guard used by `check` and `build` (FR-010, FR-011). */
 export async function scanBoundary(options: BoundaryScanOptions): Promise<BoundaryScanResult> {
   const { config } = options;
@@ -635,11 +712,28 @@ export async function scanBoundary(options: BoundaryScanOptions): Promise<Bounda
   const artifactFiles = (options.artifacts ?? [])
     .map((file) => (isAbsolute(file) ? file : resolve(config.rootDir, file)));
 
+  const configSignature = parseConfigSignature(configWithBoundary);
   const parsed = new Map<string, ParsedSource>();
+  const scannedFiles = new Set<string>();
   for (const file of sourceFiles) {
     if (!existsSync(file) || !SOURCE_EXTENSIONS.has(extname(file))) continue;
-    parsed.set(file, parseSource(readFileSync(file, 'utf8'), configWithBoundary));
+    const info = cachedParseSource(file, configWithBoundary, configSignature);
+    if (info === null) continue;
+    parsed.set(file, info);
+    scannedFiles.add(file);
   }
+
+  // Transitive imports inside root are parsed on demand even when their directory was
+  // excluded from default discovery (e.g. app -> tests/helper -> server/), fail-closed.
+  const infoForScannedFile = (file: string): ParsedSource | null => {
+    const existing = parsed.get(file);
+    if (existing !== undefined) return existing;
+    const relPath = relativeInsideRoot(config.rootDir, file);
+    if (relPath === null || hasAlwaysSkippedSegment(relPath)) return null;
+    const info = cachedParseSource(file, configWithBoundary, configSignature);
+    if (info !== null) scannedFiles.add(file);
+    return info;
+  };
 
   const boundaryDiagnostics: BoundaryDiagnostic[] = [];
   const secretLeakDiagnostics: SecretLeakDiagnostic[] = [];
@@ -678,13 +772,13 @@ export async function scanBoundary(options: BoundaryScanOptions): Promise<Bounda
         ...column,
       };
     }
-    if (!parsed.has(resolved.target)) return null;
-
     const visited = new Set<string>([origin]);
     const dfs = (current: string, chain: readonly string[]): string[] | null => {
       if (visited.has(current)) return null;
       visited.add(current);
-      for (const nextEdge of parsed.get(current)?.imports ?? []) {
+      const currentInfo = infoForScannedFile(current);
+      if (currentInfo === null) return null;
+      for (const nextEdge of currentInfo.imports) {
         const next = resolveImport(current, nextEdge.target, configWithBoundary, tsconfigAliases, dirs, nextEdge.typeOnly);
         if (next.kind === 'computed' || next.kind === 'server-only') {
           return [...chain, next.kind === 'computed' ? '<computed>' : next.label];
@@ -694,10 +788,8 @@ export async function scanBoundary(options: BoundaryScanOptions): Promise<Bounda
         if (next.serverZone === true || isServerTarget(next.target, configWithBoundary, dirs)) {
           return [...chain, nextRel];
         }
-        if (parsed.has(next.target)) {
-          const found = dfs(next.target, [...chain, nextRel]);
-          if (found !== null) return found;
-        }
+        const found = dfs(next.target, [...chain, nextRel]);
+        if (found !== null) return found;
       }
       return null;
     };
@@ -820,7 +912,7 @@ export async function scanBoundary(options: BoundaryScanOptions): Promise<Bounda
   return {
     boundaryDiagnostics: sortedBoundary,
     secretLeakDiagnostics: sortedSecrets,
-    filesScanned: parsed.size + artifactFiles.length,
+    filesScanned: scannedFiles.size + artifactFiles.length,
     ok: sortedBoundary.length === 0 && sortedSecrets.length === 0,
   };
 }

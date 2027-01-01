@@ -38,3 +38,13 @@ Clause (1) — Vite 8 chạy trên Node `v22.23.1` — chỉ còn áp dụng cho
 ## Acceptance Note (2026-12-30)
 
 Chốt **`Accepted`**: Vite `8.4.6` giữ vai trò bundler mặc định vì cung cấp `.vite/manifest.json` và bundle nhỏ hơn (`228,205 B` vs `628,070 B` của `Bun.build` trên Gate A; `218,330 B` vs `613,975 B` trên Gate B Linux x64), dù `Bun.build` nhanh hơn về thời gian build (`docs/research/gate-b/raw/us6-build-overhead.json`, `docs/research/linux-x64-bun150/report.md`). Runtime host đã chuyển 100% sang Bun `1.5.0` theo [ADR-13](ADR-13.md) và [ADR-14](ADR-14.md). Vite dev/HMR dưới Bun `1.5.0` vẫn ghi nhận `NOT RUN`.
+
+## Supplemental Benchmark Note (2027-01-01)
+
+Benchmark mới trên Windows x64 / Bun `1.5.0` (`docs/research/build-perf-windows-x64/report.md`) không đổi quyết định
+nhưng làm rõ trade-off: `Bun.build` với `target: 'browser'` và `minify: true` cho artifact `212,248 B` / gzip `66,325 B`
+(nhỏ hơn Vite `218,330 B` / `67,895 B`) và nhanh hơn (`~65–71 ms` wall so với Vite pure `~362–402 ms`), nhưng vẫn
+không tạo `.vite/manifest.json` và không tích hợp Vite Environment API/SSR. Chênh lệch dung lượng ~2.8× trong các
+báo cáo trước chủ yếu do control dùng `minify: false`. Lý do giữ Vite là **manifest + hệ Environment/plugin**, không
+phải kích thước artifact. Boundary scan guard overhead trên fixture giảm `117.9 → 66.2 ms` p50 nhờ directory pruning +
+parse cache (`specs/011-build-scan-performance`); không ảnh hưởng quyết định bundler.
