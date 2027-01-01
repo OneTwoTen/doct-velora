@@ -370,4 +370,57 @@ describe('Gate G — Soft-Nav Server Endpoint & Security (RTR-I01..I10, RTR-S04.
     expect(capturedSignal?.aborted).toBe(true);
     expect(capturedSignal?.reason).toBe('client-disconnected');
   });
+
+  test('preencoded soft-nav envelope handles undefined data and __veloraRedirect identically', async () => {
+    const customRoutes: RouteModule[] = [
+      {
+        config: {
+          path: '/empty',
+          hydration: true,
+          seo: { title: 'Empty', description: 'Undefined data', canonical: '/empty' },
+        },
+        metadata: { policy: 'public' },
+        loader: () => undefined,
+        Page: () => 'empty',
+      },
+      {
+        config: {
+          path: '/go',
+          hydration: true,
+          seo: { title: 'Go', description: 'Redirect', canonical: '/go' },
+        },
+        metadata: { policy: 'public' },
+        loader: () => ({ __veloraRedirect: '/empty' }),
+        Page: () => 'go',
+      },
+    ];
+    const registry = createRouteRegistry({ ...config, routes: customRoutes });
+    const app = new Elysia().use(veloraPlugin({ routes: registry.routes, config }));
+
+    const emptyRes = await app.handle(new Request('http://localhost/empty', {
+      headers: { 'x-velora-data': '1' },
+    }));
+    expect(emptyRes.status).toBe(200);
+    const emptyJson = await emptyRes.json();
+    expect(emptyJson).toEqual({
+      schemaVersion: 1,
+      routeKey: 'GET:/empty',
+      status: 200,
+      seo: { title: 'Empty', description: 'Undefined data', canonical: '/empty' },
+    });
+    expect('data' in emptyJson).toBe(false);
+
+    const redirRes = await app.handle(new Request('http://localhost/go', {
+      headers: { 'x-velora-data': '1' },
+    }));
+    expect(redirRes.status).toBe(200);
+    expect(await redirRes.json()).toEqual({
+      schemaVersion: 1,
+      routeKey: 'GET:/go',
+      status: 200,
+      data: { __veloraRedirect: '/empty' },
+      seo: { title: 'Go', description: 'Redirect', canonical: '/go' },
+      redirect: '/empty',
+    });
+  });
 });

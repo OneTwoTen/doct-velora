@@ -1,7 +1,8 @@
 import { Elysia } from 'elysia';
 import type { RegisteredRoute, SoftNavPayload, VeloraConfig } from '@doct-velora/core';
 import { DEFAULT_BUILD_CONFIG, DEFAULT_CLI_CONFIG } from '@doct-velora/core';
-import { createReactRenderer, prepareSsr } from '@doct-velora/renderer-react';
+import { createReactRenderer, prepareSsrFast } from '@doct-velora/renderer-react';
+import type { PrepareSsrResult } from '@doct-velora/renderer-react';
 import type { PolicyHook } from './auth-policy';
 
 export interface VeloraPluginState {
@@ -85,6 +86,37 @@ function dataRouteInvalid(status: 400 | 404, message: string): Response {
   );
 }
 
+function normalizeParams(
+  raw: Record<string, string | undefined> | undefined,
+): Record<string, string> | undefined {
+  if (!raw) return undefined;
+  let needsCopy = false;
+  for (const k in raw) {
+    const v = raw[k];
+    if (typeof v !== 'string' || v.includes('%')) {
+      needsCopy = true;
+      break;
+    }
+  }
+  if (!needsCopy) return raw as Record<string, string>;
+  const normalized: Record<string, string> = {};
+  for (const k in raw) {
+    const v = raw[k];
+    if (typeof v === 'string') {
+      if (v.includes('%')) {
+        try {
+          normalized[k] = decodeURIComponent(v);
+        } catch {
+          normalized[k] = v;
+        }
+      } else {
+        normalized[k] = v;
+      }
+    }
+  }
+  return normalized;
+}
+
 /**
  * Framework Elysia plugin with `.as('scoped')` default (ADR-01 / ADR-08).
  * Static route registration delegates entirely to Elysia; no custom HTTP router.
@@ -100,50 +132,24 @@ export function veloraPlugin(state: VeloraPluginState = { routes: [] }): Elysia 
   const registerRoute = (route: RegisteredRoute) => {
     const path = route.config.path;
     const method = route.config.method ?? 'GET';
-    const handler = async (ctx: {
-      request: Request;
-      params?: Record<string, string | undefined>;
-      principal?: unknown;
-    }) => {
-      if (pendingTargets.delete(ctx.request)) {
-        const app = mountedApp(plugin);
-        if (app !== plugin) return app.handle(ctx.request);
-      }
-      let normalizedParams: Record<string, string> | undefined;
-      if (ctx.params) {
-        const entries = Object.entries(ctx.params);
-        if (entries.length > 0) {
-          normalizedParams = {};
-          for (let i = 0; i < entries.length; i += 1) {
-            const [k, v] = entries[i]!;
-            if (typeof v === 'string') {
-              if (v.includes('%')) {
-                try {
-                  normalizedParams[k] = decodeURIComponent(v);
-                } catch {
-                  normalizedParams[k] = v;
-                }
-              } else {
-                normalizedParams[k] = v;
-              }
-            }
-          }
-        }
-      }
-      const prepared = await prepareSsr(ctx.request, route, {
-        config: state.config ?? fallbackConfig,
-        principal: ctx.principal ?? null,
-        ...(normalizedParams === undefined ? {} : { params: normalizedParams }),
-        ...(state.policyHook === undefined ? {} : { policyHook: state.policyHook }),
-      });
+    const softNavPrefix = `{"schemaVersion":1,"routeKey":${JSON.stringify(route.key)},"status":200,"data":`;
+    const softNavSuffix = `,"seo":${JSON.stringify(route.config.seo)}}`;
+    const finalizeResponse = (request: Request, prepared: PrepareSsrResult): Response => {
       if (!prepared.ok) return prepared.response;
-      if (isSoftNavRequest(ctx.request)) {
-        const data = prepared.context.data as { __veloraRedirect?: unknown } | null | undefined;
+      if (isSoftNavRequest(request)) {
+        const rawData = prepared.context.data;
+        const data = rawData as { __veloraRedirect?: unknown } | null | undefined;
+        if (rawData !== undefined && typeof data?.__veloraRedirect !== 'string') {
+          return new Response(`${softNavPrefix}${JSON.stringify(rawData)}${softNavSuffix}`, {
+            status: 200,
+            headers: jsonResponseHeaders,
+          });
+        }
         const payload: SoftNavPayload = {
           schemaVersion: 1,
           routeKey: route.key,
           status: 200,
-          data: prepared.context.data,
+          data: rawData,
           seo: route.config.seo,
           ...(typeof data?.__veloraRedirect === 'string' ? { redirect: data.__veloraRedirect } : {}),
         };
@@ -152,7 +158,28 @@ export function veloraPlugin(state: VeloraPluginState = { routes: [] }): Elysia 
           headers: jsonResponseHeaders,
         });
       }
-      return new Response(renderer.render(ctx.request, prepared.context), htmlResponseInit);
+      return new Response(renderer.render(request, prepared.context), htmlResponseInit);
+    };
+    const handler = (ctx: {
+      request: Request;
+      params?: Record<string, string | undefined>;
+      principal?: unknown;
+    }): Response | Promise<Response> => {
+      if (pendingTargets.delete(ctx.request)) {
+        const app = mountedApp(plugin);
+        if (app !== plugin) return app.handle(ctx.request);
+      }
+      const normalizedParams = normalizeParams(ctx.params);
+      const prepared = prepareSsrFast(ctx.request, route, {
+        config: state.config ?? fallbackConfig,
+        principal: ctx.principal ?? null,
+        ...(normalizedParams === undefined ? {} : { params: normalizedParams }),
+        ...(state.policyHook === undefined ? {} : { policyHook: state.policyHook }),
+      });
+      if (typeof (prepared as PromiseLike<PrepareSsrResult>).then === 'function') {
+        return (prepared as Promise<PrepareSsrResult>).then((resolved) => finalizeResponse(ctx.request, resolved));
+      }
+      return finalizeResponse(ctx.request, prepared as PrepareSsrResult);
     };
     switch (method) {
       case 'POST': plugin.post(path, handler); break;

@@ -2,6 +2,7 @@ import type { ClientRouteEntry, SeoMetadata, SoftNavPayload } from '@doct-velora
 
 export const SOFT_NAV_HEADER = 'x-velora-data';
 export const MAX_REDIRECT_HOPS = 5;
+const MAX_SCROLL_POSITIONS = 200;
 
 export interface RouteMatch {
   readonly route: ClientRouteEntry;
@@ -84,31 +85,45 @@ function computeRouteScore(segments: readonly string[], hasWildcard: boolean): n
   return score;
 }
 
-/** Compile client-safe routes derived from `RouteRegistry` into a specificity-sorted matcher. */
+/** Compile client-safe routes derived from `RouteRegistry` into an O(1) static + specificity-sorted matcher. */
 export function compileRouteMatcher(
   routes: readonly ClientRouteEntry[],
 ): (rawPathname: string) => RouteMatch | null {
-  const compiled: CompiledRoute[] = routes
-    .filter((r) => r.method === 'GET')
-    .map((route) => {
-      const normalized = normalizePathname(route.path);
-      const segments = normalized === '/' ? [] : normalized.slice(1).split('/');
-      const hasWildcard = segments[segments.length - 1] === '*';
-      return {
-        route,
-        segments,
-        score: computeRouteScore(segments, hasWildcard),
-        hasWildcard,
-      };
-    })
-    .sort((a, b) => b.score - a.score || a.route.path.localeCompare(b.route.path));
+  const staticRoutes = new Map<string, RouteMatch>();
+  const dynamicRoutes: CompiledRoute[] = [];
+
+  for (const route of routes) {
+    if (route.method !== 'GET') continue;
+    const normalized = normalizePathname(route.path);
+    const segments = normalized === '/' ? [] : normalized.slice(1).split('/');
+    const hasWildcard = segments[segments.length - 1] === '*';
+    const isDynamic = hasWildcard || segments.some((seg) => seg.startsWith(':'));
+    if (!isDynamic) {
+      if (!staticRoutes.has(normalized)) {
+        staticRoutes.set(normalized, { route, params: {} });
+      }
+      continue;
+    }
+    dynamicRoutes.push({
+      route,
+      segments,
+      score: computeRouteScore(segments, hasWildcard),
+      hasWildcard,
+    });
+  }
+
+  dynamicRoutes.sort((a, b) => b.score - a.score || a.route.path.localeCompare(b.route.path));
 
   return (rawPathname: string): RouteMatch | null => {
     const cleanPath = rawPathname.split('#', 1)[0]?.split('?', 1)[0] ?? '/';
     const normalized = normalizePathname(cleanPath);
+    const staticHit = staticRoutes.get(normalized);
+    if (staticHit !== undefined) return staticHit;
+    if (dynamicRoutes.length === 0) return null;
+
     const inputSegments = normalized === '/' ? [] : normalized.slice(1).split('/');
 
-    for (const entry of compiled) {
+    for (const entry of dynamicRoutes) {
       const params: Record<string, string> = {};
       if (entry.hasWildcard) {
         const prefixLen = entry.segments.length - 1;
@@ -357,7 +372,12 @@ export class RouterController {
     }
 
     if (!opts.fromPopState) {
+      this.scrollPositions.delete(prevKey);
       this.scrollPositions.set(prevKey, this.env.getScrollY());
+      if (this.scrollPositions.size > MAX_SCROLL_POSITIONS) {
+        const oldest = this.scrollPositions.keys().next().value;
+        if (oldest !== undefined) this.scrollPositions.delete(oldest);
+      }
     }
 
     if (this.activeAbort) {

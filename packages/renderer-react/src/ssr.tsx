@@ -87,119 +87,170 @@ function errorResponse(error: StructuredRouteError): Response {
   });
 }
 
+function finishPreparedError(caught: unknown, timedOut: boolean, controllerAborted: boolean, requestAborted: boolean): {
+  readonly ok: false;
+  readonly error: StructuredRouteError;
+  readonly response: Response;
+} {
+  const err = caught as { status?: unknown; code?: unknown };
+  let error: StructuredRouteError;
+  if (err?.status === 404 || err?.code === 'VELORA_ROUTE_INVALID') {
+    error = {
+      code: 'VELORA_ROUTE_INVALID',
+      status: 404,
+      message: 'The requested route or resource was not found.',
+    };
+  } else if (caught === timeoutSentinel || timedOut) {
+    error = {
+      code: 'VELORA_LOADER_TIMEOUT',
+      status: 408,
+      message: 'The route loader exceeded its declared timeout.',
+      hint: 'Reduce loader work or raise loaderTimeoutMs in route config.',
+    };
+  } else if (caught === requestAbortSentinel || controllerAborted || requestAborted) {
+    error = {
+      code: 'VELORA_LOADER_TIMEOUT',
+      status: 408,
+      message: 'The route loader was aborted before completing.',
+      hint: 'Check request cancellation or loader abort handling.',
+    };
+  } else {
+    error = {
+      code: 'VELORA_LOADER_ERROR',
+      status: 500,
+      message: 'The route loader failed.',
+      hint: 'Check server logs; internal details are not exposed to clients.',
+    };
+  }
+  return { ok: false, error, response: errorResponse(error) };
+}
+
+function policyDeniedResult(status: 401 | 403): {
+  readonly ok: false;
+  readonly error: StructuredRouteError;
+  readonly response: Response;
+} {
+  const error: StructuredRouteError = {
+    code: 'VELORA_POLICY_DENIED',
+    status,
+    message: status === 401
+      ? 'Authentication is required for this route.'
+      : 'Principal lacks the required policy for this route.',
+    hint: status === 401
+      ? 'Authenticate through the mounted Elysia auth plugin.'
+      : 'Use a principal with the required policy role.',
+  };
+  return { ok: false, error, response: errorResponse(error) };
+}
+
+function runLoaderWithTimeout(
+  request: Request,
+  route: Readonly<RegisteredRoute>,
+  ctx: PrepareSsrContext,
+  principal: Principal | null,
+): PrepareSsrResult | Promise<PrepareSsrResult> {
+  if (request.signal.aborted) {
+    return finishPreparedError(requestAbortSentinel, false, false, true);
+  }
+
+  const timeoutMs = route.config.loaderTimeoutMs ?? ctx.config.loaderTimeoutMs ?? 5000;
+  const controller = new AbortController();
+  let first: unknown;
+  try {
+    first = route.loader({
+      request,
+      params: ctx.params ?? {},
+      principal,
+      signal: controller.signal,
+    });
+  } catch (caught) {
+    return finishPreparedError(caught, false, controller.signal.aborted, request.signal.aborted);
+  }
+
+  // Sync (non-thenable) loaders skip timer, abort listener, and Promise wrapping entirely.
+  if (typeof (first as PromiseLike<unknown> | null)?.then !== 'function') {
+    return { ok: true, context: { config: ctx.config, route, data: first, principal } };
+  }
+
+  return (async (): Promise<PrepareSsrResult> => {
+    let timedOut = false;
+    let onRequestAbort: (() => void) | undefined;
+    try {
+      let rejectOnAbort!: (reason: unknown) => void;
+      const abortPromise = new Promise<never>((_resolve, reject) => {
+        rejectOnAbort = reject;
+      });
+      onRequestAbort = () => {
+        const reason = request.signal.reason ?? 'velora-request-aborted';
+        rejectOnAbort(requestAbortSentinel);
+        controller.abort(reason);
+      };
+      if (request.signal.aborted) {
+        onRequestAbort();
+      } else {
+        request.signal.addEventListener('abort', onRequestAbort, { once: true });
+      }
+      const loaderPromise = Promise.resolve(first);
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const timeoutPromise = new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(() => {
+          timedOut = true;
+          reject(timeoutSentinel);
+          controller.abort('velora-loader-timeout');
+        }, timeoutMs);
+      });
+      let data: unknown;
+      try {
+        data = await Promise.race([loaderPromise, timeoutPromise, abortPromise]);
+      } finally {
+        if (timer !== undefined) clearTimeout(timer);
+      }
+      return {
+        ok: true,
+        context: { config: ctx.config, route, data, principal },
+      };
+    } catch (caught) {
+      return finishPreparedError(caught, timedOut, controller.signal.aborted, request.signal.aborted);
+    } finally {
+      if (onRequestAbort !== undefined) {
+        request.signal.removeEventListener('abort', onRequestAbort);
+      }
+    }
+  })();
+}
+
+/**
+ * Sync-first variant of `prepareSsr`: returns immediately without allocating a Promise
+ * for `public` routes with synchronous loaders while preserving full async timeout semantics.
+ */
+export function prepareSsrFast(
+  request: Request,
+  route: Readonly<RegisteredRoute>,
+  ctx: PrepareSsrContext,
+): PrepareSsrResult | Promise<PrepareSsrResult> {
+  const principal = (ctx.principal ?? null) as Principal | null;
+  const policy = route.metadata.policy ?? 'public';
+  if (policy === 'public') {
+    return runLoaderWithTimeout(request, route, ctx, principal);
+  }
+  return evaluatePolicy({
+    principal,
+    policy,
+    request,
+    policyHook: ctx.policyHook,
+  }).then((decision) => {
+    if (!decision.allowed) return policyDeniedResult(decision.status);
+    return runLoaderWithTimeout(request, route, ctx, principal);
+  });
+}
+
 /** Pre-flight: resolve policy + loader with timeout BEFORE opening the stream (FR-007/FR-008, R-03). */
 export async function prepareSsr(
   request: Request,
   route: Readonly<RegisteredRoute>,
   ctx: PrepareSsrContext,
 ): Promise<PrepareSsrResult> {
-  const principal = (ctx.principal ?? null) as Principal | null;
-  const decision = await evaluatePolicy({
-    principal,
-    policy: route.metadata.policy,
-    request,
-    policyHook: ctx.policyHook,
-  });
-  if (!decision.allowed) {
-    const error: StructuredRouteError = {
-      code: 'VELORA_POLICY_DENIED',
-      status: decision.status,
-      message: decision.status === 401
-        ? 'Authentication is required for this route.'
-        : 'Principal lacks the required policy for this route.',
-      hint: decision.status === 401
-        ? 'Authenticate through the mounted Elysia auth plugin.'
-        : 'Use a principal with the required policy role.',
-    };
-    return { ok: false, error, response: errorResponse(error) };
-  }
-
-  const timeoutMs = route.config.loaderTimeoutMs ?? ctx.config.loaderTimeoutMs ?? 5000;
-  const controller = new AbortController();
-  let timedOut = false;
-  let onRequestAbort: (() => void) | undefined;
-  try {
-    if (request.signal.aborted) throw requestAbortSentinel;
-    const first = route.loader({
-      request,
-      params: ctx.params ?? {},
-      principal,
-      signal: controller.signal,
-    });
-    // Sync (non-thenable) loaders need no timer, abort listener, or extra await.
-    if (typeof (first as PromiseLike<unknown> | null)?.then !== 'function') {
-      return { ok: true, context: { config: ctx.config, route, data: first, principal } };
-    }
-    let rejectOnAbort!: (reason: unknown) => void;
-    const abortPromise = new Promise<never>((_resolve, reject) => {
-      rejectOnAbort = reject;
-    });
-    onRequestAbort = () => {
-      const reason = request.signal.reason ?? 'velora-request-aborted';
-      rejectOnAbort(requestAbortSentinel);
-      controller.abort(reason);
-    };
-    if (request.signal.aborted) {
-      onRequestAbort();
-    } else {
-      request.signal.addEventListener('abort', onRequestAbort, { once: true });
-    }
-    const loaderPromise = Promise.resolve(first);
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const timeoutPromise = new Promise<never>((_resolve, reject) => {
-      timer = setTimeout(() => {
-        timedOut = true;
-        reject(timeoutSentinel);
-        controller.abort('velora-loader-timeout');
-      }, timeoutMs);
-    });
-    let data: unknown;
-    try {
-      data = await Promise.race([loaderPromise, timeoutPromise, abortPromise]);
-    } finally {
-      if (timer !== undefined) clearTimeout(timer);
-    }
-    return {
-      ok: true,
-      context: { config: ctx.config, route, data, principal },
-    };
-  } catch (caught) {
-    const err = caught as { status?: unknown; code?: unknown };
-    let error: StructuredRouteError;
-    if (err?.status === 404 || err?.code === 'VELORA_ROUTE_INVALID') {
-      error = {
-        code: 'VELORA_ROUTE_INVALID',
-        status: 404,
-        message: 'The requested route or resource was not found.',
-      };
-    } else if (caught === timeoutSentinel || timedOut) {
-      error = {
-        code: 'VELORA_LOADER_TIMEOUT',
-        status: 408,
-        message: 'The route loader exceeded its declared timeout.',
-        hint: 'Reduce loader work or raise loaderTimeoutMs in route config.',
-      };
-    } else if (caught === requestAbortSentinel || controller.signal.aborted || request.signal.aborted) {
-      error = {
-        code: 'VELORA_LOADER_TIMEOUT',
-        status: 408,
-        message: 'The route loader was aborted before completing.',
-        hint: 'Check request cancellation or loader abort handling.',
-      };
-    } else {
-      error = {
-        code: 'VELORA_LOADER_ERROR',
-        status: 500,
-        message: 'The route loader failed.',
-        hint: 'Check server logs; internal details are not exposed to clients.',
-      };
-    }
-    return { ok: false, error, response: errorResponse(error) };
-  } finally {
-    if (onRequestAbort !== undefined) {
-      request.signal.removeEventListener('abort', onRequestAbort);
-    }
-  }
+  return prepareSsrFast(request, route, ctx);
 }
 
 /** Implements VeloraRenderer with React 19.3.1 renderToReadableStream, pull backpressure, and cancel propagation. */
@@ -313,12 +364,13 @@ export function createReactRenderer(options: {
   };
 }
 
+const defaultReactRenderer = createReactRenderer();
+
 /** Render HTML from a prepared RenderContext; status 200 was locked before streaming began. */
 export async function renderHtml(request: Request, ctx: RenderContext): Promise<SsrResult> {
-  const renderer = createReactRenderer();
   return {
     status: 200,
     headers: htmlHeaders,
-    body: renderer.render(request, ctx),
+    body: defaultReactRenderer.render(request, ctx),
   };
 }

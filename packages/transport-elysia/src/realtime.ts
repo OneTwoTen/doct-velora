@@ -641,6 +641,9 @@ export function formatSseEvent(event: SseEvent): string {
   if (event.event !== undefined) {
     out += `event: ${event.event.replace(/[\r\n]/g, '')}\n`;
   }
+  if (event.data.indexOf('\n') === -1 && event.data.indexOf('\r') === -1) {
+    return `${out}data: ${event.data}\n\n`;
+  }
   const lines = event.data.split(/\r\n|\r|\n/);
   for (const line of lines) {
     out += `data: ${line}\n`;

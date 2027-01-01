@@ -528,12 +528,48 @@ describe('Gate G — Security & Negative Tests (RTR-S01..S03)', () => {
   });
 
   test('RTR-S02 & RTR-S03: serializePayload escapes script breakouts and Unicode line separators', () => {
-    const raw = { html: '</script><script>window.__xss=1</script>', sep: '\u2028\u2029' };
+    const raw = { html: '</script><script>window.__xss=1</script>', sep: '\u2028\u2029', amp: 'a&b' };
     const serialized = serializePayload(raw);
     expect(serialized).not.toContain('</script>');
     expect(serialized).toContain('\\u003c/script\\u003e');
+    expect(serialized).toContain('\\u0026');
     expect(serialized).toContain('\\u2028');
     expect(serialized).toContain('\\u2029');
     expect(JSON.parse(serialized)).toEqual(raw);
+
+    const clean = { id: '42', title: 'Plain ASCII payload' };
+    expect(serializePayload(clean)).toBe(JSON.stringify(clean));
+  });
+
+  test('scrollPositions cache is bounded to 200 entries (evicts oldest)', async () => {
+    const mock = createMockEnv();
+    const controller = new RouterController({
+      routes: baseRoutes,
+      initialState: initialState('/users/0'),
+      env: mock.env,
+      fetchData: async () => new Response(
+        JSON.stringify({
+          schemaVersion: 1,
+          routeKey: 'GET:/users/:id',
+          status: 200,
+          data: {},
+          seo: seo('User', '/users'),
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      ),
+    });
+
+    for (let i = 1; i <= 205; i += 1) {
+      mock.setScrollY(i * 10);
+      await controller.navigate(`/users/${i}`);
+    }
+
+    // Oldest entry (/users/0) was evicted -> popstate restores 0
+    await controller.handlePopState('/users/0');
+    expect(mock.scrolledTo.at(-1)).toBe(0);
+
+    // Recent entry (/users/204) is retained -> popstate restores its saved scrollY (2050)
+    await controller.handlePopState('/users/204');
+    expect(mock.scrolledTo.at(-1)).toBe(2050);
   });
 });

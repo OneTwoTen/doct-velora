@@ -2,14 +2,23 @@ import type { RegisteredRoute } from '@doct-velora/core';
 import { escapeHtml, renderSeoTags } from './seo';
 import type { ResolvedClientAssets } from './vite-environment';
 
+const UNSAFE_JSON_CHARS = /[<>&\u2028\u2029]/;
+const UNSAFE_JSON_CHARS_GLOBAL = /[<>&\u2028\u2029]/g;
+
 /** Escape `<` as `\u003c` to prevent `</script>` breakout in inline serialized loader payloads (R-03). */
 export function serializePayload(data: unknown): string {
-  return JSON.stringify(data)
-    .replace(/</g, '\\u003c')
-    .replace(/>/g, '\\u003e')
-    .replace(/&/g, '\\u0026')
-    .replace(/\u2028/g, '\\u2028')
-    .replace(/\u2029/g, '\\u2029');
+  const json = JSON.stringify(data);
+  if (!UNSAFE_JSON_CHARS.test(json)) return json;
+  return json.replace(UNSAFE_JSON_CHARS_GLOBAL, (ch) => {
+    switch (ch) {
+      case '<': return '\\u003c';
+      case '>': return '\\u003e';
+      case '&': return '\\u0026';
+      case '\u2028': return '\\u2028';
+      case '\u2029': return '\\u2029';
+      default: return ch;
+    }
+  });
 }
 
 export { escapeHtml };
