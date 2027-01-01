@@ -83,10 +83,13 @@ export function createFakeBunDryRun(): FakeBunDryRun {
   ].join('\n');
 
   // Windows `uv_spawn` rejects shebang scripts with EFTYPE; launch Bun with the script path.
+  // On POSIX the executable itself is the Bun-shebang script.
   const script = join(dir, 'fake-bun.ts');
   writeFileSync(script, fakeBunSource);
   if (process.platform === 'win32') {
     writeFileSync(executable, `@echo off\r\n"${process.execPath}" "${script}" %*\r\n`);
+  } else {
+    writeFileSync(executable, fakeBunSource);
   }
   chmodSync(executable, 0o755);
   writeFileSync(
